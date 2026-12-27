@@ -221,26 +221,36 @@ body {
   overflow: hidden;
   text-align: left;
 }
+.mock-sky,
 .mock-gl,
-.mock-sky {
+.mock-fx {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
 }
+.mock-sky { z-index: 1; }
 .mock-gl {
+  z-index: 2;
   transition: opacity 0.35s ease;
 }
 .mock-fade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent 0%, transparent 40%, rgba(0,0,0,0.52) 58%, rgba(0,0,0,0.88) 78%);
+  z-index: 3;
+  background: linear-gradient(90deg, transparent 0%, transparent 44%, rgba(0,0,0,0.48) 62%, rgba(0,0,0,0.86) 80%);
   pointer-events: none;
 }
+.mock-fx { z-index: 4; }
+.mock-clock,
+.mock-hero { z-index: 5; }
 .mock-stage.theme-cosmos-blackhole .mock-fade,
+.mock-stage.theme-cosmos-quasar .mock-fade,
 .mock-stage.theme-cosmos-saturn .mock-fade,
+.mock-stage.theme-cosmos-exoplanet .mock-fade,
 .mock-stage.theme-cosmos-eclipse .mock-fade,
+.mock-stage.theme-cosmos-nebula .mock-fade,
 .mock-stage.theme-cyber-minimal .mock-fade {
   background: radial-gradient(circle at 74% 48%, rgba(var(--accent-rgb), 0.05), transparent 60%);
 }

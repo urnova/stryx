@@ -26,31 +26,59 @@ window.STRYX_BRAND = {
       id: "anime-selene",
       group: "character",
       isCharacter: true,
-      fr: { name: "Sélène — Anime Céleste", desc: "Profil 3/4 argenté, cheveux animés au vent (WebGL2) et clignement des yeux", previewBtn: "La voir cligner des yeux" },
-      en: { name: "Sélène — Celestial Anime", desc: "3/4 silver side glance, live WebGL2 hair sway and eye blinking", previewBtn: "Watch her blink" },
+      hasBlink: true,
+      fr: { name: "Sélène — Anime Céleste", desc: "Profil 3/4 argenté, cheveux externes animés au vent (WebGL2) et clignement des yeux", previewBtn: "La voir cligner des yeux" },
+      en: { name: "Sélène — Celestial Anime", desc: "3/4 silver side glance, outer hair wind sway and eye blinking", previewBtn: "Watch her blink" },
       img: "/assets/themes/selene_open.jpg"
     },
     {
       id: "anime-vespera",
       group: "character",
       isCharacter: true,
-      fr: { name: "Vespera — Cyber Sombre", desc: "Style cyber-noir monochrome, parallaxe 2.5D et animation du regard", previewBtn: "La voir cligner des yeux" },
-      en: { name: "Vespera — Cyber Noir", desc: "Sleek monochrome cyber-noir portrait, 2.5D parallax & eye blink", previewBtn: "Watch her blink" },
+      hasBlink: true,
+      fr: { name: "Vespera — Cyber Sombre", desc: "Style cyber-noir monochrome, cheveux animés et regard clignant", previewBtn: "La voir cligner des yeux" },
+      en: { name: "Vespera — Cyber Noir", desc: "Monochrome cyber-noir portrait, hair sway & eye blink", previewBtn: "Watch her blink" },
       img: "/assets/themes/vespera_open.jpg"
     },
     {
       id: "anime-nyx",
       group: "character",
       isCharacter: true,
-      fr: { name: "Nyx — Éclipse Gothique", desc: "Épingle croissant de lune, chevelure ondoyante et ciel étoilé", previewBtn: "La voir cligner des yeux" },
-      en: { name: "Nyx — Gothic Eclipse", desc: "Crescent hairpin, windswept waves and starry void", previewBtn: "Watch her blink" },
+      hasBlink: true,
+      fr: { name: "Nyx — Éclipse Gothique", desc: "Épingle croissant de lune, chevelure ondoyante et ciel étoilé derrière", previewBtn: "La voir cligner des yeux" },
+      en: { name: "Nyx — Gothic Eclipse", desc: "Crescent hairpin, windswept waves & starry sky behind", previewBtn: "Watch her blink" },
       img: "/assets/themes/nyx_open.jpg"
+    },
+    {
+      id: "anime-kira",
+      group: "character",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Kira — Samouraï Astral", desc: "Queue de cheval argentée animée, haori sombre brodé et fond pur", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Kira — Astral Samurai", desc: "Silver high ponytail sway, dark embroidered haori & pure black backdrop", previewBtn: "Preview animation" },
+      img: "/assets/themes/kira_open.jpg"
+    },
+    {
+      id: "anime-lyra",
+      group: "character",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Lyra — Néon Valkyrie", desc: "Coupe futuriste argent & sombre, oreillette tech et manteau ajusté", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Lyra — Neon Valkyrie", desc: "Sleek layered hair, futuristic earpiece & nocturnal tailored coat", previewBtn: "Preview animation" },
+      img: "/assets/themes/lyra_open.jpg"
     },
     {
       id: "cosmos-blackhole",
       group: "cosmos",
-      fr: { name: "Trou Noir (60fps)", desc: "Disque d'accrétion procédural, 420 particules Kepler et lentille gravitationnelle", previewBtn: "Étoiles filantes" },
-      en: { name: "Black Hole (60fps)", desc: "Procedural accretion disk, 420 Keplerian particles & lensing halo", previewBtn: "Shooting stars" },
+      fr: { name: "Gargantua (60fps)", desc: "Disque d'accrétion procédural, 420 particules Kepler et lentille gravitationnelle", previewBtn: "Étoiles filantes" },
+      en: { name: "Gargantua (60fps)", desc: "Procedural accretion disk, 420 Keplerian particles & lensing halo", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
+      id: "cosmos-quasar",
+      group: "cosmos",
+      fr: { name: "Quasar Relativiste (60fps)", desc: "Vortex plasma incandescent, jets polaires jumeaux et ondes de choc", previewBtn: "Étoiles filantes" },
+      en: { name: "Relativistic Quasar (60fps)", desc: "Blazing plasma vortex, twin polar jets & expanding shockwaves", previewBtn: "Shooting stars" },
       img: ""
     },
     {
@@ -61,10 +89,24 @@ window.STRYX_BRAND = {
       img: ""
     },
     {
+      id: "cosmos-exoplanet",
+      group: "cosmos",
+      fr: { name: "Exoplanète Nocturne (60fps)", desc: "Aurores polaires mouvantes, lumières nocturnes et atmosphère lumineuse", previewBtn: "Étoiles filantes" },
+      en: { name: "Night Exoplanet (60fps)", desc: "Shifting polar auroras, rotating night lights & glowing limb atmosphere", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
       id: "cosmos-eclipse",
       group: "cosmos",
       fr: { name: "Éclipse & Pulsar (60fps)", desc: "Faisceaux pulsar rotatifs, couronne solaire vivante et éclat diamant", previewBtn: "Étoiles filantes" },
       en: { name: "Eclipse & Pulsar (60fps)", desc: "Rotating pulsar beams, living solar corona & diamond-ring flare", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
+      id: "cosmos-nebula",
+      group: "cosmos",
+      fr: { name: "Nébuleuse & Supernova (60fps)", desc: "Nuages cosmiques lumineux, étoile à neutrons pulsante et ondes de choc", previewBtn: "Étoiles filantes" },
+      en: { name: "Nebula & Supernova (60fps)", desc: "Drifting cosmic gas clouds, pulsing neutron star & shockwave shells", previewBtn: "Shooting stars" },
       img: ""
     },
     {
@@ -147,8 +189,8 @@ window.STRYX_I18N = {
     homeBlink: "Animation sur l'accueil",
     cursorSparkles: "Étincelles derrière le curseur",
     showIntro: "Afficher l'intro au démarrage",
-    stryxGoogle: "Style STRYX pour les résultats Google",
-    stryxGoogleDesc: "Google trouve les résultats avec le thème et le logo STRYX.",
+    stryxGoogle: "Style STRYX sur les moteurs de recherche",
+    stryxGoogleDesc: "Google, DuckDuckGo, Bing, Brave, Ecosia & Startpage adoptent le thème et le logo STRYX.",
     universalDark: "Mode sombre universel",
     universalDarkDesc: "Assombrit les sites web encore clairs.",
     keyboard: "Clavier",
@@ -164,7 +206,7 @@ window.STRYX_I18N = {
     kbSplit: "Vue partagée",
     kbDevtools: "Console / DevTools",
     installed: "Installé",
-    updatesTagline: "Un navigateur Rust natif avec son propre ciel",
+    updatesTagline: "Un navigateur Rust natif avec son propre ciel — Fait par Astral",
     whatsNew: "Nouveau",
     getUpdate: "Obtenir une nouvelle version",
     getUpdateDesc: "STRYX vérifie lui-même les releases GitHub, les télécharge et les installe proprement. Vos onglets, favoris et paramètres sont conservés.",
@@ -240,8 +282,8 @@ window.STRYX_I18N = {
     homeBlink: "Home screen animation",
     cursorSparkles: "Cursor sparkles",
     showIntro: "Show startup intro",
-    stryxGoogle: "STRYX style for Google results",
-    stryxGoogleDesc: "Google powers results with STRYX theme and logo.",
+    stryxGoogle: "STRYX style for search engines",
+    stryxGoogleDesc: "Google, DuckDuckGo, Bing, Brave, Ecosia & Startpage use STRYX theme and logo.",
     universalDark: "Universal dark mode",
     universalDarkDesc: "Darkens bright websites automatically.",
     keyboard: "Keyboard",
@@ -257,7 +299,7 @@ window.STRYX_I18N = {
     kbSplit: "Split view",
     kbDevtools: "Console / DevTools",
     installed: "Installed",
-    updatesTagline: "A native Rust browser with its own sky",
+    updatesTagline: "A native Rust browser with its own sky — Made by Astral",
     whatsNew: "What's new",
     getUpdate: "Get a new version",
     getUpdateDesc: "STRYX checks GitHub Releases automatically, downloads and installs updates cleanly. Your tabs, bookmarks and settings are preserved.",

@@ -1,9 +1,9 @@
 /**
- * STRYX Live Stage Engine
- * - WebGL2 Live2D-style character shader (hair sway, breathing, 2.5D parallax, natural eye-blinking)
- * - 3 Procedural 60fps Cosmos & Planet renderers (Black Hole, Ringed Gas Giant, Eclipse & Pulsar)
- * - Animated Cyber Minimal perspective grid & radar pulses
- * - Multi-depth twinkling 4-point starfield, shooting stars, and 4-point diamond cursor sparkles
+ * STRYX Live Stage Engine v2.0
+ * - Strict 3-layer stack:
+ *     1. skyCanvas (behind): pure black void, twinkling 4-point/pinpoint stars, shooting stars, controlled halo behind character, 6 procedural 60fps cosmos engines
+ *     2. glCanvas  (middle): transparent alpha-masked WebGL2 character (rock-solid body/face, outer hair-only gentle wind sway, smooth blinking eyes)
+ *     3. fxCanvas  (top): crisp 4-point diamond cursor sparkles (✦)
  */
 (function () {
   const VERT_SRC = `
@@ -27,61 +27,76 @@
     uniform vec2 uTexSize;
     uniform vec2 uFaceCenter;
     uniform vec3 uAccent;
-    uniform float uIsDarkBg;
 
     void main() {
       vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
 
-      // Cover scaling anchored to left-center
+      // Cover scaling anchored left-center
       float canvasAspect = uRes.x / max(uRes.y, 1.0);
       float texAspect = uTexSize.x / max(uTexSize.y, 1.0);
-      vec2 sampleUv = uv;
+      vec2 baseUv = uv;
       if (canvasAspect > texAspect) {
         float scale = texAspect / canvasAspect;
-        sampleUv.y = (uv.y - 0.5) * scale + 0.5;
+        baseUv.y = (uv.y - 0.5) * scale + 0.5;
       } else {
         float scale = canvasAspect / texAspect;
-        sampleUv.x = uv.x * scale;
+        baseUv.x = uv.x * scale;
       }
 
-      // Subtle 2.5D parallax
-      sampleUv += uMouse * vec2(0.008, 0.005);
+      // Very subtle uniform camera breathing parallax (NO distortion!)
+      baseUv += uMouse * vec2(0.004, 0.0025);
 
-      // Face protection ellipse so eyes/nose/mouth never distort
-      vec2 fDelta = (sampleUv - uFaceCenter) * vec2(1.45, 1.05);
-      float faceMask = smoothstep(0.085, 0.195, length(fDelta));
+      // Solid head + neck + torso protection mask so her body NEVER wobbles left-right
+      float headDist = length((baseUv - uFaceCenter) * vec2(1.55, 1.12));
+      float torsoDist = length((baseUv - vec2(uFaceCenter.x - 0.03, 0.78)) * vec2(1.22, 0.75));
+      float bodySolid = max(
+        1.0 - smoothstep(0.11, 0.21, headDist),
+        1.0 - smoothstep(0.18, 0.29, torsoDist)
+      );
 
-      // Keep left edge steady & stronger hair movement down and left
-      float hairRegion = smoothstep(0.55, 0.05, sampleUv.x) * smoothstep(0.04, 0.25, sampleUv.y);
-      float lowerMask = smoothstep(0.18, 0.78, sampleUv.y);
+      // Outer hair-only gentle wind sway mask
+      // Active ONLY on outer flowing hair strands outside the solid head/body ellipse
+      float outsideBody = 1.0 - bodySolid;
+      float leftHair = smoothstep(0.32, 0.02, baseUv.x) * outsideBody;
+      float rightHair = smoothstep(0.28, 0.50, baseUv.x) * smoothstep(0.18, 0.52, baseUv.y) * outsideBody;
+      float topHair = smoothstep(0.22, 0.05, baseUv.y) * outsideBody;
+      float hairOnlyMask = clamp(leftHair + rightHair * 0.95 + topHair * 0.45, 0.0, 1.0);
 
-      // Multi-harmonic wind wave for silky hair sway
-      float w1 = sin(sampleUv.y * 7.2 - uTime * 1.45 + sampleUv.x * 2.5);
-      float w2 = sin(sampleUv.y * 14.5 - uTime * 2.35 + sampleUv.x * 6.0) * 0.42;
-      float hairAmp = (0.0032 + 0.0046 * lowerMask) * faceMask * hairRegion;
-      vec2 disp = vec2((w1 + w2) * hairAmp, w2 * hairAmp * 0.28);
+      // Check luminance at base position so pure black empty space isn't needlessly shifted
+      vec3 baseCol = texture2D(uTexOpen, clamp(baseUv, 0.0, 1.0)).rgb;
+      float baseLum = max(baseCol.r, max(baseCol.g, baseCol.b));
+      hairOnlyMask *= smoothstep(0.03, 0.22, baseLum);
 
-      // Gentle breathing motion on torso/shoulders
-      float breath = sin(uTime * 1.45) * 0.0028 * smoothstep(0.50, 0.90, sampleUv.y) * smoothstep(0.56, 0.12, sampleUv.x);
-      disp.y += breath;
+      // Delicate silky breeze displacement (hair tips ONLY, never body!)
+      float wave1 = sin(baseUv.y * 9.0 - uTime * 1.55 + baseUv.x * 3.0);
+      float wave2 = sin(baseUv.y * 16.0 - uTime * 2.4 + baseUv.x * 5.5) * 0.38;
+      float amp = 0.0024 * hairOnlyMask;
+      vec2 sampleUv = clamp(baseUv + vec2((wave1 + wave2) * amp, wave2 * amp * 0.25), 0.0, 1.0);
 
-      vec2 finalUv = clamp(sampleUv + disp, 0.0, 1.0);
-      vec4 cOpen = texture2D(uTexOpen, finalUv);
-      vec4 cClosed = texture2D(uTexClosed, finalUv);
-      vec3 col = mix(cOpen.rgb, cClosed.rgb, clamp(uBlink, 0.0, 1.0));
+      vec3 cOpen = texture2D(uTexOpen, sampleUv).rgb;
+      vec3 cClosed = texture2D(uTexClosed, sampleUv).rgb;
+      vec3 col = mix(cOpen, cClosed, clamp(uBlink, 0.0, 1.0));
 
-      // Subtle atmospheric accent rim tint on very bright highlights near edge
+      float maxC = max(col.r, max(col.g, col.b));
+
+      // Silhouette alpha:
+      // - Keep character torso/dress & head core opaque (so stars NEVER poke through dark dress!)
+      // - Key out pure pitch-black void outside her silhouette so stars, shooting stars & halo shine BEHIND her!
+      float keyedAlpha = smoothstep(0.032, 0.145, maxC);
+      float coreOpaque = max(
+        1.0 - smoothstep(0.085, 0.125, headDist),
+        1.0 - smoothstep(0.14, 0.21, torsoDist)
+      );
+      float alpha = max(keyedAlpha, coreOpaque);
+
+      // Fade cleanly before the search bar region
+      alpha *= (1.0 - smoothstep(0.46, 0.60, uv.x));
+
+      // Very subtle accent edge tint on luminous hair rim
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      col += uAccent * (lum * 0.045 * smoothstep(0.18, 0.52, sampleUv.x));
+      col += uAccent * (lum * 0.042 * smoothstep(0.18, 0.48, baseUv.x));
 
-      // Smooth fade to pure black on right side for UI readability
-      float rightFade = smoothstep(0.38, 0.62, uv.x);
-      col *= (1.0 - rightFade * (0.94 * uIsDarkBg));
-
-      // Soft bottom vignette
-      col *= 1.0 - smoothstep(0.86, 1.0, uv.y) * 0.22;
-
-      gl_FragColor = vec4(col, 1.0);
+      gl_FragColor = vec4(col, alpha);
     }
   `;
 
@@ -120,7 +135,9 @@
     constructor(opts) {
       this.skyCanvas = opts.skyCanvas;
       this.glCanvas = opts.glCanvas || null;
+      this.fxCanvas = opts.fxCanvas || null;
       this.skyCtx = this.skyCanvas.getContext("2d");
+      this.fxCtx = this.fxCanvas ? this.fxCanvas.getContext("2d") : null;
 
       this.theme = opts.theme || "anime-selene";
       this.accentHex = opts.accent || "#ffffff";
@@ -141,7 +158,7 @@
 
       this.blinkValue = 0;
       this.blinkQueue = [];
-      this.nextBlinkAt = performance.now() + 2600 + Math.random() * 2400;
+      this.nextBlinkAt = performance.now() + 2600 + Math.random() * 2600;
 
       this.stars = [];
       this.meteors = [];
@@ -175,17 +192,32 @@
         phase: Math.random() * Math.PI * 2
       }));
 
+      this.cityLights = Array.from({ length: this.compact ? 34 : 70 }, () => ({
+        lon: (Math.random() - 0.15) * 1.3,
+        lat: (Math.random() - 0.5) * 1.05,
+        size: 0.6 + Math.random() * 1.4,
+        phase: Math.random() * Math.PI * 2
+      }));
+
+      this.nebulaBlobs = Array.from({ length: this.compact ? 12 : 20 }, (_, i) => ({
+        angle: (i / (this.compact ? 12 : 20)) * Math.PI * 2,
+        dist: 0.25 + Math.random() * 1.35,
+        r: 0.55 + Math.random() * 0.85,
+        speed: 0.04 + Math.random() * 0.09,
+        tint: i % 3
+      }));
+
       this.gl = null;
       this.glReady = false;
       this.textures = {};
       this.activeCharKey = null;
-      this.fallbackImgOpen = null;
-      this.fallbackImgClosed = null;
 
       this.charConfigs = {
-        "anime-selene": { open: "selene_open.jpg", closed: "selene_closed.jpg", face: [0.27, 0.36] },
-        "anime-vespera": { open: "vespera_open.jpg", closed: "vespera_closed.jpg", face: [0.27, 0.35] },
-        "anime-nyx": { open: "nyx_open.jpg", closed: "nyx_closed.jpg", face: [0.26, 0.36] }
+        "anime-selene": { open: "selene_open.jpg", closed: "selene_closed.jpg", face: [0.27, 0.36], hasBlink: true },
+        "anime-vespera": { open: "vespera_open.jpg", closed: "vespera_closed.jpg", face: [0.27, 0.35], hasBlink: true },
+        "anime-nyx": { open: "nyx_open.jpg", closed: "nyx_closed.jpg", face: [0.26, 0.36], hasBlink: true },
+        "anime-kira": { open: "kira_open.jpg", closed: "kira_open.jpg", face: [0.27, 0.35], hasBlink: false },
+        "anime-lyra": { open: "lyra_open.jpg", closed: "lyra_open.jpg", face: [0.27, 0.35], hasBlink: false }
       };
 
       this.initGL();
@@ -234,8 +266,8 @@
 
     initGL() {
       if (!this.glCanvas) return;
-      const gl = this.glCanvas.getContext("webgl2", { alpha: true, antialias: true }) ||
-                 this.glCanvas.getContext("webgl", { alpha: true, antialias: true });
+      const glOpts = { alpha: true, antialias: true, premultipliedAlpha: false };
+      const gl = this.glCanvas.getContext("webgl2", glOpts) || this.glCanvas.getContext("webgl", glOpts);
       if (!gl) return;
       this.gl = gl;
 
@@ -243,10 +275,7 @@
         const s = gl.createShader(type);
         gl.shaderSource(s, src);
         gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-          return null;
-        }
-        return s;
+        return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
       };
       const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
       const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
@@ -259,6 +288,8 @@
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
 
       gl.useProgram(prog);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       this.prog = prog;
 
       const buf = gl.createBuffer();
@@ -277,8 +308,7 @@
         uRes: gl.getUniformLocation(prog, "uRes"),
         uTexSize: gl.getUniformLocation(prog, "uTexSize"),
         uFaceCenter: gl.getUniformLocation(prog, "uFaceCenter"),
-        uAccent: gl.getUniformLocation(prog, "uAccent"),
-        uIsDarkBg: gl.getUniformLocation(prog, "uIsDarkBg")
+        uAccent: gl.getUniformLocation(prog, "uAccent")
       };
       gl.uniform1i(this.uni.uTexOpen, 0);
       gl.uniform1i(this.uni.uTexClosed, 1);
@@ -287,11 +317,7 @@
 
     loadCharTextures(themeId) {
       const cfg = this.charConfigs[themeId];
-      if (!cfg) return;
-      if (this.textures[themeId]) return;
-
-      const openUrl = `${this.characterBasePath}/${cfg.open}`;
-      const closedUrl = `${this.characterBasePath}/${cfg.closed}`;
+      if (!cfg || this.textures[themeId]) return;
 
       const entry = {
         openTex: null,
@@ -331,8 +357,8 @@
       entry.imgClosed.crossOrigin = "anonymous";
       entry.imgOpen.onload = () => upload(entry.imgOpen, true);
       entry.imgClosed.onload = () => upload(entry.imgClosed, false);
-      entry.imgOpen.src = openUrl;
-      entry.imgClosed.src = closedUrl;
+      entry.imgOpen.src = `${this.characterBasePath}/${cfg.open}`;
+      entry.imgClosed.src = `${this.characterBasePath}/${cfg.closed}`;
     }
 
     setTheme(themeId) {
@@ -343,6 +369,10 @@
         if (this.glCanvas) this.glCanvas.style.opacity = "1";
       } else {
         this.activeCharKey = null;
+        if (this.glReady && this.gl) {
+          this.gl.clearColor(0, 0, 0, 0);
+          this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+        }
         if (this.glCanvas) this.glCanvas.style.opacity = "0";
       }
     }
@@ -360,6 +390,8 @@
     }
 
     triggerBlink(doubleBlink) {
+      const cfg = this.activeCharKey && this.charConfigs[this.activeCharKey];
+      if (!cfg || !cfg.hasBlink) return;
       const now = performance.now();
       this.blinkQueue.push({ start: now, dur: 175 });
       if (doubleBlink) {
@@ -390,9 +422,16 @@
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       this.w = Math.max(1, rect.width);
       this.h = Math.max(1, rect.height);
+
       this.skyCanvas.width = Math.floor(this.w * dpr);
       this.skyCanvas.height = Math.floor(this.h * dpr);
       this.skyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (this.fxCanvas && this.fxCtx) {
+        this.fxCanvas.width = Math.floor(this.w * dpr);
+        this.fxCanvas.height = Math.floor(this.h * dpr);
+        this.fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
 
       if (this.glCanvas) {
         this.glCanvas.width = Math.floor(this.w * dpr);
@@ -402,21 +441,26 @@
         }
       }
 
-      const count = this.compact ? 48 : 92;
+      const count = this.compact ? 52 : 105;
       this.stars = Array.from({ length: count }, (_, i) => ({
         x: Math.random() * this.w,
         y: Math.random() * this.h,
         depth: 0.3 + Math.random() * 0.7,
         r: i % 9 === 0 ? 2.4 + Math.random() * 2.2 : 0.45 + Math.random() * 1.15,
         diamond: i % 9 === 0,
-        a: 0.2 + Math.random() * 0.68,
+        a: 0.22 + Math.random() * 0.68,
         phase: Math.random() * Math.PI * 2,
         speed: 0.7 + Math.random() * 1.6
       }));
     }
 
     updateBlink(now) {
-      if (!this.paused && this.homeBlink && this.activeCharKey && now >= this.nextBlinkAt) {
+      const cfg = this.activeCharKey && this.charConfigs[this.activeCharKey];
+      if (!cfg || !cfg.hasBlink) {
+        this.blinkValue = 0;
+        return;
+      }
+      if (!this.paused && this.homeBlink && now >= this.nextBlinkAt) {
         this.triggerBlink(Math.random() < 0.28);
         this.nextBlinkAt = now + 3200 + Math.random() * 3800;
       }
@@ -436,6 +480,23 @@
       this.blinkValue = b;
     }
 
+    renderCharacterHalo(ctx) {
+      // Soft controlled luminous halo strictly BEHIND the character
+      const [ar, ag, ab] = this.accentRgb;
+      const hx = this.w * 0.24 + this.mouse.x * 8;
+      const hy = this.h * 0.44 + this.mouse.y * 5;
+      const rad = Math.min(this.w, this.h) * 0.48;
+      const pulse = 0.88 + 0.12 * Math.sin(this.time * 1.1);
+      const grad = ctx.createRadialGradient(hx, hy, rad * 0.08, hx, hy, rad);
+      grad.addColorStop(0, `rgba(${ar},${ag},${ab},${(0.16 * pulse).toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(${ar},${ag},${ab},${(0.065 * pulse).toFixed(3)})`);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(hx, hy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     renderCharacterGL() {
       if (!this.activeCharKey) return;
       const entry = this.textures[this.activeCharKey];
@@ -443,7 +504,7 @@
 
       if (this.glReady && this.gl && entry.openTex) {
         const gl = this.gl;
-        gl.clearColor(0, 0, 0, 1);
+        gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.useProgram(this.prog);
         gl.activeTexture(gl.TEXTURE0);
@@ -459,16 +520,12 @@
         gl.uniform2f(this.uni.uTexSize, entry.texW, entry.texH);
         gl.uniform2f(this.uni.uFaceCenter, face[0], face[1]);
         gl.uniform3f(this.uni.uAccent, this.accentRgb[0] / 255, this.accentRgb[1] / 255, this.accentRgb[2] / 255);
-        gl.uniform1f(this.uni.uIsDarkBg, 1.0);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else {
-        // 2D Canvas fallback
         const ctx = this.skyCtx;
         const img = this.blinkValue > 0.5 && entry.readyClosed ? entry.imgClosed : entry.imgOpen;
         const scale = Math.max(this.w / entry.texW, this.h / entry.texH);
-        const dw = entry.texW * scale;
-        const dh = entry.texH * scale;
-        ctx.drawImage(img, 0, (this.h - dh) / 2, dw, dh);
+        ctx.drawImage(img, 0, (this.h - entry.texH * scale) / 2, entry.texW * scale, entry.texH * scale);
       }
     }
 
@@ -479,7 +536,6 @@
       const R = Math.min(this.w, this.h) * (this.compact ? 0.14 : 0.125);
       const tilt = -0.24;
 
-      // Ambient deep gravitational glow
       const ambient = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * 3.8);
       ambient.addColorStop(0, `rgba(${ar},${ag},${ab},0.22)`);
       ambient.addColorStop(0.35, `rgba(180,205,255,0.08)`);
@@ -489,10 +545,10 @@
       ctx.arc(cx, cy, R * 3.8, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rear gravitational lensing Einstein halo arches
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(tilt);
+
       const haloGrad = ctx.createRadialGradient(0, 0, R * 0.96, 0, 0, R * 1.95);
       haloGrad.addColorStop(0, "rgba(255,255,255,0.72)");
       haloGrad.addColorStop(0.22, `rgba(${ar},${ag},${ab},0.34)`);
@@ -503,27 +559,22 @@
       ctx.arc(0, 0, R * 1.95, 0, Math.PI * 2);
       ctx.fill();
 
-      // Back half of swirling Keplerian accretion particles
       for (const p of this.diskParticles) {
         const ang = p.angle + this.time * (p.speed / Math.sqrt(p.radius));
         const sinA = Math.sin(ang);
-        if (sinA >= 0) continue; // draw front later
+        if (sinA >= 0) continue;
         const px = Math.cos(ang) * p.radius * R * 1.18;
         const py = sinA * p.radius * R * 0.27 + p.thick * R;
-        const col = p.tint ? `rgba(${ar},${ag},${ab},${(p.alpha * 0.85).toFixed(3)})` : `rgba(245,248,255,${(p.alpha * 0.72).toFixed(3)})`;
-        ctx.fillStyle = col;
+        ctx.fillStyle = p.tint ? `rgba(${ar},${ag},${ab},${(p.alpha * 0.85).toFixed(3)})` : `rgba(245,248,255,${(p.alpha * 0.72).toFixed(3)})`;
         ctx.beginPath();
         ctx.ellipse(px, py, p.size * 2.1, p.size * 0.7, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Soft back disk ring streaks
       ctx.save();
       ctx.scale(1, 0.24);
       for (let i = 0; i < 4; i++) {
-        ctx.strokeStyle = i % 2 === 0
-          ? `rgba(255,255,255,${0.26 - i * 0.05})`
-          : `rgba(${ar},${ag},${ab},${0.22 - i * 0.04})`;
+        ctx.strokeStyle = i % 2 === 0 ? `rgba(255,255,255,${0.26 - i * 0.05})` : `rgba(${ar},${ag},${ab},${0.22 - i * 0.04})`;
         ctx.lineWidth = R * (0.14 - i * 0.02);
         ctx.beginPath();
         ctx.arc(0, 0, R * (1.35 + i * 0.42), Math.PI, Math.PI * 2);
@@ -531,7 +582,6 @@
       }
       ctx.restore();
 
-      // Pitch-black Event Horizon sphere + razor photon ring
       ctx.fillStyle = "#000000";
       ctx.beginPath();
       ctx.arc(0, 0, R, 0, Math.PI * 2);
@@ -546,14 +596,12 @@
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      // Upper lensed thin arc sweeping over black hole
-      ctx.strokeStyle = `rgba(255,255,255,0.52)`;
+      ctx.strokeStyle = "rgba(255,255,255,0.52)";
       ctx.lineWidth = R * 0.06;
       ctx.beginPath();
       ctx.arc(0, -R * 0.05, R * 1.24, Math.PI * 1.08, Math.PI * 1.92);
       ctx.stroke();
 
-      // Front glowing accretion disk bands
       ctx.save();
       ctx.scale(1, 0.25);
       for (let i = 0; i < 5; i++) {
@@ -571,7 +619,6 @@
       }
       ctx.restore();
 
-      // Front plasma particles (Doppler brighter on left)
       for (const p of this.diskParticles) {
         const ang = p.angle + this.time * (p.speed / Math.sqrt(p.radius));
         const sinA = Math.sin(ang);
@@ -580,15 +627,94 @@
         const doppler = 0.72 + (1 - cosA) * 0.24;
         const px = cosA * p.radius * R * 1.18;
         const py = sinA * p.radius * R * 0.27 + p.thick * R;
-        const col = p.tint
+        ctx.fillStyle = p.tint
           ? `rgba(${ar},${ag},${ab},${Math.min(1, p.alpha * doppler).toFixed(3)})`
           : `rgba(255,255,255,${Math.min(1, p.alpha * doppler).toFixed(3)})`;
-        ctx.fillStyle = col;
         ctx.beginPath();
         ctx.ellipse(px, py, p.size * 2.5, p.size * 0.78, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
+    }
 
+    renderQuasar(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      const cx = this.w * 0.27 + this.mouse.x * 12;
+      const cy = this.h * 0.50 + this.mouse.y * 8;
+      const R = Math.min(this.w, this.h) * (this.compact ? 0.13 : 0.115);
+      const tilt = 0.42;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+
+      // Twin high-energy relativistic polar jets
+      for (const dir of [-1, 1]) {
+        const pulse = 0.85 + 0.15 * Math.sin(this.time * 3.8 + dir);
+        const jetGrad = ctx.createLinearGradient(0, 0, 0, dir * R * 4.8);
+        jetGrad.addColorStop(0, `rgba(255,255,255,${0.92 * pulse})`);
+        jetGrad.addColorStop(0.18, `rgba(${ar},${ag},${ab},${0.65 * pulse})`);
+        jetGrad.addColorStop(0.55, `rgba(${ar},${ag},${ab},0.14)`);
+        jetGrad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = jetGrad;
+        ctx.beginPath();
+        ctx.moveTo(-R * 0.12, 0);
+        ctx.lineTo(-R * 0.65, dir * R * 4.8);
+        ctx.lineTo(R * 0.65, dir * R * 4.8);
+        ctx.lineTo(R * 0.12, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Inner intense core jet
+        ctx.strokeStyle = `rgba(255,255,255,${0.7 * pulse})`;
+        ctx.lineWidth = R * 0.08;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, dir * R * 3.4);
+        ctx.stroke();
+      }
+
+      // Expanding relativistic shockwaves
+      for (let i = 0; i < 3; i++) {
+        const ph = (this.time * 0.32 + i / 3) % 1;
+        ctx.save();
+        ctx.scale(1, 0.28);
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${((1 - ph) * 0.45).toFixed(3)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * (1.1 + ph * 2.8), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Violent swirling plasma vortex
+      for (const p of this.diskParticles) {
+        const ang = p.angle + this.time * (p.speed * 1.85 / Math.sqrt(p.radius));
+        const px = Math.cos(ang) * p.radius * R * 1.15;
+        const py = Math.sin(ang) * p.radius * R * 0.26;
+        ctx.fillStyle = p.tint ? `rgba(${ar},${ag},${ab},${p.alpha.toFixed(3)})` : `rgba(255,255,255,${(p.alpha * 0.85).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(px, py, p.size * 2.8, p.size * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Blazing core singularity
+      const coreGlow = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R * 1.55);
+      coreGlow.addColorStop(0, "rgba(255,255,255,1)");
+      coreGlow.addColorStop(0.28, `rgba(${ar},${ag},${ab},0.85)`);
+      coreGlow.addColorStop(0.65, `rgba(${ar},${ag},${ab},0.18)`);
+      coreGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = coreGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 1.55, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#000000";
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawFourPointStar(ctx, 0, 0, R * 1.05, this.time * 0.25, "#ffffff", 0.9);
       ctx.restore();
     }
 
@@ -599,7 +725,6 @@
       const R = Math.min(this.w, this.h) * (this.compact ? 0.165 : 0.15);
       const tilt = -0.32;
 
-      // Subtle nebula mist behind planet
       const neb = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.4, cx, cy, R * 3.1);
       neb.addColorStop(0, `rgba(${ar},${ag},${ab},0.14)`);
       neb.addColorStop(0.5, "rgba(70,90,145,0.06)");
@@ -609,7 +734,6 @@
       ctx.arc(cx, cy, R * 3.1, 0, Math.PI * 2);
       ctx.fill();
 
-      // Orbiting moon 1 (check depth)
       const m1Ang = this.time * 0.28 + 0.7;
       const m1x = cx + Math.cos(m1Ang) * R * 2.45;
       const m1y = cy + Math.sin(m1Ang) * R * 0.65 - R * 0.25;
@@ -625,14 +749,12 @@
         ctx.arc(x, y, mr, 0, Math.PI * 2);
         ctx.fill();
       };
-
       if (!m1Front) drawMoon(m1x, m1y, R * 0.095);
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(tilt);
 
-      // Back half of 3D rings
       const drawRingHalf = (startA, endA) => {
         ctx.save();
         ctx.scale(1, 0.27);
@@ -643,9 +765,7 @@
           { r: 2.18, lw: 0.18, a: 0.26, accent: true }
         ];
         for (const b of bands) {
-          ctx.strokeStyle = b.accent
-            ? `rgba(${ar},${ag},${ab},${b.a})`
-            : `rgba(220,228,240,${b.a})`;
+          ctx.strokeStyle = b.accent ? `rgba(${ar},${ag},${ab},${b.a})` : `rgba(220,228,240,${b.a})`;
           ctx.lineWidth = R * b.lw;
           ctx.beginPath();
           ctx.arc(0, 0, R * b.r, startA, endA);
@@ -655,8 +775,6 @@
       };
 
       drawRingHalf(Math.PI, Math.PI * 2);
-
-      // Back ring ice sparkles
       for (const p of this.ringParticles) {
         const ang = p.angle + this.time * p.speed;
         const sinA = Math.sin(ang);
@@ -667,7 +785,6 @@
         ctx.fill();
       }
 
-      // Shaded Gas Giant sphere
       ctx.save();
       ctx.beginPath();
       ctx.arc(0, 0, R, 0, Math.PI * 2);
@@ -681,7 +798,6 @@
       ctx.fillStyle = bodyGrad;
       ctx.fillRect(-R, -R, R * 2, R * 2);
 
-      // Animated drifting cloud bands
       for (let i = -4; i <= 4; i++) {
         const by = i * R * 0.2 + Math.sin(this.time * 0.25 + i) * 3;
         const wave = Math.sin(this.time * 0.35 + i * 1.4) * R * 0.12;
@@ -693,7 +809,6 @@
         ctx.stroke();
       }
 
-      // Crescent dark terminator shadow
       const shadow = ctx.createRadialGradient(R * 0.42, R * 0.38, R * 0.12, R * 0.32, R * 0.32, R * 1.1);
       shadow.addColorStop(0, "rgba(0,0,0,0.96)");
       shadow.addColorStop(0.62, "rgba(0,0,0,0.78)");
@@ -702,8 +817,7 @@
       ctx.fillRect(-R, -R, R * 2, R * 2);
       ctx.restore();
 
-      // Atmospheric crescent rim light
-      ctx.strokeStyle = `rgba(255,255,255,0.65)`;
+      ctx.strokeStyle = "rgba(255,255,255,0.65)";
       ctx.lineWidth = 2.0;
       ctx.shadowColor = `rgba(${ar},${ag},${ab},0.8)`;
       ctx.shadowBlur = 16;
@@ -712,7 +826,6 @@
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      // Front half of 3D rings
       drawRingHalf(0, Math.PI);
       for (const p of this.ringParticles) {
         const ang = p.angle + this.time * p.speed;
@@ -726,12 +839,103 @@
       ctx.restore();
 
       if (m1Front) drawMoon(m1x, m1y, R * 0.105);
-
-      // Smaller moon 2
       const m2Ang = -this.time * 0.42 + 2.4;
-      const m2x = cx + Math.cos(m2Ang) * R * 1.95;
-      const m2y = cy + Math.sin(m2Ang) * R * 0.85 + R * 0.25;
-      drawMoon(m2x, m2y, R * 0.055);
+      drawMoon(cx + Math.cos(m2Ang) * R * 1.95, cy + Math.sin(m2Ang) * R * 0.85 + R * 0.25, R * 0.055);
+    }
+
+    renderExoplanet(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      const cx = this.w * 0.25 + this.mouse.x * 11;
+      const cy = this.h * 0.52 + this.mouse.y * 7;
+      const R = Math.min(this.w, this.h) * (this.compact ? 0.21 : 0.195);
+
+      // Backlit translucent atmosphere halo
+      const atmo = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, R * 1.48);
+      atmo.addColorStop(0, `rgba(${ar},${ag},${ab},0.55)`);
+      atmo.addColorStop(0.32, `rgba(${ar},${ag},${ab},0.22)`);
+      atmo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = atmo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * 1.48, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Dark terrestrial twilight sphere
+      const body = ctx.createRadialGradient(cx - R * 0.4, cy - R * 0.36, R * 0.08, cx, cy, R * 1.12);
+      body.addColorStop(0, `rgba(${Math.round(ar * 0.35 + 32)},${Math.round(ag * 0.35 + 42)},${Math.round(ab * 0.35 + 62)},1)`);
+      body.addColorStop(0.45, "#0d1320");
+      body.addColorStop(0.85, "#030508");
+      body.addColorStop(1, "#000000");
+      ctx.fillStyle = body;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+      // Slowly rotating night-side city light clusters
+      for (const l of this.cityLights) {
+        const lon = ((l.lon + this.time * 0.045) % 2.4) - 1.2;
+        if (Math.abs(lon) > 0.95) continue;
+        const x = cx + Math.sin(lon) * R * 0.92;
+        const y = cy + l.lat * R * 0.85;
+        const twinkle = 0.35 + 0.65 * Math.sin(this.time * 1.8 + l.phase);
+        ctx.fillStyle = `rgba(${ar},${ag},${ab},${(twinkle * 0.55).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, l.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Glowing polar aurora ribbons (north & south)
+      for (const pole of [-1, 1]) {
+        const py = cy + pole * R * 0.72;
+        for (let b = 0; b < 3; b++) {
+          ctx.strokeStyle = `rgba(${ar},${ag},${ab},${0.22 - b * 0.05})`;
+          ctx.lineWidth = R * 0.055;
+          ctx.beginPath();
+          for (let i = 0; i <= 24; i++) {
+            const t = i / 24;
+            const ax = cx + (t - 0.5) * R * 1.1;
+            const ay = py + Math.sin(t * Math.PI * 3 + this.time * 1.2 + b) * R * 0.055;
+            if (i === 0) ctx.moveTo(ax, ay);
+            else ctx.lineTo(ax, ay);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // Soft terminator shadow
+      const term = ctx.createRadialGradient(cx + R * 0.45, cy + R * 0.3, R * 0.1, cx + R * 0.35, cy + R * 0.2, R * 1.2);
+      term.addColorStop(0, "rgba(0,0,0,0.86)");
+      term.addColorStop(0.65, "rgba(0,0,0,0.55)");
+      term.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = term;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+      ctx.restore();
+
+      // Atmospheric crescent rim highlight
+      ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.85)`;
+      ctx.lineWidth = 2.6;
+      ctx.shadowColor = `rgba(${ar},${ag},${ab},0.9)`;
+      ctx.shadowBlur = 20;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, Math.PI * 0.88, Math.PI * 1.66);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Orbiting moon
+      const mAng = this.time * 0.26 + 0.3;
+      const mx = cx + Math.cos(mAng) * R * 1.65;
+      const my = cy + Math.sin(mAng) * R * 0.48 - R * 0.2;
+      const mr = R * 0.13;
+      const mg = ctx.createRadialGradient(mx - mr * 0.35, my - mr * 0.35, mr * 0.1, mx, my, mr);
+      mg.addColorStop(0, "#f8fafc");
+      mg.addColorStop(0.65, "#334155");
+      mg.addColorStop(1, "#020617");
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     renderEclipse(ctx) {
@@ -740,7 +944,6 @@
       const cy = this.h * 0.50 + this.mouse.y * 8;
       const R = Math.min(this.w, this.h) * (this.compact ? 0.155 : 0.145);
 
-      // Twin rotating relativistic pulsar beams
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(this.time * 0.16 - 0.55);
@@ -760,7 +963,6 @@
       }
       ctx.restore();
 
-      // Pulsing outer corona
       const pulse = 1 + Math.sin(this.time * 1.3) * 0.05;
       const corona = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 2.75 * pulse);
       corona.addColorStop(0, "rgba(255,255,255,0.85)");
@@ -772,7 +974,6 @@
       ctx.arc(cx, cy, R * 2.75 * pulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // Animated coronal streamers
       ctx.save();
       ctx.translate(cx, cy);
       for (let i = 0; i < 12; i++) {
@@ -793,7 +994,6 @@
         ctx.restore();
       }
 
-      // Drifting corona embers
       for (const e of this.coronaEmbers) {
         const a = e.angle + this.time * e.speed;
         const dist = e.dist * R + Math.sin(this.time * 1.5 + e.phase) * 8;
@@ -803,25 +1003,76 @@
         ctx.fill();
       }
 
-      // Eclipsing black core sphere
       ctx.fillStyle = "#000000";
       ctx.beginPath();
       ctx.arc(0, 0, R, 0, Math.PI * 2);
       ctx.fill();
 
-      // Crisp inner rim
       ctx.strokeStyle = "rgba(255,255,255,0.88)";
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(0, 0, R * 1.005, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Gleaming diamond ring flare on upper-right edge
       const fx = Math.cos(-0.62) * R;
       const fy = Math.sin(-0.62) * R;
-      const flare = 0.85 + 0.3 * Math.sin(this.time * 2.6);
-      drawFourPointStar(ctx, fx, fy, R * 0.34 * flare, this.time * 0.12, "#ffffff", 0.96);
+      drawFourPointStar(ctx, fx, fy, R * 0.34 * (0.85 + 0.3 * Math.sin(this.time * 2.6)), this.time * 0.12, "#ffffff", 0.96);
       ctx.restore();
+    }
+
+    renderNebula(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      const cx = this.w * 0.27 + this.mouse.x * 13;
+      const cy = this.h * 0.50 + this.mouse.y * 8;
+      const baseR = Math.min(this.w, this.h) * (this.compact ? 0.18 : 0.165);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const b of this.nebulaBlobs) {
+        const a = b.angle + this.time * b.speed;
+        const bx = cx + Math.cos(a) * baseR * b.dist;
+        const by = cy + Math.sin(a) * baseR * b.dist * 0.72;
+        const br = baseR * b.r * (0.92 + 0.12 * Math.sin(this.time * 0.8 + b.angle));
+        const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        if (b.tint === 0) {
+          g.addColorStop(0, `rgba(${ar},${ag},${ab},0.16)`);
+          g.addColorStop(1, "rgba(0,0,0,0)");
+        } else if (b.tint === 1) {
+          g.addColorStop(0, "rgba(139,92,246,0.12)");
+          g.addColorStop(1, "rgba(0,0,0,0)");
+        } else {
+          g.addColorStop(0, "rgba(56,189,248,0.09)");
+          g.addColorStop(1, "rgba(0,0,0,0)");
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Expanding supernova shockwave shells
+      for (let i = 0; i < 3; i++) {
+        const ph = (this.time * 0.24 + i / 3) % 1;
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${((1 - ph) * 0.28).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR * (0.25 + ph * 2.1), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Pulsing newborn neutron star
+      const p = 0.85 + 0.25 * Math.sin(this.time * 3.1);
+      const starGlow = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR * 0.72 * p);
+      starGlow.addColorStop(0, "rgba(255,255,255,1)");
+      starGlow.addColorStop(0.2, `rgba(${ar},${ag},${ab},0.72)`);
+      starGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = starGlow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * 0.72 * p, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawFourPointStar(ctx, cx, cy, baseR * 0.48 * p, this.time * 0.14, "#ffffff", 0.96);
     }
 
     renderCyberGrid(ctx) {
@@ -833,7 +1084,6 @@
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, this.w, this.h);
 
-      // Expanding subtle radar rings on left
       for (let i = 0; i < 3; i++) {
         const phase = (this.time * 0.22 + i / 3) % 1;
         const rr = phase * Math.min(this.w, this.h) * 0.46;
@@ -844,7 +1094,6 @@
         ctx.stroke();
       }
 
-      // Gliding perspective floor grid
       ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.11)`;
       ctx.lineWidth = 1;
       const vanishX = this.w * 0.36 + this.mouse.x * 26;
@@ -866,11 +1115,10 @@
       }
     }
 
-    renderSkyAndFx(ctx) {
+    renderSkyBehind(ctx) {
       const [ar, ag, ab] = this.accentRgb;
-      const accentColor = `rgb(${ar},${ag},${ab})`;
 
-      // Twinkling stars (pinpoint + 4-point diamond stars) with parallax
+      // Twinkling stars (pinpoint + 4-point diamond stars) BEHIND character
       for (const s of this.stars) {
         const alpha = s.a * (0.48 + 0.52 * Math.sin(this.time * s.speed + s.phase));
         const px = (s.x - this.mouse.x * 16 * s.depth + this.w) % this.w;
@@ -885,7 +1133,7 @@
         }
       }
 
-      // Shooting stars
+      // Shooting stars BEHIND character
       if (!this.paused && this.shootingStars && Math.random() < 0.012 && this.meteors.length < 3) {
         this.spawnShootingStar();
       }
@@ -915,8 +1163,11 @@
         ctx.stroke();
         drawFourPointStar(ctx, m.x, m.y, this.compact ? 2.5 : 3.6, this.time, "#ffffff", m.life);
       }
+    }
 
-      // 4-point diamond cursor sparkles
+    renderSparklesOnTop(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      const accentColor = `rgb(${ar},${ag},${ab})`;
       for (let i = this.sparkles.length - 1; i >= 0; i--) {
         const p = this.sparkles[i];
         if (!this.paused) {
@@ -944,11 +1195,8 @@
       const now = performance.now();
       const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
       this.lastFrame = now;
-      if (!this.paused) {
-        this.time += dt;
-      }
+      if (!this.paused) this.time += dt;
 
-      // Smooth mouse interpolation
       this.mouse.x += (this.mouseTarget.x - this.mouse.x) * 0.08;
       this.mouse.y += (this.mouseTarget.y - this.mouse.y) * 0.08;
 
@@ -957,19 +1205,35 @@
       const ctx = this.skyCtx;
       ctx.clearRect(0, 0, this.w, this.h);
 
+      // Layer 1: Stars + Shooting Stars + Halo (BEHIND character!)
+      this.renderSkyBehind(ctx);
       if (this.activeCharKey) {
+        this.renderCharacterHalo(ctx);
+        // Layer 2: Alpha-masked WebGL2 character (hair-only sway, rock-solid body!)
         this.renderCharacterGL();
       } else if (this.theme === "cosmos-blackhole") {
         this.renderBlackHole(ctx);
+      } else if (this.theme === "cosmos-quasar") {
+        this.renderQuasar(ctx);
       } else if (this.theme === "cosmos-saturn") {
         this.renderSaturn(ctx);
+      } else if (this.theme === "cosmos-exoplanet") {
+        this.renderExoplanet(ctx);
       } else if (this.theme === "cosmos-eclipse") {
         this.renderEclipse(ctx);
+      } else if (this.theme === "cosmos-nebula") {
+        this.renderNebula(ctx);
       } else if (this.theme === "cyber-minimal") {
         this.renderCyberGrid(ctx);
       }
 
-      this.renderSkyAndFx(ctx);
+      // Layer 3: Cursor sparkles ON TOP
+      if (this.fxCtx) {
+        this.fxCtx.clearRect(0, 0, this.w, this.h);
+        this.renderSparklesOnTop(this.fxCtx);
+      } else {
+        this.renderSparklesOnTop(ctx);
+      }
 
       this._raf = requestAnimationFrame(() => this.loop());
     }
@@ -977,4 +1241,3 @@
 
   window.StryxLiveStage = LiveStage;
 })();
-

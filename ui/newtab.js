@@ -4,6 +4,7 @@
 
   const glCanvas = document.getElementById("glCanvas");
   const skyCanvas = document.getElementById("skyCanvas");
+  const fxCanvas = document.getElementById("fxCanvas");
   const customVideo = document.getElementById("customVideo");
   const customImg = document.getElementById("customImg");
   const clockTime = document.getElementById("clockTime");
@@ -30,9 +31,14 @@
     "anime-selene",
     "anime-vespera",
     "anime-nyx",
+    "anime-kira",
+    "anime-lyra",
     "cosmos-blackhole",
+    "cosmos-quasar",
     "cosmos-saturn",
+    "cosmos-exoplanet",
     "cosmos-eclipse",
+    "cosmos-nebula",
     "cyber-minimal"
   ];
 
@@ -58,6 +64,7 @@
   const stage = new window.StryxLiveStage({
     skyCanvas,
     glCanvas,
+    fxCanvas,
     theme: settings.theme,
     accent: settings.accent_color,
     shootingStars: settings.shooting_stars,
@@ -189,6 +196,7 @@
     window.STRYX_BRAND.applyAccent(settings.accent_color || "#ffffff");
     searchInput.placeholder = window.t("searchPlaceholder", settings.language);
     document.getElementById("customizeLabel").textContent = window.t("customize", settings.language);
+    document.getElementById("brandCredit").textContent = settings.language === "en" ? "Made by Astral" : "Fait par Astral";
     updateClock();
     applyTheme();
     renderEngineMenu();
@@ -242,9 +250,9 @@
     }
   });
 
-  // Bottom bar buttons
+  // Open clean Settings Theme Studio instead of cramped side panel!
   document.getElementById("openBookmarksBtn").addEventListener("click", () => send("toggle_panel", { mode: "bookmarks" }));
-  document.getElementById("customizeBtn").addEventListener("click", () => send("toggle_panel", { mode: "customize" }));
+  document.getElementById("customizeBtn").addEventListener("click", () => send("navigate", { input: "stryx://settings#themes" }));
   document.getElementById("cycleThemeBtn").addEventListener("click", () => {
     const nextIdx = (THEME_CYCLE.indexOf(settings.theme) + 1) % THEME_CYCLE.length;
     const nextTheme = THEME_CYCLE[nextIdx];

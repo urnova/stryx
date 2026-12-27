@@ -19,7 +19,7 @@ use webview2_com::{TrySuspendCompletedHandler, WebResourceRequestedEventHandler}
 use windows::core::{Interface, HSTRING};
 use wry::dpi::Position;
 use wry::dpi::Size;
-use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewExtWindows};
+use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewExtWindows};
 
 pub const CHROME_HEIGHT: f64 = 86.0;
 pub const PANEL_WIDTH: f64 = 360.0;
@@ -29,6 +29,7 @@ pub enum UserEvent {
     Ipc { raw: String },
     TitleChanged { tab_id: u64, title: String },
     Navigated { tab_id: u64, url: String },
+    PageLoaded { tab_id: u64 },
     OpenUrlInNewTab { url: String, incognito: bool },
     DownloadStarted { url: String, path: String },
     DownloadCompleted { url: String, path: String, success: bool },
@@ -210,6 +211,7 @@ impl BrowserApp {
         let proxy_newwin = self.proxy.clone();
         let proxy_dl_start = self.proxy.clone();
         let proxy_dl_done = self.proxy.clone();
+        let proxy_load = self.proxy.clone();
         let domain_for_nav = page_domain.clone();
 
         let builder = if incognito {
@@ -269,6 +271,11 @@ impl BrowserApp {
                     path: path_str,
                     success,
                 });
+            })
+            .with_on_page_load_handler(move |ev, _url| {
+                if matches!(ev, PageLoadEvent::Finished) {
+                    let _ = proxy_load.send_event(UserEvent::PageLoaded { tab_id });
+                }
             })
             .build_as_child(&self.window)
             .expect("Failed to create tab WebView");
@@ -731,6 +738,26 @@ impl BrowserApp {
             }
         }
         self.push_chrome_state();
+    }
+
+    pub fn sync_web_tab_config(&self, target_tab_id: Option<u64>) {
+        let cfg_json = json!({
+            "stryxGoogleStyle": self.store.settings.stryx_google_style,
+            "universalDarkMode": self.store.settings.universal_dark_mode,
+            "accent": self.store.settings.accent_color,
+        });
+        let js = format!("window.__stryxApplyConfig && window.__stryxApplyConfig({cfg_json});");
+        for tab in &self.tabs {
+            if tab.url.starts_with(INTERNAL_ORIGIN) {
+                continue;
+            }
+            if target_tab_id.is_some() && target_tab_id != Some(tab.id) {
+                continue;
+            }
+            if let Some(wv) = &tab.webview {
+                let _ = wv.evaluate_script(&js);
+            }
+        }
     }
 
     pub fn sleep_inactive_tabs(&mut self, force: bool) {

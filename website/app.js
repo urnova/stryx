@@ -16,6 +16,7 @@
   const mockLive = new window.StryxLiveStage({
     skyCanvas: document.getElementById("mockSkyCanvas"),
     glCanvas: document.getElementById("mockGlCanvas"),
+    fxCanvas: document.getElementById("mockFxCanvas"),
     theme: "anime-selene",
     accent: "#ffffff",
     shootingStars: true,

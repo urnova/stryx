@@ -120,7 +120,7 @@ fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_
     if let Ok((uninst, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\STRYX") {
         let _ = uninst.set_value("DisplayName", &"STRYX Browser");
         let _ = uninst.set_value("DisplayVersion", &APP_VERSION);
-        let _ = uninst.set_value("Publisher", &"STRYX");
+        let _ = uninst.set_value("Publisher", &"Astral");
         let _ = uninst.set_value("DisplayIcon", &format!("{exe_str},0"));
         let _ = uninst.set_value("InstallLocation", &install_dir.to_string_lossy().to_string());
         let _ = uninst.set_value("UninstallString", &format!("\"{}\"", uninstall_path.to_string_lossy()));

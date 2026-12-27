@@ -4,9 +4,70 @@
   let meta = { tabs: [], totalBlocked: 0 };
 
   const swatchesBox = document.getElementById("accentSwatches");
+  const studioSwatches = document.getElementById("studioSwatches");
   const themesGrid = document.getElementById("themesGrid");
   const tabsStatusList = document.getElementById("tabsStatusList");
   const whitelistBox = document.getElementById("whitelistBox");
+  const studioWordmark = document.getElementById("studioWordmark");
+  studioWordmark.innerHTML = window.STRYX_BRAND.wordmarkSvg;
+
+  let activeFilter = "all";
+  let studioStage = null;
+
+  function ensureStudio() {
+    if (studioStage) {
+      studioStage.resize();
+      return;
+    }
+    studioStage = new window.StryxLiveStage({
+      skyCanvas: document.getElementById("studioSky"),
+      glCanvas: document.getElementById("studioGl"),
+      fxCanvas: document.getElementById("studioFx"),
+      theme: settings.theme || "anime-selene",
+      accent: settings.accent_color || "#ffffff",
+      shootingStars: settings.shooting_stars !== false,
+      homeBlink: settings.home_blink !== false,
+      cursorSparkles: settings.cursor_sparkles !== false,
+      compact: true,
+      characterBasePath: "/assets/themes"
+    });
+  }
+
+  function updateStudio() {
+    const panel = document.getElementById("panel-themes");
+    if (!panel.classList.contains("active")) return;
+    ensureStudio();
+    const theme = settings.theme || "anime-selene";
+    const th = window.STRYX_BRAND.themes.find((x) => x.id === theme);
+    const lang = settings.language || "fr";
+    document.getElementById("studioThemeName").textContent = th ? (th[lang] || th.fr).name : theme;
+    const now = new Date();
+    document.getElementById("studioTime").textContent = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    studioStage.setOptions({
+      theme,
+      accent: settings.accent_color || "#ffffff",
+      shootingStars: !!settings.shooting_stars,
+      homeBlink: !!settings.home_blink,
+      cursorSparkles: !!settings.cursor_sparkles
+    });
+  }
+
+  document.getElementById("studioPreview").addEventListener("click", () => {
+    if (studioStage) {
+      if (settings.theme && settings.theme.startsWith("anime-")) studioStage.triggerBlink(true);
+      else studioStage.spawnShootingStar();
+    }
+  });
+  document.getElementById("studioPickMedia").addEventListener("click", () => send("pick_custom_wallpaper"));
+
+  document.querySelectorAll("#themeFilters .filter-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll("#themeFilters .filter-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      activeFilter = pill.dataset.filter;
+      renderThemes();
+    });
+  });
 
   function setActiveTab(tabId) {
     if (tabId === "updates") {
@@ -15,6 +76,7 @@
     }
     document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
     document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabId}`));
+    if (tabId === "themes") setTimeout(updateStudio, 20);
   }
 
   document.querySelectorAll(".subtab").forEach((btn) => {
@@ -25,8 +87,9 @@
   else if (location.hash === "#perf") setActiveTab("perf");
   else if (location.hash === "#privacy") setActiveTab("privacy");
 
-  function renderSwatches() {
-    swatchesBox.innerHTML = "";
+  function renderSwatchesInto(container) {
+    if (!container) return;
+    container.innerHTML = "";
     for (const preset of window.STRYX_BRAND.accentPresets) {
       const b = document.createElement("button");
       b.type = "button";
@@ -37,10 +100,16 @@
         settings.accent_color = preset.hex;
         window.STRYX_BRAND.applyAccent(preset.hex);
         renderSwatches();
+        updateStudio();
         send("update_settings", { patch: { accent_color: preset.hex } });
       });
-      swatchesBox.appendChild(b);
+      container.appendChild(b);
     }
+  }
+
+  function renderSwatches() {
+    renderSwatchesInto(swatchesBox);
+    renderSwatchesInto(studioSwatches);
   }
 
   function renderThemes() {
@@ -49,12 +118,13 @@
     themesGrid.style.display = "block";
 
     const groups = [
-      { id: "character", title: lang === "en" ? "Animated Characters (WebGL2)" : "Personnages animés (WebGL2)" },
+      { id: "character", title: lang === "en" ? "Animated Characters (WebGL2 Hair Sway)" : "Personnages animés (cheveux au vent WebGL2)" },
       { id: "cosmos", title: lang === "en" ? "Procedural Cosmos & Planets (60fps)" : "Cosmos & Planètes procéduraux (60fps)" },
       { id: "pro", title: lang === "en" ? "Pro & Custom Media" : "Pro & Média personnalisé" }
     ];
 
     for (const grp of groups) {
+      if (activeFilter !== "all" && activeFilter !== grp.id) continue;
       const items = window.STRYX_BRAND.themes.filter((x) => x.group === grp.id);
       if (!items.length) continue;
 
@@ -75,13 +145,16 @@
         let previewCls = "theme-preview";
         if (th.id === "cyber-minimal") previewCls += " cyber";
         else if (th.id === "cosmos-blackhole") previewCls += " cosmos-bh";
+        else if (th.id === "cosmos-quasar") previewCls += " cosmos-quasar";
         else if (th.id === "cosmos-saturn") previewCls += " cosmos-sat";
+        else if (th.id === "cosmos-exoplanet") previewCls += " cosmos-exo";
         else if (th.id === "cosmos-eclipse") previewCls += " cosmos-ecl";
+        else if (th.id === "cosmos-nebula") previewCls += " cosmos-neb";
 
         const imgSrc = th.id === "custom" ? `/assets/custom-wallpaper?v=${Date.now()}` : th.img;
         const imgHtml = th.img ? `<img src="${imgSrc}" alt="" onerror="this.style.display='none'">` : "";
         const liveTag = th.isCharacter
-          ? `<span class="theme-live-pill">WebGL2 • Blink</span>`
+          ? `<span class="theme-live-pill">${th.hasBlink ? "WebGL2 • Blink" : "WebGL2 • Live"}</span>`
           : th.group === "cosmos"
             ? `<span class="theme-live-pill">60fps Live</span>`
             : "";
@@ -114,6 +187,7 @@
           }
           settings.theme = th.id;
           renderThemes();
+          updateStudio();
           send("update_settings", { patch: { theme: th.id } });
         });
 
@@ -194,6 +268,7 @@
     renderThemes();
     renderPerf();
     renderPrivacy();
+    updateStudio();
   }
 
   window.__stryxApplyState = function (data) {
@@ -232,8 +307,11 @@
       const key = btn.dataset.key;
       const next = !settings[key];
       settings[key] = next;
-      btn.setAttribute("aria-checked", String(next));
-      btn.classList.toggle("on", next);
+      document.querySelectorAll(`.toggle[data-key="${key}"]`).forEach((b) => {
+        b.setAttribute("aria-checked", String(next));
+        b.classList.toggle("on", next);
+      });
+      updateStudio();
       send("update_settings", { patch: { [key]: next } });
     });
   });

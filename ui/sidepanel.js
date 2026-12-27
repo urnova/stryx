@@ -157,10 +157,16 @@
           thumb = `<div class="sp-theme-thumb cyber"></div>`;
         } else if (th.id === "cosmos-blackhole") {
           thumb = `<div class="sp-theme-thumb" style="background:radial-gradient(ellipse 68% 18% at 50% 52%, rgba(var(--accent-rgb),0.9), transparent 72%), radial-gradient(circle at 50% 52%, #000 22%, #fff 26%, transparent 55%), #000;"></div>`;
+        } else if (th.id === "cosmos-quasar") {
+          thumb = `<div class="sp-theme-thumb" style="background:linear-gradient(114deg, transparent 42%, rgba(var(--accent-rgb),0.8) 50%, transparent 58%), radial-gradient(circle at 50% 50%, #fff 0%, rgba(var(--accent-rgb),0.6) 24%, transparent 65%), #000;"></div>`;
         } else if (th.id === "cosmos-saturn") {
           thumb = `<div class="sp-theme-thumb" style="background:radial-gradient(ellipse 75% 18% at 50% 52%, rgba(255,255,255,0.55), transparent 72%), radial-gradient(circle at 46% 46%, #cfd8e6, #182032 34%, #000 40%), #000;"></div>`;
+        } else if (th.id === "cosmos-exoplanet") {
+          thumb = `<div class="sp-theme-thumb" style="background:radial-gradient(circle at 50% 50%, #0d172a 24%, rgba(var(--accent-rgb),0.75) 36%, transparent 62%), #000;"></div>`;
         } else if (th.id === "cosmos-eclipse") {
           thumb = `<div class="sp-theme-thumb" style="background:radial-gradient(circle at 50% 50%, #000 24%, #fff 27%, rgba(var(--accent-rgb),0.45) 48%, transparent 72%), #000;"></div>`;
+        } else if (th.id === "cosmos-nebula") {
+          thumb = `<div class="sp-theme-thumb" style="background:radial-gradient(circle at 50% 50%, #fff 0%, rgba(var(--accent-rgb),0.55) 22%, rgba(139,92,246,0.3) 48%, transparent 74%), #000;"></div>`;
         } else {
           const imgUrl = th.id === "custom" ? "/assets/custom-wallpaper?v=" + Date.now() : th.img;
           thumb = `<img class="sp-theme-thumb" src="${imgUrl}" onerror="this.style.opacity='0.15'">`;

@@ -8,7 +8,7 @@ html, body {
 
 .hidden { display: none !important; }
 
-/* Background Layers */
+/* Strict 3-layer Background Stack */
 .bg-stage {
   position: fixed;
   inset: 0;
@@ -17,46 +17,48 @@ html, body {
   z-index: 0;
 }
 
-.gl-canvas,
 .sky-canvas,
+.gl-canvas,
+.fx-canvas,
 .custom-media {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.gl-canvas {
-  transition: opacity 0.35s var(--ease);
   pointer-events: none;
 }
 
+.sky-canvas { z-index: 1; }
 .custom-media {
+  z-index: 1;
   object-fit: cover;
   object-position: center center;
   filter: brightness(0.84) contrast(1.04);
-  pointer-events: none;
 }
-
-.sky-canvas {
-  pointer-events: none;
+.gl-canvas {
+  z-index: 2;
+  transition: opacity 0.3s var(--ease);
 }
-
 .right-fade {
   position: absolute;
   inset: 0;
+  z-index: 3;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.45) 56%, rgba(0,0,0,0.82) 72%, rgba(0,0,0,0.92) 100%);
+  background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 44%, rgba(0,0,0,0.42) 60%, rgba(0,0,0,0.78) 78%, rgba(0,0,0,0.88) 100%);
 }
 body.theme-custom .right-fade {
-  background: linear-gradient(90deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.52) 48%, rgba(0,0,0,0.82) 100%);
+  background: linear-gradient(90deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.5) 48%, rgba(0,0,0,0.82) 100%);
 }
 body.theme-cosmos-blackhole .right-fade,
+body.theme-cosmos-quasar .right-fade,
 body.theme-cosmos-saturn .right-fade,
+body.theme-cosmos-exoplanet .right-fade,
 body.theme-cosmos-eclipse .right-fade,
+body.theme-cosmos-nebula .right-fade,
 body.theme-cyber-minimal .right-fade {
   background: radial-gradient(circle at 74% 48%, rgba(var(--accent-rgb), 0.045), transparent 58%);
 }
+.fx-canvas { z-index: 4; }
 
 /* Clock */
 .clock-box {
@@ -64,7 +66,7 @@ body.theme-cyber-minimal .right-fade {
   top: 28px;
   right: 36px;
   text-align: right;
-  z-index: 10;
+  z-index: 20;
   pointer-events: none;
 }
 .clock-time {
@@ -92,7 +94,7 @@ body.theme-cyber-minimal .right-fade {
   display: flex;
   flex-direction: column;
   align-items: center;
-  z-index: 10;
+  z-index: 20;
 }
 
 .wordmark {
@@ -107,16 +109,17 @@ body.theme-cyber-minimal .right-fade {
   display: block;
 }
 
-/* Search Bar */
+/* Search Bar — z-index HIGHER than .shortcuts so #engineMenu NEVER hides behind icons! */
 .search-bar {
   position: relative;
+  z-index: 60;
   width: 100%;
   height: 54px;
   display: flex;
   align-items: center;
   padding: 0 7px 0 12px;
   border-radius: 999px;
-  background: rgba(12, 16, 24, 0.78);
+  background: rgba(12, 16, 24, 0.82);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -124,13 +127,14 @@ body.theme-cyber-minimal .right-fade {
   transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background 0.2s var(--ease);
 }
 .search-bar:focus-within {
-  background: rgba(15, 20, 30, 0.92);
+  background: rgba(15, 20, 30, 0.94);
   border-color: rgba(var(--accent-rgb), 0.58);
   box-shadow: 0 14px 44px rgba(0, 0, 0, 0.65), 0 0 0 3px rgba(var(--accent-rgb), 0.12);
 }
 
 .engine-wrap {
   position: relative;
+  z-index: 80;
   display: flex;
   align-items: center;
 }
@@ -153,33 +157,33 @@ body.theme-cyber-minimal .right-fade {
 
 .engine-menu {
   position: absolute;
-  top: 46px;
-  left: 0;
-  min-width: 175px;
+  top: 48px;
+  left: -4px;
+  min-width: 185px;
   padding: 6px;
   border-radius: 14px;
-  background: #101520;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.7);
-  z-index: 50;
+  background: #0f141f;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.85);
+  z-index: 999;
 }
 .engine-option {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-radius: 9px;
   font-size: 13px;
   color: var(--text-soft);
   transition: background 0.14s, color 0.14s;
 }
 .engine-option:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.09);
   color: #fff;
 }
 .engine-option.active {
-  background: rgba(var(--accent-rgb), 0.14);
+  background: rgba(var(--accent-rgb), 0.15);
   color: var(--accent);
   font-weight: 600;
 }
@@ -201,9 +205,7 @@ body.theme-cyber-minimal .right-fade {
   color: #f8fafc;
   user-select: text;
 }
-#searchInput::placeholder {
-  color: var(--text-muted);
-}
+#searchInput::placeholder { color: var(--text-muted); }
 
 .search-submit {
   width: 40px;
@@ -223,8 +225,10 @@ body.theme-cyber-minimal .right-fade {
 }
 .search-submit svg { width: 18px; height: 18px; }
 
-/* Quick Shortcuts */
+/* Quick Shortcuts — strictly lower z-index than .search-bar */
 .shortcuts {
+  position: relative;
+  z-index: 10;
   margin-top: 26px;
   display: flex;
   flex-wrap: wrap;
@@ -318,7 +322,7 @@ body.theme-cyber-minimal .right-fade {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 15;
+  z-index: 25;
   transition: background 0.15s, border-color 0.15s;
 }
 .anim-toggle:hover {
@@ -335,7 +339,7 @@ body.theme-cyber-minimal .right-fade {
   display: flex;
   align-items: center;
   gap: 8px;
-  z-index: 15;
+  z-index: 25;
 }
 .credit {
   font-size: 12px;

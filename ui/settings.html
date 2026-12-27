@@ -165,9 +165,54 @@
       </div>
     </section>
 
-    <!-- THEMES -->
+    <!-- THEMES (LIVE PREVIEW STUDIO) -->
     <section class="panel" id="panel-themes">
-      <div class="themes-grid" id="themesGrid"></div>
+      <div class="studio-card">
+        <div class="studio-preview" id="studioPreview" title="Cliquer pour tester le clignement">
+          <canvas id="studioSky" class="studio-layer"></canvas>
+          <canvas id="studioGl" class="studio-layer"></canvas>
+          <div class="studio-fade"></div>
+          <canvas id="studioFx" class="studio-layer"></canvas>
+          <div class="studio-clock">
+            <strong id="studioTime">00:30</strong>
+            <span>lundi 28 décembre</span>
+          </div>
+          <div class="studio-hero">
+            <div class="studio-wordmark" id="studioWordmark"></div>
+            <div class="studio-search">
+              <span>Rechercher ou saisir une adresse</span>
+              <span class="studio-arrow">→</span>
+            </div>
+          </div>
+          <span class="studio-badge" id="studioThemeName">Sélène</span>
+        </div>
+
+        <div class="studio-controls">
+          <div class="studio-ctrl-title">Studio de personnalisation</div>
+          <div class="studio-ctrl-sub">Fait par Astral — tous les changements s'appliquent en direct.</div>
+
+          <div class="studio-label" data-i18n="accentColor">Couleur d'accent</div>
+          <div class="swatches" id="studioSwatches"></div>
+
+          <div class="studio-toggles">
+            <div class="studio-toggle-row"><span data-i18n="shootingStars">Étoiles filantes</span><button class="toggle" role="switch" data-key="shooting_stars"></button></div>
+            <div class="studio-toggle-row"><span data-i18n="homeBlink">Animation / Clignement</span><button class="toggle" role="switch" data-key="home_blink"></button></div>
+            <div class="studio-toggle-row"><span data-i18n="cursorSparkles">Étincelles curseur</span><button class="toggle" role="switch" data-key="cursor_sparkles"></button></div>
+            <div class="studio-toggle-row"><span data-i18n="showIntro">Intro au démarrage</span><button class="toggle" role="switch" data-key="show_intro"></button></div>
+          </div>
+
+          <button class="btn btn-primary" id="studioPickMedia" style="width:100%;margin-top:auto;">Importer image / vidéo…</button>
+        </div>
+      </div>
+
+      <div class="filter-bar" id="themeFilters">
+        <button class="filter-pill active" data-filter="all">Tous (13)</button>
+        <button class="filter-pill" data-filter="character">Personnages (5)</button>
+        <button class="filter-pill" data-filter="cosmos">Cosmos & Planètes (6)</button>
+        <button class="filter-pill" data-filter="pro">Pro & Perso (2)</button>
+      </div>
+
+      <div id="themesGrid"></div>
     </section>
 
     <!-- PERFORMANCE -->
@@ -227,6 +272,7 @@
   </div>
 
   <script src="/shared/brand.js"></script>
+  <script src="/shared/live_stage.js"></script>
   <script src="/settings.js"></script>
 </body>
 </html>

@@ -31,7 +31,7 @@
     <section class="hero">
       <div class="badge" id="heroBadge">
         <span class="dot"></span>
-        <span id="heroVersionText">v0.1.0 — Windows 10/11 x64</span>
+        <span id="heroVersionText">v0.2.0 — Fait par Astral</span>
       </div>
       <div class="hero-logo" id="heroWordmark"></div>
       <p class="hero-sub">
@@ -62,9 +62,10 @@
             <div class="mock-omni">stryx://newtab</div>
           </div>
           <div class="mock-stage theme-anime-selene" id="mockStage">
-            <canvas id="mockGlCanvas" class="mock-gl"></canvas>
             <canvas id="mockSkyCanvas" class="mock-sky"></canvas>
+            <canvas id="mockGlCanvas" class="mock-gl"></canvas>
             <div class="mock-fade"></div>
+            <canvas id="mockFxCanvas" class="mock-fx"></canvas>
             <div class="mock-clock">
               <strong>00:07</strong>
               <span>lundi 28 décembre</span>
@@ -92,10 +93,15 @@
             <button class="pill active" data-theme="anime-selene">Sélène</button>
             <button class="pill" data-theme="anime-vespera">Vespera</button>
             <button class="pill" data-theme="anime-nyx">Nyx</button>
-            <button class="pill" data-theme="cosmos-blackhole">Trou Noir (60fps)</button>
-            <button class="pill" data-theme="cosmos-saturn">Planète (60fps)</button>
-            <button class="pill" data-theme="cosmos-eclipse">Éclipse (60fps)</button>
-            <button class="pill" data-theme="cyber-minimal">Cyber Minimal</button>
+            <button class="pill" data-theme="anime-kira">Kira</button>
+            <button class="pill" data-theme="anime-lyra">Lyra</button>
+            <button class="pill" data-theme="cosmos-blackhole">Gargantua</button>
+            <button class="pill" data-theme="cosmos-quasar">Quasar</button>
+            <button class="pill" data-theme="cosmos-saturn">Anneaux</button>
+            <button class="pill" data-theme="cosmos-exoplanet">Exoplanète</button>
+            <button class="pill" data-theme="cosmos-eclipse">Éclipse</button>
+            <button class="pill" data-theme="cosmos-nebula">Nébuleuse</button>
+            <button class="pill" data-theme="cyber-minimal">Cyber</button>
           </div>
           <div class="accent-dots" id="accentDots"></div>
         </div>
@@ -114,13 +120,13 @@
         </article>
         <article class="card">
           <span class="card-tag">Design</span>
-          <h3>8 thèmes animés en 60fps</h3>
-          <p>3 personnages manga (Sélène, Vespera, Nyx) animés via WebGL2 (cheveux au vent, clignement des yeux), 3 cosmos procéduraux live, Cyber Minimal ou image/vidéo perso.</p>
+          <h3>13 thèmes animés en 60fps</h3>
+          <p>5 personnages manga 3/4 (cheveux externes au vent, étoiles et halo derrière), 6 cosmos procéduraux live, Cyber Minimal Pro et image/vidéo perso.</p>
         </article>
         <article class="card">
           <span class="card-tag">Immersion</span>
-          <h3>Style STRYX sur Google</h3>
-          <p>Vos recherches Google (et DuckDuckGo / Bing / Brave) gardent le thème sombre STRYX et son logo géométrique. Désactivable en un clic.</p>
+          <h3>Style STRYX sur 6 moteurs</h3>
+          <p>Google, DuckDuckGo, Bing, Brave, Ecosia et Startpage adoptent le thème sombre et le logo STRYX. Désactivable en un clic dans les paramètres.</p>
         </article>
         <article class="card">
           <span class="card-tag">Vie privée</span>
@@ -174,7 +180,7 @@
   <footer class="footer">
     <div class="footer-brand">
       <img src="./assets/logo.svg" alt="STRYX" width="20" height="20">
-      <span>STRYX Browser • Licence MIT</span>
+      <span>STRYX Browser — Fait par Astral • Licence MIT</span>
     </div>
     <div class="footer-links">
       <a href="https://github.com/urnova/stryx" target="_blank" rel="noopener">GitHub</a>

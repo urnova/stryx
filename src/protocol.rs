@@ -31,6 +31,8 @@ const VESPERA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/vespera_open.jp
 const VESPERA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/vespera_closed.jpg");
 const NYX_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/nyx_open.jpg");
 const NYX_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/nyx_closed.jpg");
+const KIRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/kira_open.jpg");
+const LYRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/lyra_open.jpg");
 
 pub const SEARCH_THEME_JS: &str = include_str!("../ui/inject/search_theme.js");
 
@@ -64,6 +66,8 @@ pub fn serve(custom_wallpaper_path: PathBuf, request: Request<Vec<u8>>) -> Respo
         "/assets/themes/vespera_closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(VESPERA_CLOSED_JPG)),
         "/assets/themes/nyx_open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_OPEN_JPG)),
         "/assets/themes/nyx_closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_CLOSED_JPG)),
+        "/assets/themes/kira_open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KIRA_OPEN_JPG)),
+        "/assets/themes/lyra_open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LYRA_OPEN_JPG)),
         "/assets/custom-wallpaper" => match fs::read(&custom_wallpaper_path) {
             Ok(bytes) => {
                 let mime = sniff_media_mime(&bytes);

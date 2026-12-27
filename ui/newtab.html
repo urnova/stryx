@@ -8,13 +8,17 @@
   <link rel="stylesheet" href="/newtab.css">
 </head>
 <body class="theme-anime-selene">
-  <!-- Background Visual Layers -->
+  <!-- Strict 3-layer depth stack:
+       1. skyCanvas  (z=1): pure black + stars + shooting stars + radial halo BEHIND character + 60fps cosmos
+       2. glCanvas   (z=2): alpha-masked WebGL2 character (hair-only wind sway, rock-solid body, blinking eyes)
+       3. fxCanvas   (z=4): cursor 4-point diamond sparkles ON TOP -->
   <div class="bg-stage" id="bgStage">
-    <canvas id="glCanvas" class="gl-canvas"></canvas>
+    <canvas id="skyCanvas" class="sky-canvas"></canvas>
     <video id="customVideo" class="custom-media hidden" autoplay loop muted playsinline></video>
     <img id="customImg" class="custom-media hidden" alt="">
-    <canvas id="skyCanvas" class="sky-canvas"></canvas>
+    <canvas id="glCanvas" class="gl-canvas"></canvas>
     <div class="right-fade" id="rightFade"></div>
+    <canvas id="fxCanvas" class="fx-canvas"></canvas>
   </div>
 
   <!-- Top-Right Clock -->
@@ -52,7 +56,7 @@
   </button>
 
   <footer class="bottom-bar">
-    <span class="credit">STRYX Browser</span>
+    <span class="credit" id="brandCredit">Fait par Astral</span>
     <button class="round-btn" id="openBookmarksBtn" title="Favoris">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z"/><path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z"/></svg>
     </button>

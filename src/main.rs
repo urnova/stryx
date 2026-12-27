@@ -112,6 +112,9 @@ fn main() {
                     app.push_chrome_state();
                     app.persist_session();
                 }
+                UserEvent::PageLoaded { tab_id } => {
+                    app.sync_web_tab_config(Some(tab_id));
+                }
                 UserEvent::OpenUrlInNewTab { url, incognito } => {
                     app.create_tab(url, incognito, true);
                 }
@@ -285,6 +288,7 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                 }
                 app.push_chrome_state();
                 app.broadcast_internal_state(false);
+                app.sync_web_tab_config(None);
                 app.push_panel_state();
             }
         }

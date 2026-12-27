@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>Un navigateur Windows natif en Rust + WebView2, avec son propre ciel.</strong><br>
+  <strong>Un navigateur Windows natif en Rust + WebView2, avec son propre ciel — Fait par Astral.</strong><br>
   <a href="https://urnova.github.io/stryx/">Site officiel & Téléchargements</a> •
   <a href="https://github.com/urnova/stryx/releases">Releases GitHub</a>
 </p>
@@ -15,14 +15,13 @@
 ## Fonctionnalités
 
 - **Moteur natif ultra-léger** : Rust (`tao` + `wry`) + Microsoft Edge WebView2 (aucun Chromium empaqueté de 300 Mo).
-- **8 thèmes animés en 60fps dès la v0.1.0** :
-  - **Sélène / Vespera / Nyx** — 3 portraits manga 3/4 monochrome animés en temps réel via WebGL2 (cheveux au vent, respiration, parallaxe 2.5D, clignement naturel des yeux)
-  - **Trou Noir (60fps)** — disque d'accrétion procédural, 420 particules Kepler et lentille gravitationnelle
-  - **Géante aux Anneaux (60fps)** — planète 3D rotative, anneaux translucides et lunes en orbite
-  - **Éclipse & Pulsar (60fps)** — faisceaux pulsar rotatifs, couronne solaire vivante et éclat diamant
+- **13 thèmes animés en 60fps dès la v0.2.0** :
+  - **5 personnages manga 3/4 monochrome** (**Sélène**, **Vespera**, **Nyx** avec clignement des yeux, **Kira**, **Lyra**) animés en temps réel via WebGL2 (cheveux externes au vent, corps fixe, étoiles et halo **derrière** le personnage)
+  - **6 cosmos & planètes procéduraux live** (**Gargantua**, **Quasar**, **Géante aux Anneaux**, **Exoplanète Nocturne**, **Éclipse & Pulsar**, **Nébuleuse & Supernova**)
   - **Cyber Minimal Pro** — grille en perspective animée et impulsions radar
   - **Fond personnalisé** — importez votre propre image ou vidéo en boucle (`PNG`, `JPG`, `WebP`, `GIF`, `MP4`, `WebM`)
-- **Style STRYX pour les moteurs de recherche** : Google (et DuckDuckGo / Bing / Brave) adopte le thème sombre et le logo STRYX (désactivable dans `stryx://settings`).
+- **Studio de personnalisation live** intégré dans `stryx://settings#themes`.
+- **Style STRYX pour les moteurs de recherche** : Google, DuckDuckGo, Bing, Brave Search, Ecosia et Startpage adoptent le thème sombre et le logo STRYX (désactivable en un clic dans `stryx://settings`).
 - **Bouclier antipub & traceurs natif** : filtrage réseau WebView2 `WebResourceRequested`, compteur live et liste blanche par domaine.
 - **Productivité** : multi-onglets natifs, **Vue partagée**, **onglets privés**, mise en veille automatique (`TrySuspend`), déchargement mémoire, mode lecture, favoris, historique et téléchargements.
 - **Mises à jour automatiques via GitHub Releases** : vérification, téléchargement avec barre de progression et remplacement propre sans perdre vos données.
