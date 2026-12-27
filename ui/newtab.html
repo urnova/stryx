@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nouvel onglet</title>
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="/newtab.css">
+</head>
+<body class="theme-anime-selene">
+  <!-- Background Visual Layers -->
+  <div class="bg-stage" id="bgStage">
+    <canvas id="glCanvas" class="gl-canvas"></canvas>
+    <video id="customVideo" class="custom-media hidden" autoplay loop muted playsinline></video>
+    <img id="customImg" class="custom-media hidden" alt="">
+    <canvas id="skyCanvas" class="sky-canvas"></canvas>
+    <div class="right-fade" id="rightFade"></div>
+  </div>
+
+  <!-- Top-Right Clock -->
+  <header class="clock-box">
+    <div class="clock-time" id="clockTime">00:00</div>
+    <div class="clock-date" id="clockDate">lundi 28 décembre</div>
+  </header>
+
+  <!-- Right-Center Hero -->
+  <main class="hero">
+    <div class="wordmark" id="wordmark"></div>
+
+    <form class="search-bar" id="searchForm">
+      <div class="engine-wrap">
+        <button type="button" class="engine-btn" id="engineBtn" title="Changer de moteur">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="engine-menu hidden" id="engineMenu"></div>
+      </div>
+      <span class="search-sep"></span>
+      <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="Rechercher ou saisir une adresse">
+      <button type="submit" class="search-submit" aria-label="Rechercher">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+
+    <section class="shortcuts" id="shortcutsGrid"></section>
+  </main>
+
+  <!-- Bottom Controls -->
+  <button class="anim-toggle" id="animToggle" title="Mettre en pause les animations">
+    <svg id="animIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+    <svg id="animIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
+  </button>
+
+  <footer class="bottom-bar">
+    <span class="credit">STRYX Browser</span>
+    <button class="round-btn" id="openBookmarksBtn" title="Favoris">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z"/><path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z"/></svg>
+    </button>
+    <button class="round-btn" id="cycleThemeBtn" title="Changer de thème">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></svg>
+    </button>
+    <button class="customize-pill" id="customizeBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <span id="customizeLabel">Personnaliser</span>
+    </button>
+  </footer>
+
+  <!-- Add Shortcut Modal -->
+  <div class="modal-backdrop hidden" id="shortcutModal">
+    <form class="modal" id="shortcutForm">
+      <h3 id="modalTitle">Ajouter un raccourci</h3>
+      <label>
+        <span>Nom</span>
+        <input id="scTitle" type="text" required placeholder="Ex: YouTube">
+      </label>
+      <label>
+        <span>URL</span>
+        <input id="scUrl" type="text" required placeholder="https://youtube.com">
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="scCancel">Annuler</button>
+        <button type="submit" class="btn btn-primary" id="scSave">Ajouter</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="/shared/brand.js"></script>
+  <script src="/shared/live_stage.js"></script>
+  <script src="/newtab.js"></script>
+</body>
+</html>

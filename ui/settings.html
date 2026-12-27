@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Paramètres — STRYX</title>
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="/settings.css">
+</head>
+<body>
+  <div class="page">
+    <header class="page-head">
+      <div class="head-row">
+        <h1 id="pageTitle">Paramètres</h1>
+        <button class="btn" id="homeBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+          <span data-i18n="home">Page d'accueil</span>
+        </button>
+      </div>
+      <nav class="subnav" id="subnav">
+        <button class="subtab active" data-tab="general" data-i18n="tabGeneral">Général</button>
+        <button class="subtab" data-tab="themes" data-i18n="tabThemes">Thèmes</button>
+        <button class="subtab" data-tab="perf" data-i18n="tabPerf">Performances</button>
+        <button class="subtab" data-tab="privacy" data-i18n="tabPrivacy">Confidentialité</button>
+        <button class="subtab" data-tab="updates" data-i18n="tabUpdates">Mises à jour</button>
+      </nav>
+    </header>
+
+    <!-- GENERAL -->
+    <section class="panel active" id="panel-general">
+      <div class="two-col">
+        <div class="col">
+          <div class="group-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>
+            <span data-i18n="navigation">Navigation</span>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong data-i18n="language">Langue</strong></div>
+            <select class="select" id="optLanguage">
+              <option value="fr">Français</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong data-i18n="searchEngine">Moteur de recherche</strong></div>
+            <select class="select" id="optEngine">
+              <option value="google">Google</option>
+              <option value="duckduckgo">DuckDuckGo</option>
+              <option value="bing">Bing</option>
+              <option value="brave">Brave Search</option>
+              <option value="ecosia">Ecosia</option>
+              <option value="startpage">Startpage</option>
+            </select>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="restoreTabs">Rouvrir les onglets précédents</strong>
+              <small data-i18n="restoreTabsDesc">Ils se chargent au clic, le démarrage reste rapide.</small>
+            </div>
+            <button class="toggle" role="switch" data-key="restore_tabs"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="savePasswords">Proposer d'enregistrer les mots de passe</strong>
+              <small data-i18n="savePasswordsDesc">WebView2 les garde dans votre profil STRYX, protégés par Windows.</small>
+            </div>
+            <button class="toggle" role="switch" data-key="offer_save_passwords"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="defaultBrowser">Navigateur par défaut</strong>
+              <small data-i18n="defaultBrowserDesc">Windows vous demande de confirmer dans ses propres paramètres.</small>
+            </div>
+            <button class="btn" id="defaultBrowserBtn" data-i18n="windowsSettings">Paramètres Windows</button>
+          </div>
+
+          <div class="group-title spaced">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span data-i18n="inactiveTabs">Onglets inactifs</span>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="sleepAfter">Mettre en veille après</strong>
+              <small data-i18n="sleepAfterDesc">Met la page en pause. Elle se réveille aussitôt.</small>
+            </div>
+            <select class="select" id="optSleep">
+              <option value="1">1 minute</option>
+              <option value="5">5 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="0">Jamais</option>
+            </select>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="unloadAfter">Décharger après</strong>
+              <small data-i18n="unloadAfterDesc">Libère sa mémoire. Se recharge au clic.</small>
+            </div>
+            <select class="select" id="optUnload">
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 heure</option>
+              <option value="0">Jamais</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="col">
+          <div class="group-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></svg>
+            <span data-i18n="appearance">Apparence et animations</span>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong data-i18n="accentColor">Couleur d'accent</strong></div>
+            <div class="swatches" id="accentSwatches"></div>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong data-i18n="shootingStars">Étoiles filantes</strong></div>
+            <button class="toggle" role="switch" data-key="shooting_stars"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong data-i18n="homeBlink">Animation sur l'accueil</strong></div>
+            <button class="toggle" role="switch" data-key="home_blink"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong data-i18n="cursorSparkles">Étincelles derrière le curseur</strong></div>
+            <button class="toggle" role="switch" data-key="cursor_sparkles"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong data-i18n="showIntro">Afficher l'intro au démarrage</strong></div>
+            <button class="toggle" role="switch" data-key="show_intro"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="stryxGoogle">Style STRYX pour les résultats Google</strong>
+              <small data-i18n="stryxGoogleDesc">Google trouve les résultats avec le thème et le logo STRYX.</small>
+            </div>
+            <button class="toggle" role="switch" data-key="stryx_google_style"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="universalDark">Mode sombre universel</strong>
+              <small data-i18n="universalDarkDesc">Assombrit les sites web encore clairs.</small>
+            </div>
+            <button class="toggle" role="switch" data-key="universal_dark_mode"></button>
+          </div>
+
+          <div class="group-title spaced">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m7 17 5-5-5-5M13 17h4"/></svg>
+            <span data-i18n="keyboard">Clavier</span>
+          </div>
+          <div class="kbd-card">
+            <div class="kbd-row"><span data-i18n="kbNewTab">Nouvel onglet</span><kbd>Ctrl+T</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbPrivate">Onglet privé</span><kbd>Ctrl+Shift+N</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbCloseTab">Fermer l'onglet</span><kbd>Ctrl+W</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbReopen">Rouvrir l'onglet</span><kbd>Ctrl+Shift+T</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbAddress">Barre d'adresse</span><kbd>Ctrl+L</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbReload">Recharger</span><kbd>Ctrl+R</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbBookmark">Favori</span><kbd>Ctrl+D</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbHistory">Historique</span><kbd>Ctrl+H</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbDownloads">Téléchargements</span><kbd>Ctrl+J</kbd></div>
+            <div class="kbd-row"><span data-i18n="kbDevtools">DevTools</span><kbd>F12</kbd></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- THEMES -->
+    <section class="panel" id="panel-themes">
+      <div class="themes-grid" id="themesGrid"></div>
+    </section>
+
+    <!-- PERFORMANCE -->
+    <section class="panel" id="panel-perf">
+      <div class="setting-card wide-card">
+        <div class="meta">
+          <strong>Gestion active de la mémoire</strong>
+          <small>Mettez immédiatement en pause tous les onglets inactifs pour libérer CPU et RAM.</small>
+        </div>
+        <button class="btn btn-primary" id="sleepNowBtn" data-i18n="sleepNow">Mettre en veille les onglets inactifs</button>
+      </div>
+      <div class="tabs-status-list" id="tabsStatusList"></div>
+    </section>
+
+    <!-- PRIVACY -->
+    <section class="panel" id="panel-privacy">
+      <div class="two-col">
+        <div class="col">
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="adblockTitle">Bouclier antipub & traceurs</strong>
+              <small id="totalBlockedText">0 requête bloquée au total</small>
+            </div>
+            <button class="toggle" role="switch" data-key="adblock_enabled"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong data-i18n="httpsOnlyTitle">HTTPS prioritaire</strong>
+              <small data-i18n="httpsOnlyDesc">Convertit automatiquement http:// en https://.</small>
+            </div>
+            <button class="toggle" role="switch" data-key="https_only"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong>Navigation privée</strong>
+              <small>Aucun historique ni cookie n'est enregistré dans cet onglet.</small>
+            </div>
+            <button class="btn" id="openPrivateBtn" data-i18n="privateTab">Onglet privé</button>
+          </div>
+        </div>
+        <div class="col">
+          <div class="setting-card column-card">
+            <strong data-i18n="clearData">Effacer les données</strong>
+            <div class="btn-row">
+              <button class="btn btn-danger" id="clearHistoryBtn" data-i18n="clearHistory">Historique</button>
+              <button class="btn btn-danger" id="clearDownloadsBtn" data-i18n="clearDownloads">Téléchargements</button>
+              <button class="btn" id="clearWhitelistBtn" data-i18n="clearWhitelist">Vider la liste blanche</button>
+            </div>
+          </div>
+          <div class="setting-card column-card">
+            <strong>Sites autorisés (liste blanche antipub)</strong>
+            <div id="whitelistBox" class="whitelist-box"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/shared/brand.js"></script>
+  <script src="/settings.js"></script>
+</body>
+</html>
+
