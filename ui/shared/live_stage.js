@@ -52,35 +52,45 @@
       float coreOpaque = 0.0;
 
       if (uMode < 0.5) {
-        // CHARACTER MODE: Lock head/face/eyes/neck/torso rock-solid, visibly sway outer hair, scarf & loose strands!
-        float headDist = length((baseUv - uFaceCenter) * vec2(1.65, 1.2));
-        float torsoDist = length((baseUv - vec2(uFaceCenter.x - 0.03, 0.80)) * vec2(1.30, 0.80));
+        // CHARACTER MODE: Razor-sharp linework!
+        // Lock face, neck, BOTH shoulders, dress/lace & chest 100% solid.
+        // Zero UV stretching at screen edges (prevents CLAMP_TO_EDGE border ripples!).
+        float headDist = length((baseUv - uFaceCenter) * vec2(1.45, 1.15));
+        float shouldersDist = length((baseUv - vec2(uFaceCenter.x - 0.04, 0.72)) * vec2(0.88, 1.15));
+        float lowerBodyLock = smoothstep(0.46, 0.62, baseUv.y) * smoothstep(0.48, 0.30, baseUv.x);
+
         float bodySolid = max(
-          1.0 - smoothstep(0.095, 0.165, headDist),
-          1.0 - smoothstep(0.15, 0.25, torsoDist)
+          1.0 - smoothstep(0.11, 0.21, headDist),
+          max(1.0 - smoothstep(0.20, 0.33, shouldersDist), lowerBodyLock)
         );
         float outsideBody = 1.0 - bodySolid;
 
-        // Wide outer hair / scarf wind zone so the breeze reads clearly & gracefully!
-        float leftZone = smoothstep(0.30, 0.01, baseUv.x) * outsideBody;
-        float rightTips = smoothstep(0.24, 0.48, baseUv.x) * smoothstep(0.14, 0.54, baseUv.y) * outsideBody;
-        float topCrown = smoothstep(0.22, 0.02, baseUv.y) * outsideBody;
-        float swayMask = clamp(leftZone * 1.15 + rightTips * 1.05 + topCrown * 0.65, 0.0, 1.0);
+        // Taper strictly to ZERO along screen borders so edges never smear/ripple
+        float borderSafe = smoothstep(0.0, 0.065, baseUv.x)
+                         * smoothstep(0.0, 0.045, baseUv.y)
+                         * smoothstep(1.0, 0.94, baseUv.y);
+
+        // Gentle breeze strictly on upper/outer floating hair tips (never dress, never shoulder, never lace!)
+        float leftTips = smoothstep(0.26, 0.06, baseUv.x) * smoothstep(0.60, 0.24, baseUv.y);
+        float rightTips = smoothstep(0.28, 0.48, baseUv.x) * smoothstep(0.14, 0.48, baseUv.y) * smoothstep(0.72, 0.38, baseUv.y);
+        float crown = smoothstep(0.20, 0.05, baseUv.y);
+        float swayMask = clamp(leftTips + rightTips + crown * 0.45, 0.0, 1.0) * outsideBody * borderSafe;
 
         vec3 peek = texture2D(uTexOpen, clamp(baseUv, 0.0, 1.0)).rgb;
         float peekLum = max(peek.r, max(peek.g, peek.b));
-        swayMask *= smoothstep(0.02, 0.18, peekLum);
+        swayMask *= smoothstep(0.04, 0.24, peekLum);
 
-        // Multi-harmonic silky wind (visibly alive, zero warping on face!)
-        float w1 = sin(baseUv.y * 8.5 - uTime * 2.05 + baseUv.x * 3.8);
-        float w2 = sin(baseUv.y * 15.0 - uTime * 3.15 + baseUv.x * 6.4) * 0.45;
-        float w3 = cos(baseUv.x * 11.0 - uTime * 1.4) * 0.28;
-        float amp = 0.0088 * swayMask;
-        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, (w2 + w3) * amp * 0.32), 0.0, 1.0);
+        // Low-frequency, silky-smooth displacement (zero jagged high-freq wave lines!)
+        float w1 = sin(baseUv.y * 4.0 - uTime * 1.15 + baseUv.x * 2.2);
+        float w2 = sin(baseUv.y * 6.5 - uTime * 1.65) * 0.28;
+        float amp = 0.0019 * swayMask;
+        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.22), 0.0, 1.0);
 
+        // Protect full interior of dark dress/torso so stars never poke through lace or shoulders
+        float dressCore = (1.0 - smoothstep(0.16, 0.26, shouldersDist)) * smoothstep(0.45, 0.56, baseUv.y);
         coreOpaque = max(
-          1.0 - smoothstep(0.08, 0.115, headDist),
-          1.0 - smoothstep(0.13, 0.20, torsoDist)
+          1.0 - smoothstep(0.09, 0.14, headDist),
+          dressCore
         );
       } else if (uMode < 1.5) {
         // COSMOS MODE: Living heat/plasma/nebula ripple & slow breathing zoom
@@ -106,15 +116,20 @@
       vec3 col = mix(cOpen, cClosed, clamp(uBlink, 0.0, 1.0));
 
       float maxC = max(col.r, max(col.g, col.b));
-      float keyedAlpha = smoothstep(0.028, 0.135, maxC);
+      float keyedAlpha = smoothstep(0.04, 0.19, maxC);
       float alpha = max(keyedAlpha, coreOpaque);
 
       // Soft right-edge fade into pure void behind search bar
       alpha *= (1.0 - smoothstep(0.45, 0.59, uv.x));
 
-      // Delicate accent rim glow
+      // Subtle living light shimmer gliding across hair highlights (crisp & zero distortion!)
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      col += uAccent * (lum * (uMode < 0.5 ? 0.055 : 0.075) * smoothstep(0.14, 0.48, baseUv.x));
+      float sheen = 0.0;
+      if (uMode < 0.5) {
+        float sweep = sin(baseUv.x * 4.5 + baseUv.y * 2.6 - uTime * 0.95);
+        sheen = smoothstep(0.72, 1.0, sweep) * lum * 0.055;
+      }
+      col += uAccent * (lum * (uMode < 0.5 ? 0.04 : 0.075) * smoothstep(0.14, 0.48, baseUv.x) + sheen);
 
       // Subtle living pulse for cosmos cores
       if (uMode > 0.5 && uMode < 1.5) {
