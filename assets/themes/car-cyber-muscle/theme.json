@@ -1,0 +1,16 @@
+{
+    "id":  "car-cyber-muscle",
+    "group":  "cars",
+    "mode":  "cosmos",
+    "name":  {
+                 "fr":  "Muscle Car Cyber-Noir",
+                 "en":  "Cyber-Noir Muscle Car"
+             },
+    "open":  "open.jpg",
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.28,
+                       0.54
+                   ]
+}

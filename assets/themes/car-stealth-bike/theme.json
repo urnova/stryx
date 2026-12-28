@@ -1,0 +1,16 @@
+{
+    "id":  "car-stealth-bike",
+    "group":  "cars",
+    "mode":  "cosmos",
+    "name":  {
+                 "fr":  "Moto Sportive Stealth",
+                 "en":  "Stealth Superbike"
+             },
+    "open":  "open.jpg",
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.28,
+                       0.54
+                   ]
+}

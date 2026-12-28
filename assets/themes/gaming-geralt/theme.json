@@ -1,0 +1,17 @@
+{
+    "id":  "gaming-geralt",
+    "group":  "gaming",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Geralt — The Witcher",
+                 "en":  "Geralt — The Witcher"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.27,
+                       0.36
+                   ]
+}

@@ -1,0 +1,16 @@
+{
+    "id":  "car-rx7-fd",
+    "group":  "cars",
+    "mode":  "cosmos",
+    "name":  {
+                 "fr":  "Mazda RX-7 FD",
+                 "en":  "Mazda RX-7 FD"
+             },
+    "open":  "open.jpg",
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.28,
+                       0.54
+                   ]
+}

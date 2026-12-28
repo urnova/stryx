@@ -247,6 +247,8 @@
     themesGrid.style.display = "block";
     const groups = [
       { id: "female", title: "Personnages (WebGL2 — cheveux & clignement IA)" },
+      { id: "gaming", title: "Légendes du gaming (13 — Miku, Teto, Cyberpunk, Halo, NieR, Witcher, GTA, Minecraft)" },
+      { id: "cars", title: "Voitures & Motos (8 — spot asphalte noir sur fond étoilé)" },
       { id: "cosmos", title: "Cosmos, Planètes, ISS & Vaisseaux (NASA + Art)" },
       { id: "scenic", title: "Paysages & Décors monochromes (Fuji, Torii, Aurore, Phare…)" },
       { id: "pro", title: "Personnalisé & Templates créés (dossiers)" }

@@ -1,0 +1,17 @@
+{
+    "id":  "gaming-lucia",
+    "group":  "gaming",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Lucia — GTA 6",
+                 "en":  "Lucia — GTA 6"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.26,
+                       0.35
+                   ]
+}

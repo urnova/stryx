@@ -82,7 +82,22 @@ fn match_score(query_lc: &str, title: &str, url: &str) -> Option<u8> {
     }
 }
 
-/// Build fast local suggestions from history + bookmarks (deduped by URL, ranked by match quality).
+fn is_noisy_history_url(raw: &str) -> bool {
+    let lc = raw.trim().to_lowercase();
+    lc.is_empty()
+        || lc.starts_with("stryx://")
+        || lc.starts_with("chrome-extension://")
+        || lc.starts_with("edge://")
+        || lc.contains("stryx.localhost")
+        || lc.contains("accounts.google.com/v3/signin")
+        || lc.contains("accounts.google.com/servicelogin")
+        || lc.contains("accounts.google.com/signin")
+        || lc.contains("/search?")
+        || lc.contains("duckduckgo.com/?q=")
+        || lc.contains("bing.com/search")
+}
+
+/// Build fast local suggestions from history + bookmarks (deduped by URL & title, ranked by match quality).
 pub fn local_suggestions(
     query: &str,
     history: &[HistoryEntry],
@@ -93,11 +108,12 @@ pub fn local_suggestions(
     let q = query.trim();
     let mut out = Vec::new();
     let mut seen_urls: HashSet<String> = HashSet::new();
+    let mut seen_titles: HashSet<String> = HashSet::new();
 
     if q.is_empty() {
         for entry in history {
             let u = entry.url.trim();
-            if u.is_empty() || u.starts_with("stryx://") || u.contains("stryx.localhost") {
+            if is_noisy_history_url(u) {
                 continue;
             }
             let key = normalize_url_key(u);
@@ -109,6 +125,10 @@ pub fn local_suggestions(
             } else {
                 entry.title.trim().to_string()
             };
+            let tkey = title.to_lowercase();
+            if !seen_titles.insert(tkey) {
+                continue;
+            }
             out.push(SuggestItem {
                 kind: "history".into(),
                 title,
@@ -173,22 +193,24 @@ pub fn local_suggestions(
     }
     for (idx, entry) in history.iter().take(400).enumerate() {
         let u = entry.url.trim();
-        if u.is_empty() || u.starts_with("stryx://") || u.contains("stryx.localhost") {
+        if is_noisy_history_url(u) {
             continue;
         }
         if let Some(score) = match_score(&qlc, &entry.title, u) {
             let key = normalize_url_key(u);
-            if seen_urls.insert(key) {
+            let title = if entry.title.trim().is_empty() {
+                display_url_short(u)
+            } else {
+                entry.title.trim().to_string()
+            };
+            let tkey = title.to_lowercase();
+            if seen_urls.insert(key) && seen_titles.insert(tkey) {
                 ranked.push((
                     score,
                     bookmarks.len() + idx,
                     SuggestItem {
                         kind: "history".into(),
-                        title: if entry.title.trim().is_empty() {
-                            display_url_short(u)
-                        } else {
-                            entry.title.trim().to_string()
-                        },
+                        title,
                         subtitle: display_url_short(u),
                         value: u.to_string(),
                     },
@@ -319,8 +341,11 @@ mod tests {
     fn empty_query_returns_deduped_external_history() {
         let history = vec![
             hist("New Tab", "stryx://newtab"),
+            hist("k - Recherche Google", "https://www.google.com/search?q=k&sca_esv=1"),
+            hist("Connexion : comptes Google", "https://accounts.google.com/ServiceLogin?continue=x"),
             hist("GitHub", "https://github.com/"),
             hist("GitHub Dup", "https://github.com"),
+            hist("GitHub", "https://github.com/urnova"),
             hist("YouTube", "https://www.youtube.com/watch?v=1"),
         ];
         let res = local_suggestions("", &history, &[], "google", 6);

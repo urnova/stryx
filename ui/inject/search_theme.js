@@ -81,6 +81,9 @@
       else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); send("go_back"); }
       else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); send("go_forward"); }
     }, true);
+    document.addEventListener("pointerdown", function () {
+      send("close_omnibox_suggest");
+    }, { capture: true, passive: true });
   }
 
   const host = (location.hostname || "").toLowerCase();

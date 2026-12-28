@@ -1,0 +1,16 @@
+{
+    "id":  "car-lambo-revuelto",
+    "group":  "cars",
+    "mode":  "cosmos",
+    "name":  {
+                 "fr":  "Lamborghini Revuelto",
+                 "en":  "Lamborghini Revuelto"
+             },
+    "open":  "open.jpg",
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.28,
+                       0.54
+                   ]
+}

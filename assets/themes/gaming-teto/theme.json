@@ -1,0 +1,17 @@
+{
+    "id":  "gaming-teto",
+    "group":  "gaming",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Kasane Teto",
+                 "en":  "Kasane Teto"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.27,
+                       0.36
+                   ]
+}

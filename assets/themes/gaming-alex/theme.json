@@ -1,0 +1,17 @@
+{
+    "id":  "gaming-alex",
+    "group":  "gaming",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Alex — Minecraft",
+                 "en":  "Alex — Minecraft"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.27,
+                       0.38
+                   ]
+}

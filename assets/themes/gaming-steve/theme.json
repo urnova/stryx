@@ -1,0 +1,17 @@
+{
+    "id":  "gaming-steve",
+    "group":  "gaming",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Steve — Minecraft",
+                 "en":  "Steve — Minecraft"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.27,
+                       0.38
+                   ]
+}

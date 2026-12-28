@@ -31,6 +31,27 @@
     "anime-selene",
     "anime-vespera",
     "anime-nyx",
+    "gaming-miku",
+    "gaming-teto",
+    "gaming-v",
+    "gaming-chief",
+    "gaming-2b",
+    "gaming-geralt",
+    "gaming-jason",
+    "gaming-lucia",
+    "gaming-trevor",
+    "gaming-michael",
+    "gaming-franklin",
+    "gaming-steve",
+    "gaming-alex",
+    "car-gtr-r34",
+    "car-porsche-gt3rs",
+    "car-supra-mk4",
+    "car-lambo-revuelto",
+    "car-rx7-fd",
+    "car-jesko",
+    "car-cyber-muscle",
+    "car-stealth-bike",
     "cosmos-blackhole",
     "cosmos-saturn",
     "cosmos-exoplanet",
@@ -391,7 +412,7 @@
       wg.parentNode.insertBefore(catsEl, wg);
     }
     catsEl.innerHTML = "";
-    for (const [cid, clbl] of [["all", "Tous"], ["female", "Personnages"], ["cosmos", "Cosmos"], ["scenic", "Paysages"]]) {
+    for (const [cid, clbl] of [["all", "Tous"], ["female", "Personnages"], ["gaming", "Gaming"], ["cars", "Voitures"], ["cosmos", "Cosmos"], ["scenic", "Paysages"]]) {
       const cb = document.createElement("button");
       cb.type = "button";
       cb.className = `wiz-cat-btn${wizCat === cid ? " active" : ""}`;
@@ -754,12 +775,24 @@
 
   // Click character on left half to trigger blink, always close floating popover on outside click
   // (NEVER close when clicking #mdEq or anything inside .media-dock!)
+  document.addEventListener("pointerdown", (e) => {
+    send("close_omnibox_suggest");
+    if (!e.target.closest(".search-bar")) {
+      clearTimeout(ntSugTimer);
+      hideNewtabSuggestions();
+    }
+  }, true);
+  window.addEventListener("blur", () => {
+    clearTimeout(ntSugTimer);
+    hideNewtabSuggestions();
+  });
+
   document.addEventListener("click", (e) => {
     if (e.target.closest(".media-dock, .hero, .bottom-bar, .anim-toggle, .modal-backdrop, .engine-menu")) {
       return;
     }
     send("close_panel");
-    if (e.clientX < window.innerWidth * 0.48 && settings.theme && settings.theme.startsWith("anime-")) {
+    if (e.clientX < window.innerWidth * 0.48 && settings.theme && (settings.theme.startsWith("anime-") || settings.theme.startsWith("gaming-"))) {
       stage.triggerBlink(false);
     }
   });

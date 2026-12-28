@@ -1,0 +1,17 @@
+{
+    "id":  "gaming-chief",
+    "group":  "gaming",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Master Chief — Halo",
+                 "en":  "Master Chief — Halo"
+             },
+    "open":  "open.jpg",
+    "closed":  null,
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.27,
+                       0.36
+                   ]
+}

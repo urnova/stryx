@@ -14,7 +14,7 @@ use windows::Win32::Graphics::Dwm::{
 };
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
-use wry::WebViewBuilder;
+use wry::{WebContext, WebViewBuilder};
 
 const UNINSTALLER_HTML: &str = include_str!("../../ui/uninstaller.html");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -121,8 +121,9 @@ fn main() {
         }
     }
 
+    let mut web_context = WebContext::new(Some(std::env::temp_dir().join("STRYX-Uninstall-WebView2")));
     let ipc_proxy = proxy.clone();
-    let webview = WebViewBuilder::new()
+    let webview = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_html(UNINSTALLER_HTML)
         .with_background_color((6, 9, 15, 255))
         .with_ipc_handler(move |req| {

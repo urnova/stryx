@@ -282,6 +282,11 @@ fn main() {
                             *control_flow = ControlFlow::Exit;
                         }
                     }
+                    WindowEvent::Focused(false) => {
+                        if app.panel_mode.as_deref() == Some("omnibox_suggest") {
+                            app.close_panel();
+                        }
+                    }
                     WindowEvent::Moved(_) => {
                         if app.panel_visible {
                             app.position_and_show_popover();

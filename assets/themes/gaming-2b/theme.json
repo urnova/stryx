@@ -1,0 +1,17 @@
+{
+    "id":  "gaming-2b",
+    "group":  "gaming",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "2B — NieR: Automata",
+                 "en":  "2B — NieR: Automata"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.27,
+                       0.36
+                   ]
+}

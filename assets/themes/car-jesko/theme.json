@@ -1,0 +1,16 @@
+{
+    "id":  "car-jesko",
+    "group":  "cars",
+    "mode":  "cosmos",
+    "name":  {
+                 "fr":  "Koenigsegg Jesko",
+                 "en":  "Koenigsegg Jesko"
+             },
+    "open":  "open.jpg",
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.28,
+                       0.54
+                   ]
+}

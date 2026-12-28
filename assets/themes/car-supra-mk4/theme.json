@@ -1,0 +1,16 @@
+{
+    "id":  "car-supra-mk4",
+    "group":  "cars",
+    "mode":  "cosmos",
+    "name":  {
+                 "fr":  "Toyota Supra MK4",
+                 "en":  "Toyota Supra MK4"
+             },
+    "open":  "open.jpg",
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.28,
+                       0.54
+                   ]
+}

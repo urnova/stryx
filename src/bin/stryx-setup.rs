@@ -14,7 +14,7 @@ use windows::Win32::Graphics::Dwm::{
 };
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
-use wry::WebViewBuilder;
+use wry::{WebContext, WebViewBuilder};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const STRYX_EXE: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/stryx.exe"));
@@ -119,8 +119,9 @@ fn main() {
         }
     }
 
+    let mut web_context = WebContext::new(Some(std::env::temp_dir().join("STRYX-Setup-WebView2")));
     let ipc_proxy = proxy.clone();
-    let webview = WebViewBuilder::new()
+    let webview = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_html(INSTALLER_HTML)
         .with_background_color((17, 18, 21, 255))
         .with_ipc_handler(move |req| {

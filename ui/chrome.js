@@ -50,7 +50,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.9.5",
+    version: "0.9.6",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -677,7 +677,7 @@
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.9.5";
+    versionText.textContent = state.version || "0.9.6";
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion
       ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
@@ -918,6 +918,26 @@
       send("close_omnibox_suggest");
     }
   });
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest(".omnibox") && !e.target.closest("#omniboxInput")) {
+      clearTimeout(omniboxSuggestTimer);
+      omniboxSuggestItems = [];
+      omniboxSuggestIdx = -1;
+      send("close_omnibox_suggest");
+    }
+  }, true);
+  window.addEventListener("blur", () => {
+    clearTimeout(omniboxSuggestTimer);
+    omniboxFocused = false;
+    setTimeout(() => {
+      if (!omniboxFocused) {
+        omniboxSuggestItems = [];
+        omniboxSuggestIdx = -1;
+        send("close_omnibox_suggest");
+      }
+    }, 110);
+  });
+
   omniboxInput.addEventListener("blur", () => {
     omniboxFocused = false;
     clearTimeout(omniboxSuggestTimer);
@@ -928,7 +948,7 @@
       if (!omniboxFocused) {
         omniboxInput.value = state.displayUrl === "stryx://newtab" ? "" : (state.displayUrl || "");
       }
-    }, 180);
+    }, 120);
   });
   document.getElementById("omniboxForm").addEventListener("submit", (e) => {
     e.preventDefault();

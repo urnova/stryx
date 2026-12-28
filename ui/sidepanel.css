@@ -24,6 +24,7 @@ html, body {
 .pop-shell.suggest-mode .sp-body {
   padding: 6px;
   gap: 2px;
+  overflow-y: auto;
 }
 .sp-sug-row {
   width: 100%;

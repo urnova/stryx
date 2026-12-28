@@ -1,0 +1,16 @@
+{
+    "id":  "car-gtr-r34",
+    "group":  "cars",
+    "mode":  "cosmos",
+    "name":  {
+                 "fr":  "Nissan Skyline GT-R R34",
+                 "en":  "Nissan Skyline GT-R R34"
+             },
+    "open":  "open.jpg",
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.28,
+                       0.54
+                   ]
+}

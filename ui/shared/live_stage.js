@@ -286,6 +286,81 @@
           halo: { pos: [0.23, 0.40], rad: 0.40, peak: 0.19 },
           fx: "nyx", music: "cyber_wave"
         },
+        // Gaming Legends (13)
+        "gaming-miku": {
+          open: "gaming-miku/open.jpg", closed: "gaming-miku/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 1.05,
+          tint: [57, 197, 187], halo: { pos: [0.25, 0.38], rad: 0.44, peak: 0.20 }, fx: "nyx"
+        },
+        "gaming-teto": {
+          open: "gaming-teto/open.jpg", closed: "gaming-teto/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.85,
+          tint: [230, 57, 70], halo: { pos: [0.25, 0.38], rad: 0.44, peak: 0.20 }, fx: "vespera"
+        },
+        "gaming-v": {
+          open: "gaming-v/open.jpg", closed: "gaming-v/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.55,
+          tint: [248, 128, 86], halo: { pos: [0.26, 0.38], rad: 0.42, peak: 0.18 }, fx: "vespera"
+        },
+        "gaming-chief": {
+          open: "gaming-chief/open.jpg", closed: "gaming-chief/open.jpg",
+          face: [0.26, 0.38], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [245, 178, 66], halo: { pos: [0.25, 0.40], rad: 0.40, peak: 0.15 }, fx: "selene"
+        },
+        "gaming-2b": {
+          open: "gaming-2b/open.jpg", closed: "gaming-2b/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.85,
+          tint: [220, 228, 245], halo: { pos: [0.25, 0.38], rad: 0.43, peak: 0.20 }, fx: "selene"
+        },
+        "gaming-geralt": {
+          open: "gaming-geralt/open.jpg", closed: "gaming-geralt/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.72,
+          tint: [216, 224, 238], halo: { pos: [0.25, 0.38], rad: 0.42, peak: 0.17 }, fx: "selene"
+        },
+        "gaming-jason": {
+          open: "gaming-jason/open.jpg", closed: "gaming-jason/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [164, 212, 255], halo: { pos: [0.26, 0.38], rad: 0.40, peak: 0.15 }, fx: "selene"
+        },
+        "gaming-lucia": {
+          open: "gaming-lucia/open.jpg", closed: "gaming-lucia/closed.jpg",
+          face: [0.26, 0.35], hasBlink: true, mode: 0.0, sway: 0.82,
+          tint: [240, 214, 176], halo: { pos: [0.25, 0.37], rad: 0.42, peak: 0.18 }, fx: "vespera"
+        },
+        "gaming-trevor": {
+          open: "gaming-trevor/open.jpg", closed: "gaming-trevor/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [210, 214, 222], halo: { pos: [0.26, 0.38], rad: 0.40, peak: 0.13 }, fx: "selene"
+        },
+        "gaming-michael": {
+          open: "gaming-michael/open.jpg", closed: "gaming-michael/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [204, 214, 232], halo: { pos: [0.26, 0.38], rad: 0.40, peak: 0.14 }, fx: "selene"
+        },
+        "gaming-franklin": {
+          open: "gaming-franklin/open.jpg", closed: "gaming-franklin/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [110, 231, 183], halo: { pos: [0.26, 0.38], rad: 0.40, peak: 0.16 }, fx: "nyx"
+        },
+        "gaming-steve": {
+          open: "gaming-steve/open.jpg", closed: "gaming-steve/closed.jpg",
+          face: [0.27, 0.38], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [72, 202, 228], halo: { pos: [0.26, 0.40], rad: 0.40, peak: 0.15 }, fx: "nyx"
+        },
+        "gaming-alex": {
+          open: "gaming-alex/open.jpg", closed: "gaming-alex/closed.jpg",
+          face: [0.27, 0.38], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [124, 218, 134], halo: { pos: [0.26, 0.40], rad: 0.40, peak: 0.15 }, fx: "selene"
+        },
+        // Cars & Bikes (8 — clean distortion-free spotlight vignette on pure #000000)
+        "car-gtr-r34": { open: "car-gtr-r34/open.jpg", closed: "car-gtr-r34/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [125, 211, 252], halo: null, fx: "none" },
+        "car-porsche-gt3rs": { open: "car-porsche-gt3rs/open.jpg", closed: "car-porsche-gt3rs/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [220, 226, 236], halo: null, fx: "none" },
+        "car-supra-mk4": { open: "car-supra-mk4/open.jpg", closed: "car-supra-mk4/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [248, 113, 113], halo: null, fx: "none" },
+        "car-lambo-revuelto": { open: "car-lambo-revuelto/open.jpg", closed: "car-lambo-revuelto/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [228, 234, 244], halo: null, fx: "none" },
+        "car-rx7-fd": { open: "car-rx7-fd/open.jpg", closed: "car-rx7-fd/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [251, 191, 36], halo: null, fx: "none" },
+        "car-jesko": { open: "car-jesko/open.jpg", closed: "car-jesko/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [165, 228, 255], halo: null, fx: "none" },
+        "car-cyber-muscle": { open: "car-cyber-muscle/open.jpg", closed: "car-cyber-muscle/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [251, 191, 108], halo: null, fx: "none" },
+        "car-stealth-bike": { open: "car-stealth-bike/open.jpg", closed: "car-stealth-bike/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [226, 232, 240], halo: null, fx: "none" },
         "cosmos-blackhole": {
           open: "cosmos-blackhole/open.jpg", closed: "cosmos-blackhole/open.jpg",
           face: [0.242, 0.492], hasBlink: false, mode: 1.0, sway: 0.0,

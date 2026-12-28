@@ -1,0 +1,17 @@
+{
+    "id":  "gaming-v",
+    "group":  "gaming",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "V — Cyberpunk 2077",
+                 "en":  "V — Cyberpunk 2077"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.27,
+                       0.36
+                   ]
+}

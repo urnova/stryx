@@ -269,6 +269,7 @@ pub struct BrowserApp {
     pub side_panel: Option<WebView>,
     pub ext_popup_wv: Option<WebView>,
     pub ext_popup_visible: bool,
+    pub ext_popup_current_id: Option<String>,
     pub ext_popup_opened_at: Option<Instant>,
     pub ext_popup_closed_at: Option<Instant>,
     pub panel_mode: Option<String>,
@@ -406,6 +407,7 @@ impl BrowserApp {
             side_panel: None,
             ext_popup_wv: None,
             ext_popup_visible: false,
+            ext_popup_current_id: None,
             ext_popup_opened_at: None,
             ext_popup_closed_at: None,
             panel_mode: None,
@@ -1268,7 +1270,11 @@ impl BrowserApp {
         self.layout();
         self.push_chrome_state();
         if self.panel_visible {
-            self.push_panel_state();
+            if self.panel_mode.as_deref() == Some("omnibox_suggest") {
+                self.close_panel();
+            } else {
+                self.push_panel_state();
+            }
         }
         self.session_dirty = true;
     }
@@ -1552,29 +1558,110 @@ impl BrowserApp {
     }
 
     pub fn open_extension_popup_win(&mut self, ext_id: &str, page: &str, anchor_x: Option<f64>) {
-        if self.ext_popup_visible {
+        // Toggle closed ONLY if clicking the exact same extension that is already open!
+        if self.ext_popup_visible && self.ext_popup_current_id.as_deref() == Some(ext_id) {
             self.close_ext_popup();
             return;
         }
         if let Some(t) = self.ext_popup_closed_at {
-            if t.elapsed() < Duration::from_millis(180) {
+            if t.elapsed() < Duration::from_millis(160) && self.ext_popup_current_id.as_deref() == Some(ext_id) {
                 self.ext_popup_closed_at = None;
                 return;
             }
         }
         self.close_panel();
-        if ext_id.is_empty() || page.is_empty() {
+
+        // Normalize leading "./" and "/" from manifest paths (e.g. CocoCut's "./popup.html")
+        let mut resolved_page = page
+            .trim()
+            .trim_start_matches("./")
+            .trim_start_matches('/')
+            .to_string();
+        let mut fallback_web_url: Option<String> = None;
+
+        if let Some(meta) = self
+            .store
+            .settings
+            .installed_extensions
+            .iter()
+            .find(|e| e.id == ext_id)
+        {
+            if resolved_page.is_empty() {
+                if let Some(p) = &meta.popup_path {
+                    resolved_page = p.trim_start_matches("./").trim_start_matches('/').to_string();
+                } else if let Some(o) = &meta.options_path {
+                    resolved_page = o.trim_start_matches("./").trim_start_matches('/').to_string();
+                }
+            }
+            if resolved_page.is_empty() && !meta.path.is_empty() {
+                let mf = PathBuf::from(&meta.path).join("manifest.json");
+                if let Ok(raw) = std::fs::read_to_string(&mf) {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                        if let Some(p) = val
+                            .get("action")
+                            .and_then(|a| a.get("default_popup"))
+                            .or_else(|| val.get("browser_action").and_then(|a| a.get("default_popup")))
+                            .or_else(|| val.get("page_action").and_then(|a| a.get("default_popup")))
+                            .or_else(|| val.get("side_panel").and_then(|a| a.get("default_path")))
+                            .or_else(|| val.get("options_page"))
+                            .or_else(|| val.get("options_ui").and_then(|a| a.get("page")))
+                            .and_then(|v| v.as_str())
+                        {
+                            resolved_page = p.trim_start_matches("./").trim_start_matches('/').to_string();
+                        }
+                        if resolved_page.is_empty() {
+                            if let Some(hp) = val.get("homepage_url").and_then(|v| v.as_str()) {
+                                if hp.starts_with("http://") || hp.starts_with("https://") {
+                                    fallback_web_url = Some(hp.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if resolved_page.is_empty() && fallback_web_url.is_none() {
+                let nm_lc = meta.name.to_lowercase();
+                if nm_lc.contains("bing") && nm_lc.contains("rewards") {
+                    fallback_web_url = Some("https://rewards.bing.com".to_string());
+                } else if nm_lc.contains("instant gaming") {
+                    fallback_web_url = Some("https://www.instant-gaming.com".to_string());
+                }
+            }
+        }
+
+        if ext_id.is_empty() || resolved_page.is_empty() {
+            if let Some(u) = fallback_web_url {
+                self.close_ext_popup();
+                self.create_tab(u, false, true);
+                return;
+            }
             self.new_or_focus_internal("stryx://settings#extensions");
             return;
         }
-        let url = format!("chrome-extension://{ext_id}/{}", page.trim_start_matches('/'));
-        if self.ext_popup_wv.is_none() {
+
+        let url = format!("chrome-extension://{ext_id}/{resolved_page}");
+        let switching_ext = self.ext_popup_current_id.as_deref() != Some(ext_id);
+        if self.ext_popup_wv.is_none() || switching_ext {
+            // Recreate WebView when switching extension origins so stale workers/state never bleed across!
+            self.ext_popup_wv = None;
             let proxy = self.proxy.clone();
+            let nw_proxy = self.proxy.clone();
             let wv = WebViewBuilder::new_with_web_context(&mut self.web_context)
-                .with_bounds(make_rect(0.0, 0.0, 380.0, 500.0))
+                .with_bounds(make_rect(0.0, 0.0, 412.0, 560.0))
                 .with_browser_extensions_enabled(true)
                 .with_background_color((24, 25, 29, 255))
                 .with_url(&url)
+                .with_new_window_req_handler(move |target_url, _features| {
+                    if target_url.starts_with("http://") || target_url.starts_with("https://") {
+                        let _ = nw_proxy.send_event(UserEvent::OpenUrlInNewTab {
+                            url: target_url,
+                            incognito: false,
+                        });
+                        NewWindowResponse::Deny
+                    } else {
+                        NewWindowResponse::Allow
+                    }
+                })
                 .with_ipc_handler(move |req| {
                     let _ = proxy.send_event(UserEvent::Ipc {
                         raw: req.body().to_string(),
@@ -1584,14 +1671,15 @@ impl BrowserApp {
                 .expect("Failed to create extension popup WebView");
             self.apply_preferred_color_scheme_to(&wv);
             self.ext_popup_wv = Some(wv);
+            self.ext_popup_current_id = Some(ext_id.to_string());
         } else if let Some(wv) = &self.ext_popup_wv {
             let _ = wv.load_url(&url);
         }
 
         let (w, h) = self.last_win_size;
         let (_, in_t, _, _) = self.content_insets();
-        let pw = 380.0f64.min((w - 20.0).max(280.0));
-        let ph = 500.0f64.min((h - in_t - 18.0).max(260.0));
+        let pw = 412.0f64.min((w - 20.0).max(300.0));
+        let ph = 560.0f64.min((h - in_t - 18.0).max(280.0));
         let lx = anchor_x
             .map(|ax| (ax - pw + 28.0).clamp(10.0, (w - pw - 10.0).max(10.0)))
             .unwrap_or_else(|| (w - pw - 16.0).max(10.0));
@@ -1728,7 +1816,7 @@ impl BrowserApp {
             &self.store.history,
             &self.store.bookmarks,
             &engine,
-            7,
+            6,
         );
 
         if source == "omnibox" {
@@ -1755,13 +1843,16 @@ impl BrowserApp {
             self.context_data = None;
             self.panel_mode = Some("omnibox_suggest".into());
             self.panel_folder = None;
-            self.panel_height = Some((local.len() as f64 * 46.0 + 14.0).clamp(60.0, 340.0));
+            self.panel_height = Some((local.len() as f64 * 46.0 + 18.0).clamp(62.0, 310.0));
             self.panel_visible = true;
             self.ensure_popover_webview();
             self.position_and_show_popover();
             self.push_panel_state();
             self.push_suggestions_to_chrome(query, seq, &local);
         } else {
+            if self.panel_mode.as_deref() == Some("omnibox_suggest") {
+                self.close_panel();
+            }
             self.newtab_suggest_seq = seq;
             self.push_suggestions_to_newtab(query, seq, &local);
         }
@@ -1795,11 +1886,11 @@ impl BrowserApp {
                 &self.store.history,
                 &self.store.bookmarks,
                 &engine,
-                7,
+                6,
             );
-            let merged = crate::suggest::merge_remote(&local, &remote, &engine, 7);
+            let merged = crate::suggest::merge_remote(&local, &remote, &engine, 6);
             self.suggest_items = merged.clone();
-            self.panel_height = Some((merged.len() as f64 * 46.0 + 14.0).clamp(60.0, 340.0));
+            self.panel_height = Some((merged.len() as f64 * 46.0 + 18.0).clamp(62.0, 310.0));
             self.position_and_show_popover();
             self.push_panel_state();
             self.push_suggestions_to_chrome(query, seq, &merged);
@@ -1812,9 +1903,9 @@ impl BrowserApp {
                 &self.store.history,
                 &self.store.bookmarks,
                 &engine,
-                7,
+                6,
             );
-            let merged = crate::suggest::merge_remote(&local, &remote, &engine, 7);
+            let merged = crate::suggest::merge_remote(&local, &remote, &engine, 6);
             self.push_suggestions_to_newtab(query, seq, &merged);
         }
     }

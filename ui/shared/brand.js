@@ -56,6 +56,134 @@ window.STRYX_BRAND = {
       img: "/assets/themes/anime-nyx/open.jpg",
       closedImg: "/assets/themes/anime-nyx/closed.jpg"
     },
+    // Légendes du gaming (13 — clignement IA natif)
+    {
+      id: "gaming-miku", folder: "gaming-miku", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Hatsune Miku", desc: "Couettes iconiques turquoise, clignement IA et vent doux WebGL2", previewBtn: "La voir cligner des yeux" },
+      en: { name: "Hatsune Miku", desc: "Iconic cyan twin-tails, AI blink & gentle wind sway", previewBtn: "Watch her blink" },
+      img: "/assets/themes/gaming-miku/open.jpg", closedImg: "/assets/themes/gaming-miku/closed.jpg"
+    },
+    {
+      id: "gaming-teto", folder: "gaming-teto", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Kasane Teto", desc: "Couettes rouge cramoisi (#e63946) fidèles et clignement IA", previewBtn: "La voir cligner des yeux" },
+      en: { name: "Kasane Teto", desc: "Faithful crimson twin-drills (#e63946) & AI eye blink", previewBtn: "Watch her blink" },
+      img: "/assets/themes/gaming-teto/open.jpg", closedImg: "/assets/themes/gaming-teto/closed.jpg"
+    },
+    {
+      id: "gaming-v", folder: "gaming-v", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "V — Cyberpunk 2077", desc: "Col Samurai lumineux, implants cyber et regard clignant", previewBtn: "La voir cligner des yeux" },
+      en: { name: "V — Cyberpunk 2077", desc: "Glowing Samurai collar, chrome cyberware & AI blink", previewBtn: "Watch her blink" },
+      img: "/assets/themes/gaming-v/open.jpg", closedImg: "/assets/themes/gaming-v/closed.jpg"
+    },
+    {
+      id: "gaming-chief", folder: "gaming-chief", group: "gaming", isArt: true,
+      fr: { name: "Master Chief — Halo", desc: "Armure Mjolnir monochrome et visière dorée emblématique", previewBtn: "Étoiles filantes" },
+      en: { name: "Master Chief — Halo", desc: "Monochrome Mjolnir armor with iconic gold visor", previewBtn: "Shooting stars" },
+      img: "/assets/themes/gaming-chief/open.jpg"
+    },
+    {
+      id: "gaming-2b", folder: "gaming-2b", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "2B — NieR: Automata", desc: "Cheveux argentés, style gothique encre et clignement IA", previewBtn: "La voir cligner des yeux" },
+      en: { name: "2B — NieR: Automata", desc: "Silver bob, gothic ink dress & AI eye blink", previewBtn: "Watch her blink" },
+      img: "/assets/themes/gaming-2b/open.jpg", closedImg: "/assets/themes/gaming-2b/closed.jpg"
+    },
+    {
+      id: "gaming-geralt", folder: "gaming-geralt", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Geralt — The Witcher", desc: "Cicatrice alignée, médaillon du loup et clignement IA", previewBtn: "Le voir cligner des yeux" },
+      en: { name: "Geralt — The Witcher", desc: "Scarred monochrome ink portrait, wolf medallion & AI blink", previewBtn: "Watch him blink" },
+      img: "/assets/themes/gaming-geralt/open.jpg", closedImg: "/assets/themes/gaming-geralt/closed.jpg"
+    },
+    {
+      id: "gaming-jason", folder: "gaming-jason", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Jason — GTA 6", desc: "Portrait noir Vice City et clignement IA", previewBtn: "Le voir cligner des yeux" },
+      en: { name: "Jason — GTA 6", desc: "Vice City noir ink portrait & AI eye blink", previewBtn: "Watch him blink" },
+      img: "/assets/themes/gaming-jason/open.jpg", closedImg: "/assets/themes/gaming-jason/closed.jpg"
+    },
+    {
+      id: "gaming-lucia", folder: "gaming-lucia", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Lucia — GTA 6", desc: "Portrait noir Vice City, créole dorée et clignement IA", previewBtn: "La voir cligner des yeux" },
+      en: { name: "Lucia — GTA 6", desc: "Vice City noir portrait, gold hoop & AI eye blink", previewBtn: "Watch her blink" },
+      img: "/assets/themes/gaming-lucia/open.jpg", closedImg: "/assets/themes/gaming-lucia/closed.jpg"
+    },
+    {
+      id: "gaming-trevor", folder: "gaming-trevor", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Trevor — GTA 5", desc: "Encre comic contrastée Los Santos et clignement IA", previewBtn: "Le voir cligner des yeux" },
+      en: { name: "Trevor — GTA 5", desc: "Gritty Los Santos ink portrait & AI eye blink", previewBtn: "Watch him blink" },
+      img: "/assets/themes/gaming-trevor/open.jpg", closedImg: "/assets/themes/gaming-trevor/closed.jpg"
+    },
+    {
+      id: "gaming-michael", folder: "gaming-michael", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Michael — GTA 5", desc: "Costume sombre Los Santos et clignement IA", previewBtn: "Le voir cligner des yeux" },
+      en: { name: "Michael — GTA 5", desc: "Tailored noir suit portrait & AI eye blink", previewBtn: "Watch him blink" },
+      img: "/assets/themes/gaming-michael/open.jpg", closedImg: "/assets/themes/gaming-michael/closed.jpg"
+    },
+    {
+      id: "gaming-franklin", folder: "gaming-franklin", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Franklin — GTA 5", desc: "Reflet émeraude Los Santos et clignement IA", previewBtn: "Le voir cligner des yeux" },
+      en: { name: "Franklin — GTA 5", desc: "Emerald rim Los Santos portrait & AI eye blink", previewBtn: "Watch him blink" },
+      img: "/assets/themes/gaming-franklin/open.jpg", closedImg: "/assets/themes/gaming-franklin/closed.jpg"
+    },
+    {
+      id: "gaming-steve", folder: "gaming-steve", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Steve — Minecraft", desc: "Rendu voxel cinématique sombre et clignement pixel", previewBtn: "Le voir cligner des yeux" },
+      en: { name: "Steve — Minecraft", desc: "Moody voxel render with pixel blink", previewBtn: "Watch him blink" },
+      img: "/assets/themes/gaming-steve/open.jpg", closedImg: "/assets/themes/gaming-steve/closed.jpg"
+    },
+    {
+      id: "gaming-alex", folder: "gaming-alex", group: "gaming", isCharacter: true, hasBlink: true,
+      fr: { name: "Alex — Minecraft", desc: "Rendu voxel cinématique sombre et clignement pixel", previewBtn: "La voir cligner des yeux" },
+      en: { name: "Alex — Minecraft", desc: "Moody voxel render with pixel blink", previewBtn: "Watch her blink" },
+      img: "/assets/themes/gaming-alex/open.jpg", closedImg: "/assets/themes/gaming-alex/closed.jpg"
+    },
+    // Voitures & Motos (8 — îlot asphalte mouillé fondu sur noir pur)
+    {
+      id: "car-gtr-r34", folder: "car-gtr-r34", group: "cars", isArt: true,
+      fr: { name: "Nissan Skyline GT-R R34", desc: "Asphalte humide Tokyo Rain et reflets estompés sur noir", previewBtn: "Étoiles filantes" },
+      en: { name: "Nissan Skyline GT-R R34", desc: "Tokyo Rain wet asphalt spotlight pool on pure black", previewBtn: "Shooting stars" },
+      img: "/assets/themes/car-gtr-r34/open.jpg"
+    },
+    {
+      id: "car-porsche-gt3rs", folder: "car-porsche-gt3rs", group: "cars", isArt: true,
+      fr: { name: "Porsche 911 GT3 RS", desc: "Carbone obsidienne et spot zénithal sur fond noir pur", previewBtn: "Étoiles filantes" },
+      en: { name: "Porsche 911 GT3 RS", desc: "Obsidian carbon coupe under dark spotlight pool", previewBtn: "Shooting stars" },
+      img: "/assets/themes/car-porsche-gt3rs/open.jpg"
+    },
+    {
+      id: "car-supra-mk4", folder: "car-supra-mk4", group: "cars", isArt: true,
+      fr: { name: "Toyota Supra MK4", desc: "Feux rubis Midnight et halo réfléchissant sur noir", previewBtn: "Étoiles filantes" },
+      en: { name: "Toyota Supra MK4", desc: "Midnight ruby tail lights over wet obsidian pool", previewBtn: "Shooting stars" },
+      img: "/assets/themes/car-supra-mk4/open.jpg"
+    },
+    {
+      id: "car-lambo-revuelto", folder: "car-lambo-revuelto", group: "cars", isArt: true,
+      fr: { name: "Lamborghini Revuelto", desc: "Furtive noire satinée et signature LED en Y", previewBtn: "Étoiles filantes" },
+      en: { name: "Lamborghini Revuelto", desc: "Satin-black hypercar with glowing Y-shaped DRLs", previewBtn: "Shooting stars" },
+      img: "/assets/themes/car-lambo-revuelto/open.jpg"
+    },
+    {
+      id: "car-rx7-fd", folder: "car-rx7-fd", group: "cars", isArt: true,
+      fr: { name: "Mazda RX-7 FD", desc: "Silhouette anthracite et reflets ambre nocturnes", previewBtn: "Étoiles filantes" },
+      en: { name: "Mazda RX-7 FD", desc: "Charcoal Spirit R with warm amber reflections", previewBtn: "Shooting stars" },
+      img: "/assets/themes/car-rx7-fd/open.jpg"
+    },
+    {
+      id: "car-jesko", folder: "car-jesko", group: "cars", isArt: true,
+      fr: { name: "Koenigsegg Jesko", desc: "Carbone brut sur miroir obsidienne et reflets argent", previewBtn: "Étoiles filantes" },
+      en: { name: "Koenigsegg Jesko", desc: "Raw carbon hypercar over liquid obsidian mirror", previewBtn: "Shooting stars" },
+      img: "/assets/themes/car-jesko/open.jpg"
+    },
+    {
+      id: "car-cyber-muscle", folder: "car-cyber-muscle", group: "cars", isArt: true,
+      fr: { name: "Muscle Car Cyber-Noir", desc: "Barre LED ambre et carrosserie large sur bitume humide", previewBtn: "Étoiles filantes" },
+      en: { name: "Cyber-Noir Muscle Car", desc: "Amber LED lightbar widebody on wet spotlight pool", previewBtn: "Shooting stars" },
+      img: "/assets/themes/car-cyber-muscle/open.jpg"
+    },
+    {
+      id: "car-stealth-bike", folder: "car-stealth-bike", group: "cars", isArt: true,
+      fr: { name: "Moto Sportive Stealth", desc: "Superbike carbone mat et halo LED nocturne", previewBtn: "Étoiles filantes" },
+      en: { name: "Stealth Superbike", desc: "Matte-black carbon superbike on dark halo pool", previewBtn: "Shooting stars" },
+      img: "/assets/themes/car-stealth-bike/open.jpg"
+    },
     // Cosmos, Planètes & Vaisseaux (8 — illustrations réalistes & NASA)
     {
       id: "cosmos-blackhole",

@@ -251,6 +251,8 @@ pub fn is_system_extension(id: &str, name: &str) -> bool {
         "jmjflgjpcpepeafmmgdpfkogkghcpiha", // Edge relevant text / clipboard
         "ihmafllikibpmigkcoadcmckbfhibefp", // Edge feedback
         "ncbjelpjchkpbikmflnhbdoflcbhkhko", // Edge internal
+        "nobcjgjkhlhnebjgamjfmegahginkmbj", // Microsoft Edge DevTools Enhancements
+        "kobpadkdbgcmcfbdeendnncekihhkjii", // Microsoft Edge Unminification Extension
     ];
     if SYS_IDS.contains(&id_lc.as_str()) {
         return true;
@@ -260,6 +262,8 @@ pub fn is_system_extension(id: &str, name: &str) -> bool {
     }
     nm_lc == "microsoft clipboard extension"
         || nm_lc == "microsoft edge pdf viewer"
+        || nm_lc == "microsoft edge devtools enhancements"
+        || nm_lc == "microsoft edge unminification extension"
         || nm_lc == "edge pdf viewer"
         || nm_lc == "chromium pdf viewer"
         || nm_lc == "crypto token"
