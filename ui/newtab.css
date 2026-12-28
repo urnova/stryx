@@ -95,6 +95,11 @@ body.theme-cyber-minimal .right-fade {
   flex-direction: column;
   align-items: center;
   z-index: 20;
+  transition: opacity 0.2s ease;
+}
+body.wizard-open .hero {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .wordmark {
@@ -102,6 +107,11 @@ body.theme-cyber-minimal .right-fade {
   color: #ffffff;
   margin-bottom: clamp(22px, 2.8vh, 32px);
   filter: drop-shadow(0 6px 26px rgba(var(--accent-rgb), 0.16));
+  animation: heroRise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes heroRise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .wordmark svg {
   width: 100%;
@@ -374,7 +384,7 @@ body.theme-cyber-minimal .right-fade {
   opacity: 0.88;
 }
 
-/* First-Launch Setup Wizard */
+/* First-Launch Setup Wizard — ZERO backdrop blur so live theme stays razor sharp! */
 .wizard-backdrop {
   position: fixed;
   inset: 0;
@@ -382,23 +392,31 @@ body.theme-cyber-minimal .right-fade {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 28px 5vw;
-  background: rgba(4, 6, 11, 0.42);
-  backdrop-filter: blur(6px);
+  padding: 28px 4.5vw;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 46%, rgba(4, 6, 11, 0.46) 100%);
+  animation: wizFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes wizFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .wizard-card {
-  width: min(520px, 92vw);
+  width: min(500px, 90vw);
   max-height: 86vh;
   overflow-y: auto;
-  background: rgba(10, 14, 22, 0.92);
+  background: rgba(10, 14, 22, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 18px;
   padding: 22px 24px 20px;
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(20px);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  animation: wizSlideIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes wizSlideIn {
+  from { opacity: 0; transform: translateX(18px) scale(0.98); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
 }
 .wizard-head {
   display: flex;
@@ -424,31 +442,47 @@ body.theme-cyber-minimal .right-fade {
 }
 .wizard-steps-indicator .dot.active { background: var(--accent, #fff); }
 .wizard-step { display: none; flex-direction: column; gap: 12px; }
-.wizard-step.active { display: flex; }
+.wizard-step.active { display: flex; animation: stepIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes stepIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .wizard-step h2 { font-size: 20px; font-weight: 700; color: #fff; }
 .wiz-sub { font-size: 12.6px; color: #9aa3b2; margin-top: -6px; }
+.wiz-cats { display: flex; gap: 6px; flex-wrap: wrap; }
+.wiz-cat-btn {
+  padding: 5px 10px; border-radius: 999px; font-size: 11.4px; font-weight: 600;
+  color: #9aa3b2; background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.08);
+  cursor: pointer; transition: background 0.16s, color 0.16s, border-color 0.16s;
+}
+.wiz-cat-btn.active { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.5); color: #fff; }
 .wiz-themes {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  max-height: 240px;
+  max-height: 270px;
   overflow-y: auto;
   padding-right: 4px;
 }
 .wiz-theme-btn {
-  padding: 9px 10px;
+  padding: 0;
   border-radius: 10px;
-  background: rgba(255,255,255,0.045);
-  border: 1px solid rgba(255,255,255,0.09);
+  overflow: hidden;
+  background: #06090f;
+  border: 1.5px solid rgba(255,255,255,0.1);
   color: #e2e8f0;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.16s, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.wiz-theme-btn:hover { background: rgba(255,255,255,0.09); }
-.wiz-theme-btn.active { border-color: var(--accent, #fff); background: rgba(var(--accent-rgb), 0.16); color: #fff; }
+.wiz-theme-btn img { width: 100%; height: 62px; object-fit: cover; object-position: left top; display: block; background: #000; }
+.wiz-theme-btn span { padding: 5px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wiz-theme-btn:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.28); }
+.wiz-theme-btn.active { border-color: var(--accent, #fff); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.24); color: #fff; }
 .wiz-accent-row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: #cbd5e1; padding-top: 4px; }
 .wiz-swatches { display: flex; gap: 8px; }
 .wiz-swatch {

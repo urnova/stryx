@@ -131,8 +131,31 @@ fn main() {
                 UserEvent::OpenContextMenu { x, y, link_url, is_tab, tab_id, is_newtab } => {
                     app.open_context_menu(x, y, link_url, is_tab, tab_id, is_newtab);
                 }
-                UserEvent::ExtensionChanged => {
-                    app.refresh_extensions_list();
+                UserEvent::ExtensionAddResult {
+                    ok,
+                    real_id,
+                    name,
+                    version,
+                    path,
+                    icon_data,
+                    popup_path,
+                    options_path,
+                    error,
+                } => {
+                    app.handle_extension_add_result(
+                        ok,
+                        real_id,
+                        name,
+                        version,
+                        path,
+                        icon_data,
+                        popup_path,
+                        options_path,
+                        error,
+                    );
+                }
+                UserEvent::ExtensionsSynced(items) => {
+                    app.handle_extensions_synced(items);
                 }
                 UserEvent::OpenUrlInNewTab { url, incognito } => {
                     app.create_tab(url, incognito, true);
@@ -362,6 +385,8 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                 {
                     app.apply_preferred_color_scheme_all();
                 }
+                app.apply_engine_settings_all();
+                app.layout();
                 app.push_chrome_state();
                 app.broadcast_internal_state(false);
                 app.sync_web_tab_config(None);
@@ -446,7 +471,7 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             }
         }
         "clear_site_data" => {
-            app.clear_browsing_data(false, true, true);
+            app.clear_browsing_data(false, true, true, false, false);
         }
         "account_signin" => {
             let provider = val.get("provider").and_then(|v| v.as_str()).unwrap_or("google");
@@ -547,7 +572,35 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             let h = val.get("history").and_then(|v| v.as_bool()).unwrap_or(false);
             let c = val.get("cookies").and_then(|v| v.as_bool()).unwrap_or(false);
             let ca = val.get("cache").and_then(|v| v.as_bool()).unwrap_or(false);
-            app.clear_browsing_data(h, c, ca);
+            let af = val.get("autofill").and_then(|v| v.as_bool()).unwrap_or(false);
+            let pw = val.get("passwords").and_then(|v| v.as_bool()).unwrap_or(false);
+            app.clear_browsing_data(h, c, ca, af, pw);
+        }
+        "zoom_in" => {
+            app.adjust_active_zoom(Some(0.1));
+        }
+        "zoom_out" => {
+            app.adjust_active_zoom(Some(-0.1));
+        }
+        "zoom_reset" => {
+            app.adjust_active_zoom(None);
+        }
+        "toggle_mute_tab" => {
+            let id = val.get("tabId").and_then(|v| v.as_u64()).unwrap_or(app.active_tab_id);
+            app.toggle_mute_tab(id);
+        }
+        "pick_download_folder" => {
+            app.pick_download_folder();
+        }
+        "open_extension_popup" => {
+            app.close_panel();
+            let ext_id = val.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let page = val.get("page").and_then(|v| v.as_str()).unwrap_or("");
+            if !ext_id.is_empty() && !page.is_empty() {
+                app.create_tab(format!("chrome-extension://{ext_id}/{page}"), false, true);
+            } else {
+                app.new_or_focus_internal("stryx://settings#extensions");
+            }
         }
         "save_notes" => {
             if let Some(txt) = val.get("text").and_then(|v| v.as_str()) {

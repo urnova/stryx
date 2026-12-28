@@ -1,15 +1,17 @@
-﻿{
-    "mode":  "character",
-    "closed_file":  null,
-    "id":  "anime-nova",
-    "desc":  "Coupe argentée au vent, visière futuriste et veste obsidienne",
-    "has_blink":  false,
-    "category":  "female",
-    "hair_sway":  true,
-    "face_center":  [
-                        0.27,
-                        0.35
-                    ],
-    "name":  "Nova — Netrunner Cyber",
-    "open_file":  "open.jpg"
+{
+  "mode": "character",
+  "closed_file": null,
+  "id": "anime-nova",
+  "desc": "Coupe argentée au vent, visière futuriste et veste obsidienne",
+  "has_blink": false,
+  "category": "female",
+  "hair_sway": true,
+  "face_center": [
+    0.27,
+    0.35
+  ],
+  "name": "Nova — Netrunner Cyber",
+  "open_file": "open.jpg",
+  "hasBlink": true,
+  "closed": "closed.jpg"
 }

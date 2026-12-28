@@ -15,13 +15,13 @@ html, body {
   border-radius: 12px;
   overflow: hidden;
   transform-origin: top right;
-  animation: popIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .pop-shell.context-mode {
   border-radius: 10px;
   transform-origin: top left;
-  animation: popInFast 0.12s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: popInFast 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .pop-shell.closing {
@@ -226,9 +226,21 @@ html, body {
 }
 .sp-menu-btn:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
 .sp-menu-btn.danger:hover { background: rgba(248, 113, 113, 0.18); color: #fca5a5; }
-.sp-menu-btn .left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.sp-menu-btn .ic { width: 15px; text-align: center; opacity: 0.78; font-size: 12px; flex-shrink: 0; }
+.sp-menu-btn .left { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.sp-menu-btn .ic { width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; opacity: 0.8; flex-shrink: 0; }
+.sp-menu-btn .ic svg { width: 14px; height: 14px; display: block; }
 .sp-menu-btn kbd { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); flex-shrink: 0; }
+.sp-zoom-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 9px; font-size: 12.2px; color: #e8edf5;
+}
+.sp-zoom-ctrls { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 2px; }
+.sp-zoom-btn { width: 24px; height: 22px; border-radius: 5px; color: #e2e8f0; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
+.sp-zoom-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+.sp-zoom-pct { min-width: 44px; height: 22px; border-radius: 5px; font-size: 11.4px; font-family: var(--font-mono); color: #fff; }
+.sp-zoom-pct:hover { background: rgba(255,255,255,0.1); }
+.sp-cmd-ic { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; opacity: 0.82; flex-shrink: 0; }
+.sp-cmd-ic svg { width: 14px; height: 14px; }
 
 .sp-sep { height: 1px; background: rgba(255, 255, 255, 0.08); margin: 3px 6px; }
 .sp-section-label {

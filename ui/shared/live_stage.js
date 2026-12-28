@@ -36,21 +36,21 @@
 
       float canvasAspect = uRes.x / max(uRes.y, 1.0);
       float texAspect = uTexSize.x / max(uTexSize.y, 1.0);
-      vec2 baseUv = uv;
-      if (canvasAspect > texAspect) {
-        float scale = texAspect / canvasAspect;
-        // Anchor near upper-middle (0.34) on wide/maximized screens so character heads never clip at top!
-        baseUv.y = (uv.y - 0.34) * scale + 0.34;
-      } else {
-        float scale = canvasAspect / texAspect;
-        baseUv.x = uv.x * scale;
-      }
+      // Unified height-anchored framing: NEVER crop head, crown hair or shoulders on wide/fullscreen/ultrawide monitors!
+      vec2 baseUv;
+      baseUv.y = uv.y;
+      baseUv.x = uv.x * (canvasAspect / texAspect);
 
-      // Overscan margin (0.955 zoom) so parallax + hair wind NEVER hit texture border 0.0 / 1.0!
-      // Eliminates CLAMP_TO_EDGE horizontal barcode smearing 100% forever.
-      baseUv = (baseUv - vec2(0.5, 0.5)) * 0.955 + vec2(0.5, 0.5);
-      // Gentle camera parallax well inside overscan margin
-      baseUv += uMouse * vec2(0.0045, 0.0028);
+      // Gentle overscan anchored at left-center so x=0 never clamps/smears while keeping full height visible
+      baseUv.x = (baseUv.x - 0.015) * 0.965 + 0.02;
+      baseUv.y = (baseUv.y - 0.5) * 0.965 + 0.5;
+      // Subtle camera parallax well inside overscan margin
+      baseUv += uMouse * vec2(0.0040, 0.0024);
+
+      if (baseUv.x > 0.99 || baseUv.y < -0.02 || baseUv.y > 1.02) {
+        gl_FragColor = vec4(0.0);
+        return;
+      }
 
       vec2 sampleUv = baseUv;
       float coreOpaque = 0.0;
@@ -112,8 +112,8 @@
       float keyedAlpha = smoothstep(0.02, 0.16, maxC);
       float alpha = max(keyedAlpha, coreOpaque);
 
-      // Soft right-edge fade into pure void behind search bar
-      alpha *= (1.0 - smoothstep(0.45, 0.59, uv.x));
+      // Soft right-edge fade into pure void behind search bar (anchored in texture space so ultrawide stays crisp!)
+      alpha *= (1.0 - smoothstep(0.47, 0.62, baseUv.x));
 
       // Subtle living light shimmer gliding across hair highlights (crisp & zero distortion!)
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -227,15 +227,15 @@
         "anime-selene":    { open: "anime-selene/open.jpg",    closed: "anime-selene/closed.jpg",    face: [0.27, 0.36], hasBlink: true,  mode: 0.0 },
         "anime-vespera":   { open: "anime-vespera/open.jpg",   closed: "anime-vespera/closed.jpg",   face: [0.27, 0.35], hasBlink: true,  mode: 0.0 },
         "anime-nyx":       { open: "anime-nyx/open.jpg",       closed: "anime-nyx/closed.jpg",       face: [0.26, 0.36], hasBlink: true,  mode: 0.0 },
-        "anime-kira":      { open: "anime-kira/open.jpg",      closed: "anime-kira/open.jpg",        face: [0.27, 0.35], hasBlink: false, mode: 0.0 },
-        "anime-lyra":      { open: "anime-lyra/open.jpg",      closed: "anime-lyra/open.jpg",        face: [0.27, 0.35], hasBlink: false, mode: 0.0 },
-        "anime-nova":      { open: "anime-nova/open.jpg",      closed: "anime-nova/open.jpg",        face: [0.27, 0.35], hasBlink: false, mode: 0.0 },
-        "anime-ren":       { open: "anime-ren/open.jpg",       closed: "anime-ren/open.jpg",         face: [0.24, 0.35], hasBlink: false, mode: 0.0 },
-        "anime-kage":      { open: "anime-kage/open.jpg",      closed: "anime-kage/open.jpg",        face: [0.26, 0.36], hasBlink: false, mode: 0.0 },
-        "anime-raiden":    { open: "anime-raiden/open.jpg",    closed: "anime-raiden/open.jpg",      face: [0.26, 0.35], hasBlink: false, mode: 0.0 },
-        "anime-orion":     { open: "anime-orion/open.jpg",     closed: "anime-orion/open.jpg",       face: [0.25, 0.34], hasBlink: false, mode: 0.0 },
-        "anime-solaris":   { open: "anime-solaris/open.jpg",   closed: "anime-solaris/open.jpg",     face: [0.25, 0.31], hasBlink: false, mode: 0.0 },
-        "anime-kuro":      { open: "anime-kuro/open.jpg",      closed: "anime-kuro/open.jpg",        face: [0.29, 0.31], hasBlink: false, mode: 0.0 },
+        "anime-kira":      { open: "anime-kira/open.jpg",      closed: "anime-kira/closed.jpg",      face: [0.36, 0.35], hasBlink: true,  mode: 0.0 },
+        "anime-lyra":      { open: "anime-lyra/open.jpg",      closed: "anime-lyra/closed.jpg",      face: [0.31, 0.33], hasBlink: true,  mode: 0.0 },
+        "anime-nova":      { open: "anime-nova/open.jpg",      closed: "anime-nova/closed.jpg",      face: [0.31, 0.37], hasBlink: true,  mode: 0.0 },
+        "anime-ren":       { open: "anime-ren/open.jpg",       closed: "anime-ren/closed.jpg",       face: [0.28, 0.35], hasBlink: true,  mode: 0.0 },
+        "anime-kage":      { open: "anime-kage/open.jpg",      closed: "anime-kage/closed.jpg",      face: [0.29, 0.37], hasBlink: true,  mode: 0.0 },
+        "anime-raiden":    { open: "anime-raiden/open.jpg",    closed: "anime-raiden/closed.jpg",    face: [0.30, 0.35], hasBlink: true,  mode: 0.0 },
+        "anime-orion":     { open: "anime-orion/open.jpg",     closed: "anime-orion/closed.jpg",     face: [0.29, 0.34], hasBlink: true,  mode: 0.0 },
+        "anime-solaris":   { open: "anime-solaris/open.jpg",   closed: "anime-solaris/closed.jpg",   face: [0.43, 0.36], hasBlink: true,  mode: 0.0 },
+        "anime-kuro":      { open: "anime-kuro/open.jpg",      closed: "anime-kuro/closed.jpg",      face: [0.35, 0.31], hasBlink: true,  mode: 0.0 },
         "cosmos-blackhole":{ open: "cosmos-blackhole/open.jpg",closed: "cosmos-blackhole/open.jpg",  face: [0.26, 0.50], hasBlink: false, mode: 1.0 },
         "cosmos-saturn":   { open: "cosmos-saturn/open.jpg",   closed: "cosmos-saturn/open.jpg",     face: [0.27, 0.50], hasBlink: false, mode: 1.0 },
         "cosmos-exoplanet":{ open: "cosmos-exoplanet/open.jpg",closed: "cosmos-exoplanet/open.jpg",  face: [0.26, 0.49], hasBlink: false, mode: 1.0 },
@@ -507,12 +507,17 @@
       let v = 0;
       for (let i = this.blinkQueue.length - 1; i >= 0; i--) {
         const b = this.blinkQueue[i];
-        const t = (now - b.start) / b.dur;
-        if (t >= 1) {
+        const elapsed = now - b.start;
+        if (elapsed >= b.dur) {
           this.blinkQueue.splice(i, 1);
           continue;
         }
-        if (t >= 0) v = Math.max(v, Math.sin(t * Math.PI));
+        if (elapsed >= 0) {
+          // Natural human eyelid envelope: quick close (30%), brief shut hold (20%), soft open (50%)
+          const t = elapsed / b.dur;
+          const k = t < 0.30 ? (t / 0.30) : (t < 0.50 ? 1.0 : (1.0 - (t - 0.50) / 0.50));
+          v = Math.max(v, k * k * (3 - 2 * k));
+        }
       }
       this.blinkValue = v;
     }

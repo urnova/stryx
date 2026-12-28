@@ -61,6 +61,7 @@
   let userThemes = [];
   let userSounds = [];
   let wizStep = 0;
+  let wizCat = "all";
   let wizDismissedSession = false;
 
   let settings = {
@@ -214,7 +215,8 @@
   function applyTheme() {
     const theme = settings.theme || "anime-selene";
     registerPackThemesOnStage();
-    document.body.className = `theme-${theme}${animationsPaused ? " paused" : ""}`;
+    const wizOpen = document.body.classList.contains("wizard-open");
+    document.body.className = `theme-${theme}${animationsPaused ? " paused" : ""}${wizOpen ? " wizard-open" : ""}`;
     stage.setOptions({
       theme,
       accent: settings.accent_color || "#ffffff",
@@ -300,9 +302,11 @@
   function renderWizard() {
     if (settings.onboarding_completed || wizDismissedSession) {
       onboardingOverlay.classList.add("hidden");
+      document.body.classList.remove("wizard-open");
       return;
     }
     onboardingOverlay.classList.remove("hidden");
+    document.body.classList.add("wizard-open");
     document.querySelectorAll(".wizard-step").forEach((el) => {
       el.classList.toggle("active", Number(el.dataset.step) === wizStep);
     });
@@ -312,16 +316,34 @@
     document.getElementById("wizBack").classList.toggle("hidden", wizStep === 0);
     document.getElementById("wizNext").textContent = wizStep === 2 ? "Terminer & lancer STRYX" : "Suivant";
 
-    // Themes grid
+    // Category tabs + live thumbnail theme grid
     const wg = document.getElementById("wizThemesGrid");
+    let catsEl = document.getElementById("wizCatsBar");
+    if (!catsEl) {
+      catsEl = document.createElement("div");
+      catsEl.id = "wizCatsBar";
+      catsEl.className = "wiz-cats";
+      wg.parentNode.insertBefore(catsEl, wg);
+    }
+    catsEl.innerHTML = "";
+    for (const [cid, clbl] of [["all", "Tous"], ["female", "Femmes"], ["male", "Hommes"], ["cosmos", "Cosmos"], ["scenic", "Paysages"]]) {
+      const cb = document.createElement("button");
+      cb.type = "button";
+      cb.className = `wiz-cat-btn${wizCat === cid ? " active" : ""}`;
+      cb.textContent = clbl;
+      cb.addEventListener("click", () => { wizCat = cid; renderWizard(); });
+      catsEl.appendChild(cb);
+    }
     wg.innerHTML = "";
     const lang = settings.language || "fr";
-    const builtIns = window.STRYX_BRAND.themes.filter((t) => t.id !== "custom");
+    const builtIns = window.STRYX_BRAND.themes.filter((t) => t.id !== "custom" && (wizCat === "all" || t.group === wizCat));
     for (const th of builtIns) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `wiz-theme-btn${settings.theme === th.id ? " active" : ""}`;
-      btn.textContent = (th[lang] || th.fr).name.split("—")[0].replace("(60fps)", "").trim();
+      const label = (th[lang] || th.fr).name.split("—")[0].replace("(60fps)", "").trim();
+      btn.innerHTML = `${th.img ? `<img src="${th.img}" alt="">` : ""}<span></span>`;
+      btn.querySelector("span").textContent = label;
       btn.addEventListener("click", () => {
         settings.theme = th.id;
         applyTheme();

@@ -34,10 +34,12 @@
     return node;
   }
 
-  function menuBtn(ic, label, kbd, onClick, danger) {
+  function menuBtn(icSvg, label, kbd, onClick, danger) {
     const b = el("button", "sp-menu-btn" + (danger ? " danger" : ""));
     const left = el("span", "left");
-    left.appendChild(el("span", "ic", ic));
+    const ic = el("span", "ic");
+    ic.innerHTML = icSvg;
+    left.appendChild(ic);
     left.appendChild(el("span", "", label));
     b.appendChild(left);
     if (kbd) b.appendChild(el("kbd", "", kbd));
@@ -63,6 +65,37 @@
   const SVG_SEARCH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
   const SVG_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>`;
   const SVG_GLOBE = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg>`;
+  const IC = {
+    plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+    incog: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h18M6 12l2-6h8l2 6"/><circle cx="9" cy="17" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>`,
+    reopen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
+    star: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 2.85 5.77L21 9.67l-4.5 4.38 1.06 6.19L12 17.32l-5.56 2.92L7.5 14.05 3 9.67l6.15-.9L12 3Z"/></svg>`,
+    hist: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3.5 2"/></svg>`,
+    dl: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`,
+    book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z"/><path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z"/></svg>`,
+    note: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+    ext: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5a2 2 0 1 1 0 4H17a2 2 0 0 1 2 2v2.5a2 2 0 1 1 0 4V19a2 2 0 0 1-2 2h-3a2 2 0 1 1-4 0H7a2 2 0 0 1-2-2v-3a2 2 0 1 1 0-4V8a2 2 0 0 1 2-2h3.5a2 2 0 0 1 4-1.5Z"/></svg>`,
+    moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>`,
+    sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>`,
+    split: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>`,
+    print: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>`,
+    cmd: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 17 5-5-5-5M13 17h4"/></svg>`,
+    code: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m8 9-4 3 4 3m8-6 4 3-4 3m-2-9-4 12"/></svg>`,
+    gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+    spark: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></svg>`,
+    sync: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`,
+    lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+    pin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 10.8 7 15h10l-2-4.2V6h1V4H8v2h1v4.8Z"/></svg>`,
+    mute: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6"/></svg>`,
+    vol: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>`,
+    copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+    close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
+    back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>`,
+    fwd: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`,
+    ext_open: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>`,
+    imp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`,
+    bolt: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 10-12h-8l1-8Z"/></svg>`
+  };
 
   function faviconBadge(url) {
     const box = el("span", "sp-fav");
@@ -139,29 +172,72 @@
 
     if (mode === "menu") {
       titleEl.textContent = "STRYX";
-      bodyEl.appendChild(menuBtn("＋", "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
-      bodyEl.appendChild(menuBtn("◐", "Nouvel onglet privé", "Ctrl+Shift+N", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
-      bodyEl.appendChild(menuBtn("↺", "Rouvrir onglet fermé", "Ctrl+Shift+T", () => { send("reopen_closed_tab"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.plus, "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
+      bodyEl.appendChild(menuBtn(IC.incog, "Nouvel onglet privé", "Ctrl+Shift+N", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
+      bodyEl.appendChild(menuBtn(IC.reopen, "Rouvrir onglet fermé", "Ctrl+Shift+T", () => { send("reopen_closed_tab"); send("close_panel"); }));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn("★", "Favoris", "", () => send("toggle_panel", { mode: "bookmarks" })));
-      bodyEl.appendChild(menuBtn("◷", "Historique", "Ctrl+H", () => send("toggle_panel", { mode: "history" })));
-      bodyEl.appendChild(menuBtn("↓", "Téléchargements", "Ctrl+J", () => send("toggle_panel", { mode: "downloads" })));
-      bodyEl.appendChild(menuBtn("▤", "Liste de lecture", "", () => send("toggle_panel", { mode: "reading" })));
-      bodyEl.appendChild(menuBtn("✎", "Notes rapides", "", () => send("toggle_panel", { mode: "notes" })));
+      // Edge-style inline Zoom control
+      const zRow = el("div", "sp-zoom-row");
+      zRow.appendChild(el("span", "", "Zoom"));
+      const zCtrls = el("div", "sp-zoom-ctrls");
+      const zOut = el("button", "sp-zoom-btn", "−");
+      zOut.addEventListener("click", () => send("zoom_out"));
+      const zVal = el("button", "sp-zoom-pct", `${Math.round((state.activeZoom || 1) * 100)}%`);
+      zVal.title = "Réinitialiser le zoom";
+      zVal.addEventListener("click", () => send("zoom_reset"));
+      const zIn = el("button", "sp-zoom-btn", "+");
+      zIn.addEventListener("click", () => send("zoom_in"));
+      zCtrls.appendChild(zOut); zCtrls.appendChild(zVal); zCtrls.appendChild(zIn);
+      zRow.appendChild(zCtrls);
+      bodyEl.appendChild(zRow);
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn("🧩", "Extensions (Chrome & Edge)", "", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })));
-      bodyEl.appendChild(menuBtn(s.universal_dark_mode ? "☀" : "☾", s.universal_dark_mode ? "Désactiver mode sombre" : "Activer mode sombre", "", () => {
+      bodyEl.appendChild(menuBtn(IC.star, "Favoris", "", () => send("toggle_panel", { mode: "bookmarks" })));
+      bodyEl.appendChild(menuBtn(IC.hist, "Historique", "Ctrl+H", () => send("toggle_panel", { mode: "history" })));
+      bodyEl.appendChild(menuBtn(IC.dl, "Téléchargements", "Ctrl+J", () => send("toggle_panel", { mode: "downloads" })));
+      bodyEl.appendChild(menuBtn(IC.book, "Liste de lecture", "", () => send("toggle_panel", { mode: "reading" })));
+      bodyEl.appendChild(menuBtn(IC.note, "Notes rapides", "", () => send("toggle_panel", { mode: "notes" })));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn(IC.ext, "Extensions", "", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })));
+      bodyEl.appendChild(menuBtn(s.universal_dark_mode ? IC.sun : IC.moon, s.universal_dark_mode ? "Désactiver mode sombre" : "Activer mode sombre", "", () => {
         send("update_settings", { patch: { universal_dark_mode: !s.universal_dark_mode } });
       }));
-      bodyEl.appendChild(menuBtn("◫", "Vue partagée", "", () => send("toggle_split_view")));
-      bodyEl.appendChild(menuBtn("🖨", "Imprimer", "Ctrl+P", () => send("print_page")));
-      bodyEl.appendChild(menuBtn("⌘", "Commande rapide", "Ctrl+K", () => send("toggle_panel", { mode: "commands" })));
-      bodyEl.appendChild(menuBtn("‹/›", "Outils développeur", "F12", () => send("toggle_devtools")));
+      bodyEl.appendChild(menuBtn(IC.split, "Vue partagée", "", () => send("toggle_split_view")));
+      bodyEl.appendChild(menuBtn(IC.print, "Imprimer", "Ctrl+P", () => send("print_page")));
+      bodyEl.appendChild(menuBtn(IC.cmd, "Commande rapide", "Ctrl+K", () => send("toggle_panel", { mode: "commands" })));
+      bodyEl.appendChild(menuBtn(IC.code, "Outils développeur", "F12", () => send("toggle_devtools")));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn("⚙", "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.7.0"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+      reportExactHeight(mode);
+      return;
+    }
+
+    if (mode === "extensions") {
+      titleEl.textContent = "Extensions";
+      const list = s.installed_extensions || [];
+      if (!list.length) {
+        bodyEl.appendChild(el("div", "sp-empty", "Aucune extension active dans WebView2."));
+      } else {
+        for (const ext of list) {
+          const item = el("div", "sp-item");
+          const ic = el("span", "sp-fav");
+          if (ext.icon_data) {
+            const img = document.createElement("img"); img.src = ext.icon_data; ic.appendChild(img);
+          } else {
+            ic.innerHTML = IC.ext;
+          }
+          item.appendChild(ic);
+          const main = el("div", "sp-item-main");
+          main.appendChild(el("strong", "", ext.name || ext.id));
+          main.appendChild(el("small", "", ext.enabled ? (ext.popup_path ? "Cliquer pour ouvrir" : "Active") : "Désactivée"));
+          item.appendChild(main);
+          item.addEventListener("click", () => send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path || "" }));
+          bodyEl.appendChild(item);
+        }
+      }
       setFooter([
-        { label: `STRYX v${state.version || "0.6.0"}`, onClick: () => send("new_or_focus_internal", { url: "stryx://updates" }) },
-        { label: "Assistant", onClick: () => send("relaunch_onboarding") }
+        { label: "Gérer les extensions", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#extensions" }) },
+        { label: "Charger…", onClick: () => send("install_extension_folder") }
       ]);
       reportExactHeight(mode);
       return;
@@ -230,9 +306,9 @@
       }
       renderHistoryRows();
 
+      // Single clean history footer link — NEVER show STRYX/Assistant badges inside History!
       setFooter([
-        { label: "Ouvrir l'historique", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#history" }) },
-        { label: historyTab === "closed" ? "Vider" : "Exporter JSON", onClick: () => send(historyTab === "closed" ? "clear_closed_history" : "export_history_json") }
+        { label: "Ouvrir tout l'historique", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#history" }) }
       ]);
       reportExactHeight(mode);
       return;
@@ -508,32 +584,34 @@
       inp.placeholder = "Action, URL ou recherche…";
       const listEl = el("div", "sp-cmd-list");
       const cmds = [
-        ["＋", "Nouvel onglet", () => send("new_tab", { url: "stryx://newtab" })],
-        ["◐", "Onglet privé", () => send("new_tab", { url: "stryx://newtab", incognito: true })],
-        ["⚙", "Paramètres STRYX", () => send("new_or_focus_internal", { url: "stryx://settings" })],
-        ["✦", "Thèmes & Studio", () => send("new_or_focus_internal", { url: "stryx://settings#themes" })],
-        ["🧩", "Extensions (Chrome & Edge)", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })],
-        ["⇪", "Importer un navigateur", () => send("new_or_focus_internal", { url: "stryx://settings#account" })],
-        ["◷", "Historique complet", () => send("new_or_focus_internal", { url: "stryx://settings#history" })],
-        ["☾", "Basculer mode sombre", () => { send("update_settings", { patch: { universal_dark_mode: !s.universal_dark_mode } }); send("close_panel"); }],
-        ["◫", "Vue partagée", () => send("toggle_split_view")],
-        ["▤", "Mode lecture", () => send("toggle_reader_mode")],
-        ["⚡", "Performances", () => send("new_or_focus_internal", { url: "stryx://settings#perf" })],
-        ["↻", "Mises à jour", () => send("new_or_focus_internal", { url: "stryx://updates" })]
+        [IC.plus, "Nouvel onglet", () => send("new_tab", { url: "stryx://newtab" })],
+        [IC.incog, "Onglet privé", () => send("new_tab", { url: "stryx://newtab", incognito: true })],
+        [IC.gear, "Paramètres STRYX", () => send("new_or_focus_internal", { url: "stryx://settings" })],
+        [IC.spark, "Thèmes & Studio", () => send("new_or_focus_internal", { url: "stryx://settings#themes" })],
+        [IC.ext, "Extensions", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })],
+        [IC.imp, "Importer un navigateur", () => send("new_or_focus_internal", { url: "stryx://settings#account" })],
+        [IC.hist, "Historique complet", () => send("new_or_focus_internal", { url: "stryx://settings#history" })],
+        [IC.moon, "Basculer mode sombre", () => { send("update_settings", { patch: { universal_dark_mode: !s.universal_dark_mode } }); send("close_panel"); }],
+        [IC.split, "Vue partagée", () => send("toggle_split_view")],
+        [IC.book, "Mode lecture", () => send("toggle_reader_mode")],
+        [IC.bolt, "Système & Performances", () => send("new_or_focus_internal", { url: "stryx://settings#perf" })],
+        [IC.sync, "Mises à jour", () => send("new_or_focus_internal", { url: "stryx://settings#updates" })]
       ];
       function draw(q) {
         listEl.innerHTML = "";
         const ql = (q || "").trim().toLowerCase();
-        for (const [ic, lbl, fn] of cmds.filter((c) => !ql || c[1].toLowerCase().includes(ql))) {
+        for (const [icSvg, lbl, fn] of cmds.filter((c) => !ql || c[1].toLowerCase().includes(ql))) {
           const b = el("button", "sp-cmd-item");
-          b.appendChild(el("span", "sp-cmd-ic", ic));
+          const ic = el("span", "sp-cmd-ic"); ic.innerHTML = icSvg;
+          b.appendChild(ic);
           b.appendChild(el("span", "sp-cmd-lbl", lbl));
           b.addEventListener("click", fn);
           listEl.appendChild(b);
         }
         if (ql) {
           const go = el("button", "sp-cmd-item");
-          go.appendChild(el("span", "sp-cmd-ic", "→"));
+          const ic = el("span", "sp-cmd-ic"); ic.innerHTML = IC.fwd;
+          go.appendChild(ic);
           go.appendChild(el("span", "sp-cmd-lbl", `Rechercher « ${q} »`));
           go.addEventListener("click", () => send("navigate", { input: q }));
           listEl.appendChild(go);
@@ -553,16 +631,17 @@
       const ctx = state.contextData || {};
       const tid = ctx.tabId || state.activeTabId;
       const tab = (state.tabs || []).find((t) => t.id === tid);
-      bodyEl.appendChild(menuBtn("↻", "Recharger", "Ctrl+R", () => { send("switch_tab", { tabId: tid }); send("reload"); send("close_panel"); }));
-      bodyEl.appendChild(menuBtn("⧉", "Dupliquer", "", () => send("duplicate_tab", { tabId: tid })));
-      bodyEl.appendChild(menuBtn("📌", tab && tab.pinned ? "Désépingler" : "Épingler", "", () => { send("toggle_pin_tab", { tabId: tid }); send("close_panel"); }));
-      bodyEl.appendChild(menuBtn("◫", "Vue partagée", "", () => { send("switch_tab", { tabId: tid }); send("toggle_split_view"); }));
-      bodyEl.appendChild(menuBtn("✦", "Nouveau groupe", "", () => { send("create_tab_group", { name: "Groupe", color: "#7aa2ff", tabId: tid }); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.sync, "Recharger", "Ctrl+R", () => { send("switch_tab", { tabId: tid }); send("reload"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.copy, "Dupliquer", "", () => send("duplicate_tab", { tabId: tid })));
+      bodyEl.appendChild(menuBtn(IC.pin, tab && tab.pinned ? "Désépingler" : "Épingler", "", () => { send("toggle_pin_tab", { tabId: tid }); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(tab && tab.muted ? IC.vol : IC.mute, tab && tab.muted ? "Réactiver le son" : "Couper le son", "", () => { send("toggle_mute_tab", { tabId: tid }); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.split, "Vue partagée", "", () => { send("switch_tab", { tabId: tid }); send("toggle_split_view"); }));
+      bodyEl.appendChild(menuBtn(IC.spark, "Nouveau groupe", "", () => { send("create_tab_group", { name: "Groupe", color: "#7aa2ff", tabId: tid }); send("close_panel"); }));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn("↺", "Rouvrir fermé", "", () => { send("reopen_closed_tab"); send("close_panel"); }));
-      bodyEl.appendChild(menuBtn("✕", "Fermer autres", "", () => send("close_other_tabs", { tabId: tid })));
-      bodyEl.appendChild(menuBtn("↦", "Fermer à droite", "", () => send("close_tabs_right", { tabId: tid })));
-      bodyEl.appendChild(menuBtn("×", "Fermer", "Ctrl+W", () => { send("close_tab", { tabId: tid }); send("close_panel"); }, true));
+      bodyEl.appendChild(menuBtn(IC.reopen, "Rouvrir fermé", "", () => { send("reopen_closed_tab"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.close, "Fermer autres", "", () => send("close_other_tabs", { tabId: tid })));
+      bodyEl.appendChild(menuBtn(IC.fwd, "Fermer à droite", "", () => send("close_tabs_right", { tabId: tid })));
+      bodyEl.appendChild(menuBtn(IC.close, "Fermer", "Ctrl+W", () => { send("close_tab", { tabId: tid }); send("close_panel"); }, true));
       reportExactHeight(mode);
       return;
     }
@@ -570,37 +649,37 @@
     if (mode === "context") {
       const ctx = state.contextData || {};
       if (ctx.isNewtab) {
-        bodyEl.appendChild(menuBtn("✦", "Personnaliser", "", () => send("new_or_focus_internal", { url: "stryx://settings#themes" })));
-        bodyEl.appendChild(menuBtn("⊞", "Importer un thème…", "", () => { send("import_theme_folder"); send("close_panel"); }));
-        bodyEl.appendChild(menuBtn("⇪", "Importer un navigateur", "", () => send("new_or_focus_internal", { url: "stryx://settings#account" })));
+        bodyEl.appendChild(menuBtn(IC.spark, "Personnaliser", "", () => send("new_or_focus_internal", { url: "stryx://settings#themes" })));
+        bodyEl.appendChild(menuBtn(IC.imp, "Importer un thème…", "", () => { send("import_theme_folder"); send("close_panel"); }));
+        bodyEl.appendChild(menuBtn(IC.ext, "Importer un navigateur", "", () => send("new_or_focus_internal", { url: "stryx://settings#account" })));
         bodyEl.appendChild(el("div", "sp-sep"));
-        bodyEl.appendChild(menuBtn("＋", "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
-        bodyEl.appendChild(menuBtn("◐", "Onglet privé", "", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
-        bodyEl.appendChild(menuBtn("↻", "Actualiser", "Ctrl+R", () => { send("reload"); send("close_panel"); }));
+        bodyEl.appendChild(menuBtn(IC.plus, "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
+        bodyEl.appendChild(menuBtn(IC.incog, "Onglet privé", "", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
+        bodyEl.appendChild(menuBtn(IC.sync, "Actualiser", "Ctrl+R", () => { send("reload"); send("close_panel"); }));
         bodyEl.appendChild(el("div", "sp-sep"));
-        bodyEl.appendChild(menuBtn("⚙", "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
-        bodyEl.appendChild(menuBtn("‹/›", "Inspecter", "F12", () => send("toggle_devtools")));
+        bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+        bodyEl.appendChild(menuBtn(IC.code, "Inspecter", "F12", () => send("toggle_devtools")));
         reportExactHeight(mode);
         return;
       }
       if (ctx.linkUrl) {
-        bodyEl.appendChild(menuBtn("↗", "Ouvrir dans un onglet", "", () => send("new_tab", { url: ctx.linkUrl })));
-        bodyEl.appendChild(menuBtn("◐", "Ouvrir en privé", "", () => send("new_tab", { url: ctx.linkUrl, incognito: true })));
-        bodyEl.appendChild(menuBtn("⧉", "Copier le lien", "", () => { navigator.clipboard && navigator.clipboard.writeText(ctx.linkUrl); send("close_panel"); }));
+        bodyEl.appendChild(menuBtn(IC.ext_open, "Ouvrir dans un onglet", "", () => send("new_tab", { url: ctx.linkUrl })));
+        bodyEl.appendChild(menuBtn(IC.incog, "Ouvrir en privé", "", () => send("new_tab", { url: ctx.linkUrl, incognito: true })));
+        bodyEl.appendChild(menuBtn(IC.copy, "Copier le lien", "", () => { navigator.clipboard && navigator.clipboard.writeText(ctx.linkUrl); send("close_panel"); }));
         bodyEl.appendChild(el("div", "sp-sep"));
       }
-      bodyEl.appendChild(menuBtn("←", "Précédent", "Alt+←", () => { send("go_back"); send("close_panel"); }));
-      bodyEl.appendChild(menuBtn("→", "Suivant", "Alt+→", () => { send("go_forward"); send("close_panel"); }));
-      bodyEl.appendChild(menuBtn("↻", "Recharger", "Ctrl+R", () => { send("reload"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.back, "Précédent", "Alt+←", () => { send("go_back"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.fwd, "Suivant", "Alt+→", () => { send("go_forward"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.sync, "Recharger", "Ctrl+R", () => { send("reload"); send("close_panel"); }));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn("★", "Favoris", "Ctrl+D", () => { send("toggle_bookmark"); send("close_panel"); }));
-      bodyEl.appendChild(menuBtn("▤", "Mode lecture", "", () => send("toggle_reader_mode")));
-      bodyEl.appendChild(menuBtn("🔒", "Infos du site", "", () => send("toggle_panel", { mode: "siteinfo", anchorX: 160 })));
+      bodyEl.appendChild(menuBtn(IC.star, "Favoris", "Ctrl+D", () => { send("toggle_bookmark"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.book, "Mode lecture", "", () => send("toggle_reader_mode")));
+      bodyEl.appendChild(menuBtn(IC.lock, "Infos du site", "", () => send("toggle_panel", { mode: "siteinfo", anchorX: 160 })));
       if (state.activeDomain) {
-        bodyEl.appendChild(menuBtn("☾", "Mode sombre ici", "", () => { send("toggle_dark_whitelist", { domain: state.activeDomain }); send("close_panel"); }));
+        bodyEl.appendChild(menuBtn(IC.moon, "Mode sombre ici", "", () => { send("toggle_dark_whitelist", { domain: state.activeDomain }); send("close_panel"); }));
       }
-      bodyEl.appendChild(menuBtn("🖨", "Imprimer", "Ctrl+P", () => send("print_page")));
-      bodyEl.appendChild(menuBtn("‹/›", "Inspecter", "F12", () => send("toggle_devtools")));
+      bodyEl.appendChild(menuBtn(IC.print, "Imprimer", "Ctrl+P", () => send("print_page")));
+      bodyEl.appendChild(menuBtn(IC.code, "Inspecter", "F12", () => send("toggle_devtools")));
       reportExactHeight(mode);
     }
   }

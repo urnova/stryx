@@ -72,6 +72,12 @@ pub struct ExtensionMeta {
     pub version: String,
     pub path: String,
     pub enabled: bool,
+    #[serde(default)]
+    pub icon_data: Option<String>,
+    #[serde(default)]
+    pub popup_path: Option<String>,
+    #[serde(default)]
+    pub options_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,6 +120,17 @@ pub struct Settings {
     pub site_permissions: std::collections::HashMap<String, SitePermissions>,
     pub voice_lang: String,
     pub notes: String,
+    pub edge_window_frame: bool,
+    pub startup_mode: String, // "restore" | "newtab" | "custom"
+    pub startup_urls: Vec<String>,
+    pub default_zoom: f64,
+    pub general_autofill: bool,
+    pub pinch_zoom: bool,
+    pub swipe_navigation: bool,
+    pub status_bar_enabled: bool,
+    pub devtools_enabled: bool,
+    pub download_dir: Option<String>,
+    pub custom_user_agent: String,
     pub shortcuts: Vec<QuickShortcut>,
 }
 
@@ -157,6 +174,17 @@ impl Default for Settings {
             site_permissions: std::collections::HashMap::new(),
             voice_lang: "fr-FR".into(),
             notes: String::new(),
+            edge_window_frame: true,
+            startup_mode: "restore".into(),
+            startup_urls: Vec::new(),
+            default_zoom: 1.0,
+            general_autofill: true,
+            pinch_zoom: true,
+            swipe_navigation: true,
+            status_bar_enabled: true,
+            devtools_enabled: true,
+            download_dir: None,
+            custom_user_agent: String::new(),
             shortcuts: vec![
                 QuickShortcut {
                     title: "YouTube".into(),
@@ -289,6 +317,55 @@ impl Settings {
         }
         if let Some(v) = obj.get("voice_lang").and_then(|v| v.as_str()) {
             self.voice_lang = if v.starts_with("en") { "en-US".into() } else { "fr-FR".into() };
+        }
+        if let Some(v) = obj.get("edge_window_frame").and_then(|v| v.as_bool()) {
+            self.edge_window_frame = v;
+        }
+        if let Some(v) = obj.get("startup_mode").and_then(|v| v.as_str()) {
+            let mode = match v {
+                "newtab" => "newtab",
+                "custom" => "custom",
+                _ => "restore",
+            };
+            self.startup_mode = mode.into();
+            self.restore_tabs = mode == "restore";
+        }
+        if let Some(v) = obj.get("startup_urls") {
+            if let Ok(list) = serde_json::from_value::<Vec<String>>(v.clone()) {
+                self.startup_urls = list
+                    .into_iter()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+            }
+        }
+        if let Some(v) = obj.get("default_zoom").and_then(|v| v.as_f64()) {
+            self.default_zoom = v.clamp(0.5, 2.0);
+        }
+        if let Some(v) = obj.get("general_autofill").and_then(|v| v.as_bool()) {
+            self.general_autofill = v;
+        }
+        if let Some(v) = obj.get("pinch_zoom").and_then(|v| v.as_bool()) {
+            self.pinch_zoom = v;
+        }
+        if let Some(v) = obj.get("swipe_navigation").and_then(|v| v.as_bool()) {
+            self.swipe_navigation = v;
+        }
+        if let Some(v) = obj.get("status_bar_enabled").and_then(|v| v.as_bool()) {
+            self.status_bar_enabled = v;
+        }
+        if let Some(v) = obj.get("devtools_enabled").and_then(|v| v.as_bool()) {
+            self.devtools_enabled = v;
+        }
+        if obj.contains_key("download_dir") {
+            self.download_dir = obj
+                .get("download_dir")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+        }
+        if let Some(v) = obj.get("custom_user_agent").and_then(|v| v.as_str()) {
+            self.custom_user_agent = v.trim().to_string();
         }
         if let Some(v) = obj.get("shortcuts") {
             if let Ok(list) = serde_json::from_value::<Vec<QuickShortcut>>(v.clone()) {

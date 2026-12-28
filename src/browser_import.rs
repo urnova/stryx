@@ -227,7 +227,7 @@ fn scan_chromium_extensions(browser_name: &str, profile_name: &str, ext_root: &P
     out
 }
 
-fn load_extension_icon_data_uri(ver_dir: &Path, manifest: &Value) -> Option<String> {
+pub fn load_extension_icon_data_uri(ver_dir: &Path, manifest: &Value) -> Option<String> {
     let icons = manifest.get("icons")?.as_object()?;
     let rel = ["48", "32", "64", "128", "16"]
         .iter()
@@ -267,7 +267,7 @@ fn base64_encode(input: &[u8]) -> String {
     out
 }
 
-fn resolve_i18n_name(ver_dir: &Path, key_raw: &str) -> Option<String> {
+pub fn resolve_i18n_name(ver_dir: &Path, key_raw: &str) -> Option<String> {
     let key = key_raw.trim_start_matches("__MSG_").trim_end_matches("__");
     for loc in ["fr", "en", "en_US", "en_GB", "fr_FR"] {
         let msg_path = ver_dir.join("_locales").join(loc).join("messages.json");

@@ -28,12 +28,14 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.6.0",
+    version: "0.7.0",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
     accountProvider: null,
     accountEmail: null,
+    installedExtensions: [],
+    edgeFrame: true,
     accent: "#ffffff",
     lang: "fr",
     maximized: false
@@ -116,8 +118,12 @@
   function renderChrome() {
     window.__STRYX_LANG = state.lang || "fr";
     window.STRYX_BRAND.applyAccent(state.accent || "#ffffff");
+    document.body.classList.toggle("no-frame", state.edgeFrame === false);
+    document.body.classList.toggle("maximized", !!state.maximized);
+    const splitSlot = document.getElementById("splitSlot");
+    if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.5.0";
+    versionText.textContent = state.version || "0.7.0";
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     if (state.updateAvailable && state.latestVersion) {
       versionPill.title = `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`;
@@ -139,7 +145,31 @@
     googleBtn.style.color = state.accountProvider ? "#6ee7b7" : "";
     document.getElementById("bookmarksPanelBtn").classList.toggle("active", state.panelMode === "bookmarks");
     document.getElementById("historyPanelBtn").classList.toggle("active", state.panelMode === "history");
+    document.getElementById("extPanelBtn").classList.toggle("active", state.panelMode === "extensions");
     document.getElementById("menuBtn").classList.toggle("active", state.panelMode === "menu");
+
+    // Render pinned active WebView2 extension icons right beside the puzzle button
+    const extBar = document.getElementById("extBar");
+    if (extBar) {
+      extBar.innerHTML = "";
+      for (const ext of (state.installedExtensions || []).slice(0, 6)) {
+        const b = document.createElement("button");
+        b.className = "ext-bar-btn";
+        b.title = ext.name || "Extension";
+        if (ext.icon_data) {
+          const img = document.createElement("img");
+          img.src = ext.icon_data;
+          img.alt = ext.name || "";
+          b.appendChild(img);
+        } else {
+          b.textContent = (ext.name || "E").charAt(0).toUpperCase();
+        }
+        b.addEventListener("click", () => {
+          send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path || "" });
+        });
+        extBar.appendChild(b);
+      }
+    }
 
     if (state.blockedCount > 0 && state.adblockEnabled) {
       shieldBadge.textContent = state.blockedCount > 99 ? "99+" : String(state.blockedCount);
@@ -222,6 +252,7 @@
   shieldBtn.addEventListener("click", (e) => openBubble("shield", e.currentTarget));
   document.getElementById("bookmarksPanelBtn").addEventListener("click", (e) => openBubble("bookmarks", e.currentTarget));
   document.getElementById("historyPanelBtn").addEventListener("click", (e) => openBubble("history", e.currentTarget));
+  document.getElementById("extPanelBtn").addEventListener("click", (e) => openBubble("extensions", e.currentTarget));
   document.getElementById("menuBtn").addEventListener("click", (e) => openBubble("menu", e.currentTarget));
 
   omniboxInput.addEventListener("focus", () => {
@@ -285,6 +316,12 @@
       e.preventDefault(); send("toggle_panel", { mode: "history" });
     } else if (ctrl && e.key.toLowerCase() === "j") {
       e.preventDefault(); send("toggle_panel", { mode: "downloads" });
+    } else if (ctrl && (e.key === "=" || e.key === "+")) {
+      e.preventDefault(); send("zoom_in");
+    } else if (ctrl && e.key === "-") {
+      e.preventDefault(); send("zoom_out");
+    } else if (ctrl && e.key === "0") {
+      e.preventDefault(); send("zoom_reset");
     } else if (e.key === "Escape") {
       send("close_panel");
     } else if (e.key === "F12") {

@@ -1,21 +1,21 @@
 {
-    "id":  "anime-ren",
-    "group":  "male",
-    "mode":  "character",
-    "name":  {
-                 "fr":  "Ren — Ronin Astral",
-                 "en":  "Ren — Astral Ronin"
-             },
-    "desc":  {
-                 "fr":  "Samouraï 3/4 monochrome, katana au dos, cheveux au vent et ciel étoilé",
-                 "en":  "Monochrome 3/4 samurai, katana hilt, wind-swept hair \u0026 starry void"
-             },
-    "open":  "open.jpg",
-    "closed":  null,
-    "hasBlink":  false,
-    "hairSway":  true,
-    "faceCenter":  [
-                       0.25,
-                       0.35
-                   ]
+  "id": "anime-ren",
+  "group": "male",
+  "mode": "character",
+  "name": {
+    "fr": "Ren — Ronin Astral",
+    "en": "Ren — Astral Ronin"
+  },
+  "desc": {
+    "fr": "Samouraï 3/4 monochrome, katana au dos, cheveux au vent et ciel étoilé",
+    "en": "Monochrome 3/4 samurai, katana hilt, wind-swept hair & starry void"
+  },
+  "open": "open.jpg",
+  "closed": "closed.jpg",
+  "hasBlink": true,
+  "hairSway": true,
+  "faceCenter": [
+    0.25,
+    0.35
+  ]
 }

@@ -6,8 +6,11 @@
     bookmarks: [],
     history: [],
     closedHistory: [],
+    downloads: [],
     totalBlocked: 0,
     perf: null,
+    version: "0.7.0",
+    updater: { status: "idle" },
     detectedBrowsers: [],
     detectedExtensions: [],
     lastImportReport: null,
@@ -18,7 +21,10 @@
   let userThemes = [];
   let userSounds = [];
   const ambientAudio = new window.StryxAmbientAudio();
-  const clearOpts = { history: true, cookies: false, cache: false };
+  const clearOpts = { history: true, cookies: false, cache: false, autofill: false, passwords: false };
+  const SVG_PUZZLE = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5a2 2 0 1 1 0 4H17a2 2 0 0 1 2 2v2.5a2 2 0 1 1 0 4V19a2 2 0 0 1-2 2h-3a2 2 0 1 1-4 0H7a2 2 0 0 1-2-2v-3a2 2 0 1 1 0-4V8a2 2 0 0 1 2-2h3.5a2 2 0 0 1 4-1.5Z"/></svg>`;
+  const SVG_IMPORT = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`;
+  const SVG_STAR = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m12 3 2.85 5.77L21 9.67l-4.5 4.38 1.06 6.19L12 17.32l-5.56 2.92L7.5 14.05 3 9.67l6.15-.9L12 3Z"/></svg>`;
   let perfTimer = null;
 
   const studioSwatches = document.getElementById("studioSwatches");
@@ -106,15 +112,13 @@
   });
 
   function setActiveTab(tabId) {
-    if (tabId === "updates") {
-      send("new_or_focus_internal", { url: "stryx://updates" });
-      return;
-    }
     if (tabId === "google") tabId = "account";
     if (!document.getElementById(`panel-${tabId}`)) tabId = "general";
     document.querySelectorAll(".sb-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
     document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabId}`));
     if (tabId === "themes") setTimeout(updateStudio, 20);
+    if (tabId === "updates") renderUpdatesPanel();
+    if (tabId === "downloads") renderDownloadsPanel();
     if (tabId === "perf") {
       send("request_perf");
       clearInterval(perfTimer);
@@ -301,7 +305,7 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "google-service-card";
-        b.innerHTML = `<span class="google-service-ic">⇪</span><div><strong>Importer ${br.name}</strong><small>${br.profile_count > 1 ? `${br.profile_count} profils • ` : ""}${br.has_bookmarks ? "Favoris • " : ""}${br.has_history ? "Historique • " : ""}${br.extension_count} ext.</small></div>`;
+        b.innerHTML = `<span class="google-service-ic">${SVG_IMPORT}</span><div><strong>Importer ${br.name}</strong><small>${br.profile_count > 1 ? `${br.profile_count} profils • ` : ""}${br.has_bookmarks ? "Favoris • " : ""}${br.has_history ? "Historique • " : ""}${br.extension_count} ext.</small></div>`;
         b.addEventListener("click", () => {
           playImportAnimation(br.name);
           send("import_browser", {
@@ -367,9 +371,13 @@
       for (const ext of installed) {
         const row = document.createElement("div");
         row.className = "tab-status-row";
-        row.innerHTML = `<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span class="ext-icon">🧩</span><div class="info"><strong></strong><small></small></div></div><div style="display:flex;gap:6px;"><button class="btn tog-ext" style="height:28px;font-size:12px;">${ext.enabled ? "Désactiver" : "Activer"}</button><button class="btn del-ext" style="height:28px;font-size:12px;">Retirer</button></div>`;
-        row.querySelector("strong").textContent = `${ext.name} (v${ext.version})`;
-        row.querySelector("small").textContent = ext.path;
+        const ic = ext.icon_data ? `<img src="${ext.icon_data}" alt="">` : SVG_PUZZLE;
+        const hasUi = !!(ext.popup_path || ext.options_path);
+        row.innerHTML = `<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span class="ext-icon">${ic}</span><div class="info"><strong></strong><small></small></div></div><div style="display:flex;gap:6px;">${hasUi ? `<button class="btn open-ext" style="height:28px;font-size:12px;">Ouvrir</button>` : ""}<button class="btn tog-ext" style="height:28px;font-size:12px;">${ext.enabled ? "Désactiver" : "Activer"}</button><button class="btn del-ext" style="height:28px;font-size:12px;">Retirer</button></div>`;
+        row.querySelector("strong").textContent = `${ext.name}${ext.version ? ` (v${ext.version})` : ""}`;
+        row.querySelector("small").textContent = `ID : ${ext.id}${ext.path ? ` • ${ext.path}` : ""}`;
+        const op = row.querySelector(".open-ext");
+        if (op) op.addEventListener("click", () => send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path }));
         row.querySelector(".tog-ext").addEventListener("click", () => send("toggle_extension", { id: ext.id, enabled: !ext.enabled }));
         row.querySelector(".del-ext").addEventListener("click", () => send("remove_extension", { id: ext.id }));
         instBox.appendChild(row);
@@ -390,7 +398,7 @@
       for (const ext of det) {
         const row = document.createElement("div");
         row.className = "tab-status-row";
-        const ic = ext.icon_data ? `<img src="${ext.icon_data}" alt="">` : "🧩";
+        const ic = ext.icon_data ? `<img src="${ext.icon_data}" alt="">` : SVG_PUZZLE;
         row.innerHTML = `<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span class="ext-icon">${ic}</span><div class="info"><strong></strong><small></small></div></div><div style="display:flex;gap:6px;"><button class="btn try-ext" style="height:28px;font-size:12px;">Charger</button><button class="btn store-ext" style="height:28px;font-size:12px;">Store ↗</button></div>`;
         row.querySelector("strong").textContent = ext.name;
         row.querySelector("small").textContent = `${ext.browser} • ${ext.profile || "Default"} • v${ext.version} • ${ext.id}`;
@@ -434,7 +442,7 @@
     }
     for (const b of list) {
       const dom = getDom(b.url);
-      const fav = dom ? `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}" onerror="this.remove()">` : "★";
+      const fav = dom ? `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}" onerror="this.remove()">` : SVG_STAR;
       const row = document.createElement("div");
       row.className = "tab-status-row";
       row.style.cursor = "pointer";
@@ -580,16 +588,118 @@
     }
   }
 
+  function renderDownloadsPanel() {
+    const lbl = document.getElementById("dlFolderLabel");
+    if (lbl) lbl.textContent = settings.download_dir || "Dossier Téléchargements Windows par défaut";
+    const box = document.getElementById("dlFullList");
+    if (!box) return;
+    box.innerHTML = "";
+    const list = meta.downloads || [];
+    if (!list.length) {
+      box.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Aucun téléchargement récent</strong><small>Vos téléchargements WebView2 apparaîtront ici.</small></div></div>`;
+      return;
+    }
+    for (const d of list) {
+      const row = document.createElement("div");
+      row.className = "tab-status-row";
+      row.innerHTML = `<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span class="hist-fav">${SVG_IMPORT}</span><div class="info"><strong></strong><small></small></div></div>${d.path ? `<button class="btn" style="height:28px;font-size:12px;">Afficher</button>` : ""}`;
+      row.querySelector("strong").textContent = d.filename || d.url;
+      row.querySelector("small").textContent = `${d.status} • ${d.path || d.url}`;
+      const bt = row.querySelector("button");
+      if (bt) bt.addEventListener("click", () => send("open_path", { path: d.path }));
+      box.appendChild(row);
+    }
+  }
+
+  function renderUpdatesPanel() {
+    const wm = document.getElementById("updWordmark");
+    if (wm && !wm.innerHTML) wm.innerHTML = window.STRYX_BRAND.wordmarkSvg;
+    const ver = document.getElementById("updVersion");
+    if (ver) ver.textContent = meta.version || "0.7.0";
+    const themeId = settings.theme || "anime-selene";
+    const th = window.STRYX_BRAND.themes.find((x) => x.id === themeId) || window.STRYX_BRAND.themes[0];
+    const heroImg = document.getElementById("updHeroImg");
+    const blinkText = document.getElementById("updBlinkText");
+    if (th && heroImg) {
+      if (th.id === "custom" && settings.custom_wallpaper_path) heroImg.src = `/assets/custom-wallpaper?v=${Date.now()}`;
+      else if (th.img) heroImg.src = th.img;
+    }
+    if (blinkText && th) blinkText.textContent = (th[settings.language || "fr"] || th.fr).previewBtn;
+    const betaBtn = document.getElementById("updBetaToggle");
+    if (betaBtn) {
+      const isBeta = settings.update_channel === "beta";
+      betaBtn.setAttribute("aria-checked", String(isBeta));
+      betaBtn.classList.toggle("on", isBeta);
+    }
+    syncUpdaterStatus();
+  }
+
+  function syncUpdaterStatus() {
+    const s = meta.updater || { status: "idle" };
+    const statusEl = document.getElementById("updaterStatus");
+    const pWrap = document.getElementById("updProgressWrap");
+    const pBar = document.getElementById("updProgressBar");
+    const notes = document.getElementById("updReleaseNotes");
+    const dlBtn = document.getElementById("updDownloadBtn");
+    const instBtn = document.getElementById("updInstallBtn");
+    if (!statusEl) return;
+    pWrap.classList.add("hidden");
+    notes.classList.add("hidden");
+    dlBtn.classList.add("hidden");
+    instBtn.classList.add("hidden");
+    if (s.status === "checking") {
+      statusEl.textContent = "Vérification sur GitHub Releases…";
+    } else if (s.status === "up_to_date") {
+      statusEl.textContent = `Vous utilisez la dernière version (v${meta.version || "0.7.0"}).`;
+    } else if (s.status === "available") {
+      const ch = s.is_prerelease ? " [BÊTA]" : " [Stable]";
+      statusEl.textContent = `Nouvelle version disponible${ch} : v${s.version}`;
+      if (s.notes) { notes.textContent = s.notes; notes.classList.remove("hidden"); }
+      dlBtn.textContent = `Télécharger v${s.version}`;
+      dlBtn.classList.remove("hidden");
+    } else if (s.status === "downloading") {
+      const pct = Math.max(0, Math.min(100, s.progress || 0));
+      statusEl.textContent = `Téléchargement en cours… ${pct}%`;
+      pWrap.classList.remove("hidden");
+      pBar.style.width = `${pct}%`;
+    } else if (s.status === "ready") {
+      statusEl.textContent = `Version v${s.version} prête à être installée.`;
+      instBtn.classList.remove("hidden");
+    } else if (s.status === "error") {
+      statusEl.textContent = s.message || "Erreur lors de la vérification.";
+    } else {
+      statusEl.textContent = "Prêt à vérifier sur GitHub Releases (urnova/stryx).";
+    }
+  }
+
+  window.__stryxUpdaterEvent = function (ev) {
+    meta.updater = ev;
+    syncUpdaterStatus();
+  };
+
   function syncUi() {
     window.STRYX_BRAND.applyAccent(settings.accent_color || "#ffffff");
     document.getElementById("optLanguage").value = settings.language || "fr";
     document.getElementById("optEngine").value = settings.search_engine || "google";
+    const sm = settings.startup_mode || (settings.restore_tabs ? "restore" : "newtab");
+    const smSel = document.getElementById("optStartupMode");
+    if (smSel) smSel.value = sm;
+    const suCard = document.getElementById("startupUrlsCard");
+    if (suCard) suCard.classList.toggle("hidden", sm !== "custom");
+    const suArea = document.getElementById("optStartupUrls");
+    if (suArea && document.activeElement !== suArea) suArea.value = (settings.startup_urls || []).join("\n");
+    const dz = document.getElementById("optDefaultZoom");
+    if (dz) dz.value = String(settings.default_zoom ?? 1);
+    const ua = document.getElementById("optUserAgent");
+    if (ua && document.activeElement !== ua) ua.value = settings.custom_user_agent || "";
     document.getElementById("optSleep").value = String(settings.sleep_after_minutes ?? 5);
     document.getElementById("optUnload").value = String(settings.unload_after_minutes ?? 30);
     document.getElementById("optTrackerLevel").value = settings.tracker_level || "balanced";
     document.getElementById("clrOptHistory").classList.toggle("on", !!clearOpts.history);
     document.getElementById("clrOptCookies").classList.toggle("on", !!clearOpts.cookies);
     document.getElementById("clrOptCache").classList.toggle("on", !!clearOpts.cache);
+    document.getElementById("clrOptAutofill").classList.toggle("on", !!clearOpts.autofill);
+    document.getElementById("clrOptPasswords").classList.toggle("on", !!clearOpts.passwords);
     document.querySelectorAll(".toggle[data-key]").forEach((btn) => {
       const val = !!settings[btn.dataset.key];
       btn.setAttribute("aria-checked", String(val));
@@ -609,6 +719,8 @@
     renderExtensions();
     renderBookmarksManager();
     renderHistoryManager();
+    renderDownloadsPanel();
+    renderUpdatesPanel();
     const tplInfo = document.getElementById("tplFilesInfo");
     if (tplInfo && meta.draftTemplate) {
       const parts = [];
@@ -627,10 +739,13 @@
     if (Array.isArray(data.userThemes)) userThemes = data.userThemes;
     if (Array.isArray(data.userSounds)) userSounds = data.userSounds;
     if (data.settings) settings = data.settings;
+    if (data.version) meta.version = data.version;
+    if (data.updater) meta.updater = data.updater;
     if (data.tabs) meta.tabs = data.tabs;
     if (Array.isArray(data.bookmarks)) meta.bookmarks = data.bookmarks;
     if (Array.isArray(data.history)) meta.history = data.history;
     if (Array.isArray(data.closedHistory)) meta.closedHistory = data.closedHistory;
+    if (Array.isArray(data.downloads)) meta.downloads = data.downloads;
     if (data.draftTemplate) meta.draftTemplate = data.draftTemplate;
     if (data.perf) meta.perf = data.perf;
     if (typeof data.totalBlocked === "number") meta.totalBlocked = data.totalBlocked;
@@ -645,6 +760,52 @@
   document.getElementById("homeBtn").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
   document.getElementById("optLanguage").addEventListener("change", (e) => { settings.language = e.target.value; syncUi(); send("update_settings", { patch: { language: e.target.value } }); });
   document.getElementById("optEngine").addEventListener("change", (e) => send("update_settings", { patch: { search_engine: e.target.value } }));
+  document.getElementById("optStartupMode").addEventListener("change", (e) => {
+    settings.startup_mode = e.target.value;
+    document.getElementById("startupUrlsCard").classList.toggle("hidden", e.target.value !== "custom");
+    send("update_settings", { patch: { startup_mode: e.target.value } });
+  });
+  document.getElementById("saveStartupUrlsBtn").addEventListener("click", () => {
+    const urls = (document.getElementById("optStartupUrls").value || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    settings.startup_urls = urls;
+    send("update_settings", { patch: { startup_urls: urls } });
+  });
+  document.getElementById("optDefaultZoom").addEventListener("change", (e) => {
+    const z = parseFloat(e.target.value);
+    settings.default_zoom = z;
+    send("update_settings", { patch: { default_zoom: z } });
+    send("zoom_reset");
+  });
+  document.getElementById("saveUaBtn").addEventListener("click", () => {
+    const ua = (document.getElementById("optUserAgent").value || "").trim();
+    settings.custom_user_agent = ua;
+    send("update_settings", { patch: { custom_user_agent: ua } });
+  });
+  document.getElementById("dlPickFolderBtn").addEventListener("click", () => send("pick_download_folder"));
+  document.getElementById("dlOpenFolderBtn").addEventListener("click", () => send("open_downloads_folder"));
+  document.getElementById("dlClearBtn").addEventListener("click", () => { meta.downloads = []; renderDownloadsPanel(); send("clear_downloads"); });
+  document.getElementById("updCheckBtn").addEventListener("click", () => send("check_updates"));
+  document.getElementById("updDownloadBtn").addEventListener("click", () => send("download_update"));
+  document.getElementById("updInstallBtn").addEventListener("click", () => send("install_update"));
+  document.getElementById("updManageBtn").addEventListener("click", () => send("open_install_folder"));
+  document.getElementById("updBetaToggle").addEventListener("click", () => {
+    const next = settings.update_channel === "beta" ? "stable" : "beta";
+    settings.update_channel = next;
+    renderUpdatesPanel();
+    send("update_settings", { patch: { update_channel: next } });
+  });
+  document.getElementById("updBlinkBtn").addEventListener("click", () => {
+    const heroImg = document.getElementById("updHeroImg");
+    const themeId = settings.theme || "anime-selene";
+    const th = window.STRYX_BRAND.themes.find((x) => x.id === themeId) || window.STRYX_BRAND.themes[0];
+    if (th && th.closedImg && heroImg) {
+      const openSrc = th.img;
+      heroImg.src = th.closedImg;
+      setTimeout(() => { heroImg.src = openSrc; }, 165);
+      setTimeout(() => { heroImg.src = th.closedImg; }, 340);
+      setTimeout(() => { heroImg.src = openSrc; }, 510);
+    }
+  });
   document.getElementById("optSleep").addEventListener("change", (e) => send("update_settings", { patch: { sleep_after_minutes: parseInt(e.target.value, 10) } }));
   document.getElementById("optUnload").addEventListener("change", (e) => send("update_settings", { patch: { unload_after_minutes: parseInt(e.target.value, 10) } }));
   document.getElementById("defaultBrowserBtn").addEventListener("click", () => send("open_default_browser_settings"));
@@ -655,7 +816,9 @@
   document.getElementById("clrOptHistory").addEventListener("click", (e) => { clearOpts.history = !clearOpts.history; e.currentTarget.classList.toggle("on", clearOpts.history); });
   document.getElementById("clrOptCookies").addEventListener("click", (e) => { clearOpts.cookies = !clearOpts.cookies; e.currentTarget.classList.toggle("on", clearOpts.cookies); });
   document.getElementById("clrOptCache").addEventListener("click", (e) => { clearOpts.cache = !clearOpts.cache; e.currentTarget.classList.toggle("on", clearOpts.cache); });
-  document.getElementById("clearSelectedBtn").addEventListener("click", () => send("clear_browsing_data", { history: clearOpts.history, cookies: clearOpts.cookies, cache: clearOpts.cache }));
+  document.getElementById("clrOptAutofill").addEventListener("click", (e) => { clearOpts.autofill = !clearOpts.autofill; e.currentTarget.classList.toggle("on", clearOpts.autofill); });
+  document.getElementById("clrOptPasswords").addEventListener("click", (e) => { clearOpts.passwords = !clearOpts.passwords; e.currentTarget.classList.toggle("on", clearOpts.passwords); });
+  document.getElementById("clearSelectedBtn").addEventListener("click", () => send("clear_browsing_data", { ...clearOpts }));
   document.getElementById("clearWhitelistBtn").addEventListener("click", () => send("update_settings", { patch: { adblock_whitelist: [] } }));
   document.getElementById("clearDarkWlBtn").addEventListener("click", () => send("update_settings", { patch: { dark_mode_whitelist: [] } }));
   document.getElementById("addSoundBtn").addEventListener("click", () => send("pick_custom_sound"));

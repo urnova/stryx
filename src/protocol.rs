@@ -34,14 +34,23 @@ const VESPERA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-vespera
 const NYX_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-nyx/open.jpg");
 const NYX_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-nyx/closed.jpg");
 const KIRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kira/open.jpg");
+const KIRA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-kira/closed.jpg");
 const LYRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-lyra/open.jpg");
+const LYRA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-lyra/closed.jpg");
 const NOVA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-nova/open.jpg");
+const NOVA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-nova/closed.jpg");
 const REN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-ren/open.jpg");
+const REN_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-ren/closed.jpg");
 const KAGE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kage/open.jpg");
+const KAGE_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-kage/closed.jpg");
 const RAIDEN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-raiden/open.jpg");
+const RAIDEN_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-raiden/closed.jpg");
 const ORION_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-orion/open.jpg");
+const ORION_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-orion/closed.jpg");
 const SOLARIS_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-solaris/open.jpg");
+const SOLARIS_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-solaris/closed.jpg");
 const KURO_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kuro/open.jpg");
+const KURO_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-kuro/closed.jpg");
 const BLACKHOLE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-blackhole/open.jpg");
 const SATURN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-saturn/open.jpg");
 const EXOPLANET_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-exoplanet/open.jpg");
@@ -96,14 +105,23 @@ pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'stat
         "/assets/themes/anime-nyx/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_OPEN_JPG)),
         "/assets/themes/anime-nyx/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_CLOSED_JPG)),
         "/assets/themes/anime-kira/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KIRA_OPEN_JPG)),
+        "/assets/themes/anime-kira/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KIRA_CLOSED_JPG)),
         "/assets/themes/anime-lyra/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LYRA_OPEN_JPG)),
+        "/assets/themes/anime-lyra/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LYRA_CLOSED_JPG)),
         "/assets/themes/anime-nova/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NOVA_OPEN_JPG)),
+        "/assets/themes/anime-nova/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NOVA_CLOSED_JPG)),
         "/assets/themes/anime-ren/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(REN_OPEN_JPG)),
+        "/assets/themes/anime-ren/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(REN_CLOSED_JPG)),
         "/assets/themes/anime-kage/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KAGE_OPEN_JPG)),
+        "/assets/themes/anime-kage/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KAGE_CLOSED_JPG)),
         "/assets/themes/anime-raiden/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(RAIDEN_OPEN_JPG)),
+        "/assets/themes/anime-raiden/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(RAIDEN_CLOSED_JPG)),
         "/assets/themes/anime-orion/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(ORION_OPEN_JPG)),
+        "/assets/themes/anime-orion/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(ORION_CLOSED_JPG)),
         "/assets/themes/anime-solaris/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SOLARIS_OPEN_JPG)),
+        "/assets/themes/anime-solaris/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SOLARIS_CLOSED_JPG)),
         "/assets/themes/anime-kuro/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KURO_OPEN_JPG)),
+        "/assets/themes/anime-kuro/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KURO_CLOSED_JPG)),
         "/assets/themes/cosmos-blackhole/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(BLACKHOLE_OPEN_JPG)),
         "/assets/themes/cosmos-saturn/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SATURN_OPEN_JPG)),
         "/assets/themes/cosmos-exoplanet/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(EXOPLANET_OPEN_JPG)),
@@ -225,10 +243,11 @@ pub fn display_to_internal_url(input: &str) -> Option<String> {
         let route = match path_part {
             "" | "newtab" | "home" => "/newtab",
             "settings" => "/settings",
-            "updates" => "/updates",
-            "history" => "/settings#privacy",
-            "bookmarks" => "/newtab",
-            "downloads" => "/newtab",
+            "updates" => "/settings#updates",
+            "history" => "/settings#history",
+            "bookmarks" => "/settings#bookmarks",
+            "downloads" => "/settings#downloads",
+            "extensions" => "/settings#extensions",
             _ => "/newtab",
         };
         return Some(format!("{INTERNAL_ORIGIN}{route}{hash_part}"));
@@ -328,7 +347,7 @@ mod tests {
         );
         assert_eq!(
             resolve_omnibox_input("stryx://updates", &s),
-            "http://stryx.localhost/updates"
+            "http://stryx.localhost/settings#updates"
         );
     }
 
