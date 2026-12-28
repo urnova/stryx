@@ -764,19 +764,144 @@
     }
   });
 
-  // Search form
+  // Search form + inline live autocomplete & history suggestions
+  const searchSuggest = document.getElementById("searchSuggest");
+  let ntSugSeq = 0;
+  let ntSugTimer = null;
+  let ntSugItems = [];
+  let ntSugIdx = -1;
+
+  const SUG_IC = {
+    search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+    history: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3.5 2"/></svg>`,
+    bookmark: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3 2.85 5.77L21 9.67l-4.5 4.38 1.06 6.19L12 17.32l-5.56 2.92L7.5 14.05 3 9.67l6.15-.9L12 3Z"/></svg>`,
+    url: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg>`
+  };
+
+  function hideNewtabSuggestions() {
+    ntSugItems = [];
+    ntSugIdx = -1;
+    if (searchSuggest) searchSuggest.classList.add("hidden");
+  }
+
+  function renderNewtabSuggestions(items) {
+    if (!searchSuggest) return;
+    ntSugItems = Array.isArray(items) ? items : [];
+    ntSugIdx = -1;
+    if (!ntSugItems.length || document.activeElement !== searchInput) {
+      searchSuggest.classList.add("hidden");
+      return;
+    }
+    searchSuggest.innerHTML = "";
+    ntSugItems.forEach((it, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ns-row";
+      btn.setAttribute("role", "option");
+      const ic = document.createElement("span");
+      ic.className = "ns-ic " + (it.kind || "search");
+      ic.innerHTML = SUG_IC[it.kind] || SUG_IC.search;
+      const meta = document.createElement("div");
+      meta.className = "ns-meta";
+      const st = document.createElement("strong");
+      st.textContent = it.title || it.value;
+      meta.appendChild(st);
+      if (it.subtitle) {
+        const sm = document.createElement("small");
+        sm.textContent = it.subtitle;
+        meta.appendChild(sm);
+      }
+      btn.appendChild(ic);
+      btn.appendChild(meta);
+      if (it.kind === "bookmark" || it.kind === "history") {
+        const tag = document.createElement("span");
+        tag.className = "ns-tag";
+        tag.textContent = it.kind === "bookmark" ? "Favori" : "Historique";
+        btn.appendChild(tag);
+      }
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        hideNewtabSuggestions();
+        send("navigate", { input: it.value });
+      });
+      searchSuggest.appendChild(btn);
+    });
+    searchSuggest.classList.remove("hidden");
+  }
+
+  function updateNewtabSuggestSelection() {
+    if (!searchSuggest) return;
+    searchSuggest.querySelectorAll(".ns-row").forEach((r, i) => {
+      r.classList.toggle("selected", i === ntSugIdx);
+    });
+  }
+
+  function requestNewtabSuggestions(delayMs) {
+    clearTimeout(ntSugTimer);
+    ntSugTimer = setTimeout(() => {
+      if (document.activeElement !== searchInput) return;
+      ntSugSeq += 1;
+      send("query_suggestions", {
+        source: "newtab",
+        query: searchInput.value,
+        seq: ntSugSeq
+      });
+    }, delayMs);
+  }
+
+  window.__stryxNewtabSuggestions = function (payload) {
+    if (!payload || payload.seq < ntSugSeq) return;
+    renderNewtabSuggestions(payload.items);
+  };
+
+  searchInput.addEventListener("focus", () => {
+    engineMenu.classList.add("hidden");
+    requestNewtabSuggestions(35);
+  });
+  searchInput.addEventListener("input", () => {
+    ntSugIdx = -1;
+    requestNewtabSuggestions(75);
+  });
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!ntSugItems.length || searchSuggest.classList.contains("hidden")) return;
+      e.preventDefault();
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      ntSugIdx = ntSugIdx < 0
+        ? (delta > 0 ? 0 : ntSugItems.length - 1)
+        : (ntSugIdx + delta + ntSugItems.length) % ntSugItems.length;
+      if (ntSugItems[ntSugIdx]) searchInput.value = ntSugItems[ntSugIdx].value;
+      updateNewtabSuggestSelection();
+    } else if (e.key === "Escape") {
+      clearTimeout(ntSugTimer);
+      hideNewtabSuggestions();
+    }
+  });
+  searchInput.addEventListener("blur", () => {
+    clearTimeout(ntSugTimer);
+    setTimeout(hideNewtabSuggestions, 160);
+  });
+
   document.getElementById("searchForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    const q = searchInput.value.trim();
-    if (!q) return;
-    send("navigate", { input: q });
+    const chosen = (ntSugIdx >= 0 && ntSugItems[ntSugIdx])
+      ? ntSugItems[ntSugIdx].value
+      : searchInput.value.trim();
+    if (!chosen) return;
+    clearTimeout(ntSugTimer);
+    hideNewtabSuggestions();
+    send("navigate", { input: chosen });
   });
 
   engineBtn.addEventListener("click", (e) => {
     e.stopPropagation();
+    hideNewtabSuggestions();
     engineMenu.classList.toggle("hidden");
   });
-  document.addEventListener("click", () => engineMenu.classList.add("hidden"));
+  document.addEventListener("click", (e) => {
+    engineMenu.classList.add("hidden");
+    if (!e.target.closest(".search-bar")) hideNewtabSuggestions();
+  });
 
   // Pause / Play animations
   animToggle.addEventListener("click", () => {

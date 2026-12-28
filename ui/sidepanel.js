@@ -112,6 +112,15 @@
       box.innerHTML = SVG_SEARCH;
       return box;
     }
+    const u = String(url || "");
+    if (u.startsWith("stryx://settings") || u.includes("/settings")) {
+      box.innerHTML = IC.gear;
+      return box;
+    }
+    if (u.startsWith("stryx://updates") || u.includes("/updates")) {
+      box.innerHTML = IC.sync;
+      return box;
+    }
     const dom = getDomain(url);
     if (dom && dom !== "stryx.localhost") {
       const img = document.createElement("img");
@@ -119,7 +128,9 @@
       img.onerror = () => { box.innerHTML = SVG_GLOBE; };
       box.appendChild(img);
     } else {
-      box.textContent = "✦";
+      box.innerHTML = window.STRYX_BRAND.markSvg;
+      const svg = box.querySelector("svg");
+      if (svg) { svg.style.width = "13px"; svg.style.height = "13px"; }
     }
     return box;
   }
@@ -146,7 +157,7 @@
   }
 
   function measureNaturalHeight(mode) {
-    const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
+    const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context" || mode === "omnibox_suggest";
     const headH = isCtx ? 0 : head.offsetHeight;
     const footH = footEl.classList.contains("hidden") ? 0 : footEl.offsetHeight;
     // Measure actual children span instead of bodyEl.scrollHeight (which flex:1 stretches to old window height!)
@@ -169,17 +180,19 @@
   function reportExactHeight(mode, forceReveal) {
     requestAnimationFrame(() => {
       const natural = measureNaturalHeight(mode);
-      const capped = mode === "history" || mode === "bookmarks" || mode === "tabs"
-        ? Math.min(Math.max(natural, 180), 470)
-        : mode === "menu"
-          ? Math.min(Math.max(natural, 220), 625)
-          : mode === "audio_mixer"
-            ? Math.min(Math.max(natural, 420), 560)
-            : mode === "notes"
-              ? 360
-              : mode === "qrcode"
-                ? 344
-                : Math.min(Math.max(natural, 60), 560);
+      const capped = mode === "omnibox_suggest"
+        ? Math.min(Math.max(natural, 54), 340)
+        : mode === "history" || mode === "bookmarks" || mode === "tabs"
+          ? Math.min(Math.max(natural, 180), 470)
+          : mode === "menu"
+            ? Math.min(Math.max(natural, 220), 625)
+            : mode === "audio_mixer"
+              ? Math.min(Math.max(natural, 420), 560)
+              : mode === "notes"
+                ? 360
+                : mode === "qrcode"
+                  ? 344
+                  : Math.min(Math.max(natural, 60), 560);
       const nextH = Math.ceil(capped);
       if (!forceReveal && Math.abs(nextH - lastReportedH) < 3) return;
       lastReportedH = nextH;
@@ -224,13 +237,17 @@
 
     shell.classList.remove("closing");
     const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
+    const isSug = mode === "omnibox_suggest";
     shell.classList.toggle("context-mode", isCtx);
-    head.style.display = isCtx ? "none" : "flex";
-    bodyEl.classList.toggle("compact", isCtx || mode === "menu");
+    shell.classList.toggle("suggest-mode", isSug);
+    head.style.display = (isCtx || isSug) ? "none" : "flex";
+    bodyEl.classList.toggle("compact", isCtx || isSug || mode === "menu");
     if (mode !== lastMode) {
-      shell.classList.remove("mode-enter");
-      void shell.offsetWidth;
-      shell.classList.add("mode-enter");
+      if (!isSug) {
+        shell.classList.remove("mode-enter");
+        void shell.offsetWidth;
+        shell.classList.add("mode-enter");
+      }
       lastMode = mode;
       lastReportedH = 0;
       historySearchOpen = false;
@@ -242,9 +259,41 @@
     bodyEl.innerHTML = "";
     setFooter([]);
 
+    if (mode === "omnibox_suggest") {
+      const items = Array.isArray(state.suggestions) ? state.suggestions : [];
+      if (!items.length) {
+        bodyEl.appendChild(el("div", "sp-empty", "Aucune suggestion."));
+      } else {
+        items.forEach((it, idx) => {
+          const row = el("button", "sp-sug-row");
+          row.dataset.sugIdx = String(idx);
+          const ic = el("span", "sp-sug-ic " + (it.kind || "search"));
+          ic.innerHTML = it.kind === "bookmark" ? IC.star
+            : it.kind === "history" ? IC.hist
+            : it.kind === "url" ? SVG_GLOBE
+            : SVG_SEARCH;
+          const meta = el("div", "sp-sug-meta");
+          meta.appendChild(el("strong", "", it.title || it.value));
+          if (it.subtitle) meta.appendChild(el("small", "", it.subtitle));
+          row.appendChild(ic);
+          row.appendChild(meta);
+          if (it.kind === "bookmark" || it.kind === "history") {
+            row.appendChild(el("span", "sp-sug-tag", it.kind === "bookmark" ? "Favori" : "Historique"));
+          }
+          row.addEventListener("mousedown", (e) => {
+            e.preventDefault(); // Keep focus out of popup so click completes cleanly!
+            send("navigate", { input: it.value });
+          });
+          bodyEl.appendChild(row);
+        });
+      }
+      reportExactHeight(mode);
+      return;
+    }
+
     if (mode === "menu") {
       titleEl.textContent = "STRYX";
-      const verChip = el("span", "sp-ver-chip", `v${state.version || "0.9.4"}`);
+      const verChip = el("span", "sp-ver-chip", `v${state.version || "0.9.5"}`);
       headActs.appendChild(verChip);
 
       const quickTile = (icSvg, label, title, onClick) => {
@@ -343,7 +392,7 @@
       tGrid.appendChild(gridTile(IC.print, "Imprimer", "Imprimer (Ctrl+P)", () => send("print_page")));
       tGrid.appendChild(gridTile(IC.cmd, "Commande", "Commande rapide (Ctrl+K)", () => send("toggle_panel", { mode: "commands" })));
       tGrid.appendChild(gridTile(IC.code, "DevTools", "Outils développeur (F12)", () => send("toggle_devtools")));
-      tGrid.appendChild(gridTile(IC.sync, "Mises à jour", `STRYX v${state.version || "0.9.4"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      tGrid.appendChild(gridTile(IC.sync, "Mises à jour", `STRYX v${state.version || "0.9.5"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(tGrid);
 
       // 6) Highlighted Settings Footer Action
@@ -728,72 +777,105 @@
       headActs.appendChild(refreshBtn);
 
       const gAccts = Array.isArray(s.google_accounts) ? s.google_accounts : [];
+      const card = el("div", "sp-account-card");
       if (gAccts.length > 0) {
-        bodyEl.appendChild(el("div", "sp-section-label", "Comptes Google connectés"));
-        for (const ga of gAccts) {
-          const row = el("div", "sp-gacct-row");
-          if (ga.avatar_url) {
-            const img = document.createElement("img");
-            img.className = "sp-gacct-img";
-            img.src = ga.avatar_url;
-            img.onerror = () => {
-              const fb = el("span", "sp-gacct-fallback", (ga.name || ga.email || "G").charAt(0).toUpperCase());
-              img.replaceWith(fb);
-            };
-            row.appendChild(img);
-          } else {
-            row.appendChild(el("span", "sp-gacct-fallback", (ga.name || ga.email || "G").charAt(0).toUpperCase()));
+        const primary = gAccts[0];
+        const hero = el("div", "sp-acct-hero");
+        const ring = el("span", "sp-acct-avatar-ring");
+        if (primary.avatar_url) {
+          const img = document.createElement("img");
+          img.className = "sp-gacct-img";
+          img.src = primary.avatar_url;
+          img.onerror = () => img.replaceWith(el("span", "sp-gacct-fallback", (primary.name || primary.email || "G").charAt(0).toUpperCase()));
+          ring.appendChild(img);
+        } else {
+          ring.appendChild(el("span", "sp-gacct-fallback", (primary.name || primary.email || "G").charAt(0).toUpperCase()));
+        }
+        hero.appendChild(ring);
+        const hm = el("div", "sp-gacct-meta");
+        hm.appendChild(el("strong", "", primary.name || primary.email || "Compte Google"));
+        hm.appendChild(el("small", "", primary.email || "Session WebView2 active"));
+        hm.appendChild(el("span", "sp-acct-chip ok", "● Google connecté"));
+        hero.appendChild(hm);
+        card.appendChild(hero);
+        if (gAccts.length > 1) {
+          card.appendChild(el("div", "sp-sep"));
+          for (const ga of gAccts.slice(1)) {
+            const row = el("div", "sp-gacct-row");
+            if (ga.avatar_url) {
+              const img = document.createElement("img");
+              img.className = "sp-gacct-img";
+              img.src = ga.avatar_url;
+              img.onerror = () => img.replaceWith(el("span", "sp-gacct-fallback", (ga.name || ga.email || "G").charAt(0).toUpperCase()));
+              row.appendChild(img);
+            } else {
+              row.appendChild(el("span", "sp-gacct-fallback", (ga.name || ga.email || "G").charAt(0).toUpperCase()));
+            }
+            const m = el("div", "sp-gacct-meta");
+            m.appendChild(el("strong", "", ga.name || ga.email || "Compte Google"));
+            m.appendChild(el("small", "", ga.email || "Session secondaire"));
+            row.appendChild(m);
+            row.addEventListener("click", () => {
+              send("navigate", { input: `https://myaccount.google.com/?authuser=${ga.auth_index || 0}` });
+              send("close_panel");
+            });
+            card.appendChild(row);
           }
-          const m = el("div", "sp-gacct-meta");
-          m.appendChild(el("strong", "", ga.name || ga.email || "Compte Google"));
-          m.appendChild(el("small", "", ga.email || "Session WebView2 active"));
-          row.appendChild(m);
-          row.addEventListener("click", () => {
-            send("navigate", { input: `https://myaccount.google.com/?authuser=${ga.auth_index || 0}` });
-            send("close_panel");
-          });
-          bodyEl.appendChild(row);
         }
         const btns = el("div", "sp-btn-row");
-        const bAdd = el("button", "sp-foot-btn", "+ Ajouter un compte");
+        const bAdd = el("button", "sp-foot-btn", "+ Ajouter");
         bAdd.addEventListener("click", () => send("add_google_account"));
         const bOut = el("button", "sp-foot-btn", "Déconnexion");
         bOut.addEventListener("click", () => send("account_signout"));
         btns.appendChild(bAdd); btns.appendChild(bOut);
-        bodyEl.appendChild(btns);
-      } else {
-        const card = el("div", "sp-account-card");
-        if (s.account_provider) {
-          const rowHead = el("div", "sp-gacct-row");
-          rowHead.style.cssText = "padding:0;background:none;border:none;";
-          if (s.account_avatar_url) {
-            const img = document.createElement("img");
-            img.className = "sp-gacct-img";
-            img.src = s.account_avatar_url;
-            rowHead.appendChild(img);
-          }
-          const hm = el("div", "sp-gacct-meta");
-          hm.appendChild(el("strong", "", s.account_name || s.account_email || `Connecté (${s.account_provider === "outlook" ? "Outlook" : "Google"})`));
-          hm.appendChild(el("small", "", s.account_email || "Ouvrez Google pour synchroniser la photo"));
-          rowHead.appendChild(hm);
-          card.appendChild(rowHead);
-          const btns = el("div", "sp-btn-row");
-          const bAdd = el("button", "sp-foot-btn", "+ Ajouter un compte");
-          bAdd.addEventListener("click", () => send("add_google_account"));
-          const bOut = el("button", "sp-foot-btn", "Déconnexion");
-          bOut.addEventListener("click", () => send("account_signout"));
-          btns.appendChild(bAdd); btns.appendChild(bOut);
-          card.appendChild(btns);
+        card.appendChild(btns);
+      } else if (s.account_provider) {
+        const hero = el("div", "sp-acct-hero");
+        const ring = el("span", "sp-acct-avatar-ring");
+        if (s.account_avatar_url) {
+          const img = document.createElement("img");
+          img.className = "sp-gacct-img";
+          img.src = s.account_avatar_url;
+          img.onerror = () => img.replaceWith(el("span", "sp-gacct-fallback", (s.account_name || s.account_email || "S").charAt(0).toUpperCase()));
+          ring.appendChild(img);
         } else {
-          card.appendChild(el("strong", "", "Connecter un compte"));
-          const bg = el("button", "sp-btn-primary", "Continuer avec Google");
-          bg.addEventListener("click", () => send("account_signin", { provider: "google" }));
-          const bo = el("button", "sp-foot-btn", "Continuer avec Outlook");
-          bo.addEventListener("click", () => send("account_signin", { provider: "outlook" }));
-          card.appendChild(bg); card.appendChild(bo);
+          ring.appendChild(el("span", "sp-gacct-fallback", (s.account_name || s.account_email || "S").charAt(0).toUpperCase()));
         }
-        bodyEl.appendChild(card);
+        hero.appendChild(ring);
+        const hm = el("div", "sp-gacct-meta");
+        hm.appendChild(el("strong", "", s.account_name || s.account_email || `Compte ${s.account_provider === "outlook" ? "Outlook" : "Google"}`));
+        hm.appendChild(el("small", "", s.account_email || "Session active — actualisez pour la photo"));
+        hm.appendChild(el("span", "sp-acct-chip ok", `● ${s.account_provider === "outlook" ? "Outlook" : "Google"}`));
+        hero.appendChild(hm);
+        card.appendChild(hero);
+        const btns = el("div", "sp-btn-row");
+        const bAdd = el("button", "sp-foot-btn", "+ Ajouter");
+        bAdd.addEventListener("click", () => send("add_google_account"));
+        const bOut = el("button", "sp-foot-btn", "Déconnexion");
+        bOut.addEventListener("click", () => send("account_signout"));
+        btns.appendChild(bAdd); btns.appendChild(bOut);
+        card.appendChild(btns);
+      } else {
+        const hero = el("div", "sp-acct-hero");
+        const ring = el("span", "sp-acct-avatar-ring");
+        const fb = el("span", "sp-gacct-fallback", "");
+        fb.innerHTML = window.STRYX_BRAND.markSvg;
+        const svg = fb.querySelector("svg");
+        if (svg) { svg.style.width = "16px"; svg.style.height = "16px"; }
+        ring.appendChild(fb);
+        hero.appendChild(ring);
+        const hm = el("div", "sp-gacct-meta");
+        hm.appendChild(el("strong", "", "Session locale STRYX"));
+        hm.appendChild(el("small", "", "Connectez Google ou Outlook pour synchroniser"));
+        hero.appendChild(hm);
+        card.appendChild(hero);
+        const bg = el("button", "sp-btn-primary", "Continuer avec Google");
+        bg.addEventListener("click", () => send("account_signin", { provider: "google" }));
+        const bo = el("button", "sp-foot-btn", "Continuer avec Outlook");
+        bo.addEventListener("click", () => send("account_signin", { provider: "outlook" }));
+        card.appendChild(bg); card.appendChild(bo);
       }
+      bodyEl.appendChild(card);
 
       // Multi-profile quick switcher
       const profs = Array.isArray(state.profiles) ? state.profiles : [];
@@ -808,13 +890,15 @@
         pm.appendChild(el("strong", "", p.name));
         pm.appendChild(el("small", "", isCur ? "Fenêtre active" : "Ouvrir dans une fenêtre"));
         row.appendChild(pm);
+        if (isCur) row.appendChild(el("span", "sp-sug-tag", "Actif"));
         if (!isCur) {
           row.addEventListener("click", () => send("open_profile_window", { id: p.id }));
         }
         bodyEl.appendChild(row);
       }
 
-      bodyEl.appendChild(el("div", "sp-section-label", "Accès rapides"));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(el("div", "sp-section-label", "Services rapides"));
       const grid = el("div", "sp-google-grid");
       for (const [dom, lbl, url] of [
         ["myaccount.google.com", "Compte", "https://myaccount.google.com"],
@@ -1092,6 +1176,12 @@
       reportExactHeight(mode);
     }
   }
+
+    window.__stryxSuggestSelect = function (idx) {
+      bodyEl.querySelectorAll(".sp-sug-row").forEach((elRow) => {
+        elRow.classList.toggle("selected", idx !== null && Number(elRow.dataset.sugIdx) === idx);
+      });
+    };
 
     window.__stryxPanelState = function (next) {
       const prevMode = lastMode;

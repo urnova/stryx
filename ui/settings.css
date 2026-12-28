@@ -109,6 +109,17 @@ h1 {
   align-items: stretch;
   gap: 12px;
 }
+.account-hero-card {
+  border-color: var(--border-strong);
+  background: var(--bg-card-hover);
+  flex-wrap: wrap;
+}
+.account-cta-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
 
 .meta {
   display: flex;

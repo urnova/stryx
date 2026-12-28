@@ -280,6 +280,100 @@ body.wizard-open .hero {
 }
 .search-submit svg { width: 18px; height: 18px; }
 
+/* Inline History, Bookmark & Live Search Suggestions */
+.search-suggest {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 95;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--bg-surface);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 318px;
+  overflow-y: auto;
+  transform-origin: top center;
+  animation: popDropIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.ns-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s;
+}
+.ns-row:hover,
+.ns-row.selected {
+  background: var(--hover-bg-strong);
+  border-color: var(--border);
+  color: var(--text-strong);
+}
+.ns-row.selected {
+  background: rgba(var(--accent-rgb), 0.14);
+  border-color: rgba(var(--accent-rgb), 0.36);
+}
+.ns-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--subtle-bg);
+  border: 1px solid var(--border);
+  color: var(--text-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ns-ic svg { width: 13.5px; height: 13.5px; }
+.ns-ic.bookmark { color: #fbbf24; }
+.ns-ic.url { color: var(--accent); }
+.ns-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ns-meta strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ns-meta small {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ns-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--subtle-bg);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
 /* Quick Shortcuts — strictly lower z-index than .search-bar */
 .shortcuts {
   position: relative;

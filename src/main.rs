@@ -9,6 +9,7 @@ mod media_hub;
 mod perf;
 mod protocol;
 mod state;
+mod suggest;
 mod tabs;
 mod translator;
 mod tray;
@@ -227,6 +228,9 @@ fn main() {
             Event::WindowEvent { window_id, event, .. } => {
                 if window_id == side_panel_win_id {
                     if matches!(event, WindowEvent::Focused(false)) {
+                        if app.panel_mode.as_deref() == Some("omnibox_suggest") {
+                            return;
+                        }
                         let recent = app
                             .panel_opened_at
                             .map(|t| t.elapsed() < Duration::from_millis(260))
@@ -545,6 +549,9 @@ fn main() {
                 }
                 UserEvent::AudioSpectrum(frame) => {
                     app.push_audio_spectrum(&frame);
+                }
+                UserEvent::SuggestionsReady { source, query, seq, remote } => {
+                    app.apply_remote_suggestions(&source, &query, seq, remote);
                 }
                 UserEvent::BubbleAnimStep { seq, w, h } => {
                     if seq == app.media_bubble_anim_seq {
@@ -1627,6 +1634,28 @@ fn handle_ipc(
             if let Some(h) = val.get("height").and_then(|v| v.as_f64()) {
                 let reveal = val.get("reveal").and_then(|v| v.as_bool()).unwrap_or(false);
                 app.resize_popover(h, reveal);
+            }
+        }
+        "query_suggestions" => {
+            let source = val.get("source").and_then(|v| v.as_str()).unwrap_or("omnibox");
+            let query = val.get("query").and_then(|v| v.as_str()).unwrap_or("");
+            let seq = val.get("seq").and_then(|v| v.as_u64()).unwrap_or(0);
+            let rect = val.get("rect").and_then(|r| {
+                Some((
+                    r.get("x")?.as_f64()?,
+                    r.get("y")?.as_f64()?,
+                    r.get("w")?.as_f64()?,
+                ))
+            });
+            app.handle_query_suggestions(source, query, seq, rect);
+        }
+        "suggest_select" => {
+            let idx = val.get("index").and_then(|v| v.as_u64()).map(|n| n as usize);
+            app.set_omnibox_suggest_selected(idx);
+        }
+        "close_omnibox_suggest" => {
+            if app.panel_mode.as_deref() == Some("omnibox_suggest") {
+                app.close_panel();
             }
         }
         "pick_template_file" => {

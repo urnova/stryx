@@ -4,6 +4,8 @@
 
   document.getElementById("brandBtn").innerHTML = window.STRYX_BRAND.markSvg;
   document.getElementById("brandBtnV").innerHTML = window.STRYX_BRAND.markSvg;
+  const versionMark = document.getElementById("versionMark");
+  if (versionMark) versionMark.innerHTML = window.STRYX_BRAND.markSvg;
   document.getElementById("splashMark").innerHTML = window.STRYX_BRAND.markSvg;
   document.getElementById("splashWordmark").innerHTML = window.STRYX_BRAND.wordmarkSvg;
 
@@ -48,7 +50,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.9.4",
+    version: "0.9.5",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -76,10 +78,16 @@
   };
 
   let omniboxFocused = false;
+  let omniboxSuggestSeq = 0;
+  let omniboxSuggestTimer = null;
+  let omniboxBlurTimer = null;
+  let omniboxSuggestItems = [];
+  let omniboxSuggestIdx = -1;
   let tabDrag = null;
   let suppressTabClickUntil = 0;
 
-  const iconSparkle = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></svg>`;
+  const iconGear = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`;
+  const iconUpdate = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`;
   const iconIncognito = `<svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.9" stroke-linecap="round"><path d="M3 12h18"/><path d="M6 12l2-6h8l2 6"/><circle cx="9" cy="17" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>`;
   const iconFile = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>`;
   const iconClose = `<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`;
@@ -98,16 +106,20 @@
 
   function tabIconMarkup(tab) {
     if (tab.incognito) return iconIncognito;
-    if (tab.url && tab.url.startsWith("file://")) return iconFile;
-    if (tab.url && /^https?:\/\//i.test(tab.url) && !tab.url.includes("stryx.localhost")) {
+    const uStr = tab.url || "";
+    const disp = tab.displayUrl || "";
+    if (disp.startsWith("stryx://settings") || uStr.includes("/settings")) return iconGear;
+    if (disp.startsWith("stryx://updates") || uStr.includes("/updates")) return iconUpdate;
+    if (uStr.startsWith("file://")) return iconFile;
+    if (uStr && /^https?:\/\//i.test(uStr) && !uStr.includes("stryx.localhost")) {
       try {
-        const u = new URL(tab.url);
+        const u = new URL(uStr);
         return `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(u.hostname)}" onerror="this.style.display='none'">`;
       } catch {
         return iconGlobe;
       }
     }
-    return iconSparkle;
+    return iconBrandMini;
   }
 
   function clearTabDragVisuals() {
@@ -665,7 +677,7 @@
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.9.4";
+    versionText.textContent = state.version || "0.9.5";
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion
       ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
@@ -794,8 +806,6 @@
   // Events
   document.getElementById("brandBtn").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
   document.getElementById("brandBtnV").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
-  document.getElementById("vtabToggleBtn").addEventListener("click", () => { sfx("click"); send("toggle_vertical_tabs"); });
-  document.getElementById("vtabBackHorizBtn").addEventListener("click", () => { sfx("click"); send("toggle_vertical_tabs"); });
   document.getElementById("vrailCollapseBtn").addEventListener("click", () => { sfx("click"); send("toggle_vertical_tabs_collapse"); });
   document.getElementById("vrailAddBtn").addEventListener("click", () => { sfx("tab_open"); send("new_tab", { url: "stryx://newtab" }); });
   document.getElementById("vrailCmdBtn").addEventListener("click", () => { sfx("click"); send("open_command_palette"); });
@@ -856,21 +866,84 @@
   document.getElementById("extPanelBtn").addEventListener("click", (e) => openBubble("extensions", e.currentTarget));
   document.getElementById("menuBtn").addEventListener("click", (e) => openBubble("menu", e.currentTarget));
 
+  function requestOmniboxSuggestions(delayMs) {
+    clearTimeout(omniboxSuggestTimer);
+    omniboxSuggestTimer = setTimeout(() => {
+      if (!omniboxFocused) return;
+      omniboxSuggestSeq += 1;
+      const omni = document.getElementById("omniboxForm");
+      const r = omni.getBoundingClientRect();
+      send("query_suggestions", {
+        source: "omnibox",
+        query: omniboxInput.value,
+        seq: omniboxSuggestSeq,
+        rect: { x: Math.round(r.left), y: Math.round(r.bottom), w: Math.round(r.width) }
+      });
+    }, delayMs);
+  }
+
+  window.__stryxOmniboxSuggestions = function (payload) {
+    if (!payload || payload.seq < omniboxSuggestSeq) return;
+    omniboxSuggestItems = Array.isArray(payload.items) ? payload.items : [];
+    omniboxSuggestIdx = -1;
+  };
+
   omniboxInput.addEventListener("focus", () => {
+    clearTimeout(omniboxBlurTimer);
     omniboxFocused = true;
     setTimeout(() => omniboxInput.select(), 0);
+    requestOmniboxSuggestions(40);
+  });
+  omniboxInput.addEventListener("input", () => {
+    omniboxSuggestIdx = -1;
+    requestOmniboxSuggestions(75);
+  });
+  omniboxInput.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!omniboxSuggestItems.length) return;
+      e.preventDefault();
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      if (omniboxSuggestIdx < 0) {
+        omniboxSuggestIdx = delta > 0 ? 0 : omniboxSuggestItems.length - 1;
+      } else {
+        omniboxSuggestIdx = (omniboxSuggestIdx + delta + omniboxSuggestItems.length) % omniboxSuggestItems.length;
+      }
+      const picked = omniboxSuggestItems[omniboxSuggestIdx];
+      if (picked && picked.value) omniboxInput.value = picked.value;
+      send("suggest_select", { index: omniboxSuggestIdx });
+    } else if (e.key === "Escape") {
+      clearTimeout(omniboxSuggestTimer);
+      omniboxSuggestItems = [];
+      omniboxSuggestIdx = -1;
+      send("close_omnibox_suggest");
+    }
   });
   omniboxInput.addEventListener("blur", () => {
     omniboxFocused = false;
-    omniboxInput.value = state.displayUrl === "stryx://newtab" ? "" : (state.displayUrl || "");
+    clearTimeout(omniboxSuggestTimer);
+    omniboxBlurTimer = setTimeout(() => {
+      omniboxSuggestItems = [];
+      omniboxSuggestIdx = -1;
+      send("close_omnibox_suggest");
+      if (!omniboxFocused) {
+        omniboxInput.value = state.displayUrl === "stryx://newtab" ? "" : (state.displayUrl || "");
+      }
+    }, 180);
   });
   document.getElementById("omniboxForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    const val = omniboxInput.value.trim();
-    if (!val) return;
+    clearTimeout(omniboxSuggestTimer);
+    clearTimeout(omniboxBlurTimer);
+    const chosen = (omniboxSuggestIdx >= 0 && omniboxSuggestItems[omniboxSuggestIdx])
+      ? omniboxSuggestItems[omniboxSuggestIdx].value
+      : omniboxInput.value.trim();
+    if (!chosen) return;
     sfx("click");
+    omniboxSuggestItems = [];
+    omniboxSuggestIdx = -1;
+    send("close_omnibox_suggest");
     omniboxInput.blur();
-    send("navigate", { input: val });
+    send("navigate", { input: chosen });
   });
 
   // Drag window from empty tabbar/toolbar space

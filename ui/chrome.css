@@ -114,6 +114,7 @@ body.maximized .resize-handle { display: none; }
   padding: 4px 0 0 10px;
   gap: 4px;
   background: var(--bg-tabbar);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   transition: background 0.15s;
 }
@@ -135,13 +136,11 @@ body.mode-vertical-tabs .tabbar { display: none; }
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
+  margin-right: 4px;
   transition: background 0.15s var(--ease), color 0.15s var(--ease);
 }
 .brand-btn:hover { background: var(--tab-hover-bg); color: var(--accent); }
 .brand-btn svg { width: 18px; height: 18px; }
-
-.vtab-toggle-btn { width: 26px; height: 26px; }
-.vtab-toggle-btn svg { width: 15px; height: 15px; }
 
 .tabs-scroll {
   display: flex;
@@ -396,7 +395,22 @@ body.mode-vertical-tabs .tabbar { display: none; }
 .win-btn:hover { background: var(--tab-hover-bg); color: var(--text); }
 .bm-pill:hover { background: var(--tab-hover-bg); color: var(--text); }
 .bm-folder-pill { color: var(--text); }
-.version-pill .sparkle { color: var(--accent); font-size: 11px; }
+.version-pill .ver-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+}
+.version-pill .ver-mark svg { width: 11px; height: 11px; display: block; }
+.tool-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
 .update-dot {
   display: none;
   width: 6px;
@@ -470,9 +484,10 @@ body.mode-vertical-tabs .vmode-win .win-btn { height: 46px; }
   gap: 8px;
   padding: 0 10px;
   background: var(--bg-chrome);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
-body.mode-vertical-tabs .toolbar { padding-right: 0; background: var(--bg-rail); border-bottom: none; }
+body.mode-vertical-tabs .toolbar { padding-right: 0; background: var(--bg-rail); border-bottom: 1px solid var(--border); }
 
 .profile-avatar-img {
   width: 22px;

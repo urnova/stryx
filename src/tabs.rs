@@ -50,8 +50,8 @@ use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
 use windows::Win32::System::Com::{STGM_CREATE, STGM_WRITE};
 use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
 use windows::Win32::UI::WindowsAndMessaging::{
-    SetWindowPos, SystemParametersInfoW, HWND_BOTTOM, HWND_TOP, SPI_GETWORKAREA, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE,
+    SetWindowPos, ShowWindow, SystemParametersInfoW, HWND_BOTTOM, HWND_TOP, SPI_GETWORKAREA,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
 };
 use wry::dpi::{Position, Size};
 use wry::{
@@ -145,6 +145,12 @@ pub enum UserEvent {
     ExternalMediaUpdate(ExternalMediaSource),
     ExternalMediaRemove(String),
     AudioSpectrum(crate::audio_viz::AudioSpectrumFrame),
+    SuggestionsReady {
+        source: String,
+        query: String,
+        seq: u64,
+        remote: Vec<String>,
+    },
     BubbleAnimStep { seq: u64, w: i32, h: i32 },
     PruneMedia,
     Tick,
@@ -274,6 +280,11 @@ pub struct BrowserApp {
     pub panel_opened_at: Option<Instant>,
     pub panel_closed_at: Option<(String, Instant)>,
     pub panel_seq: u64,
+    pub omnibox_rect: Option<(f64, f64, f64)>,
+    pub suggest_items: Vec<crate::suggest::SuggestItem>,
+    pub suggest_query: String,
+    pub suggest_seq: u64,
+    pub newtab_suggest_seq: u64,
     pub context_data: Option<ContextMenuPayload>,
     pub last_import_report: Option<ImportReport>,
     pub last_status_msg: Option<String>,
@@ -406,6 +417,11 @@ impl BrowserApp {
             panel_opened_at: None,
             panel_closed_at: None,
             panel_seq: 0,
+            omnibox_rect: None,
+            suggest_items: Vec::new(),
+            suggest_query: String::new(),
+            suggest_seq: 0,
+            newtab_suggest_seq: 0,
             context_data: None,
             last_import_report: None,
             last_status_msg: None,
@@ -1699,6 +1715,139 @@ impl BrowserApp {
         );
     }
 
+    pub fn handle_query_suggestions(
+        &mut self,
+        source: &str,
+        query: &str,
+        seq: u64,
+        rect: Option<(f64, f64, f64)>,
+    ) {
+        let engine = self.store.settings.search_engine.clone();
+        let local = crate::suggest::local_suggestions(
+            query,
+            &self.store.history,
+            &self.store.bookmarks,
+            &engine,
+            7,
+        );
+
+        if source == "omnibox" {
+            self.omnibox_rect = rect.or(self.omnibox_rect);
+            self.suggest_seq = seq;
+            self.suggest_query = query.to_string();
+            self.suggest_items = local.clone();
+            if local.is_empty() && query.trim().is_empty() {
+                if self.panel_mode.as_deref() == Some("omnibox_suggest") {
+                    self.close_panel();
+                }
+                return;
+            }
+            let switching_mode = self.panel_visible && self.panel_mode.as_deref() != Some("omnibox_suggest");
+            if switching_mode {
+                self.side_panel_win.set_visible(false);
+                self.panel_last_bounds = None;
+                self.panel_pending_show = true;
+            } else if !self.panel_visible {
+                self.panel_pending_show = false;
+            }
+            self.close_ext_popup();
+            self.panel_seq += 1;
+            self.context_data = None;
+            self.panel_mode = Some("omnibox_suggest".into());
+            self.panel_folder = None;
+            self.panel_height = Some((local.len() as f64 * 46.0 + 14.0).clamp(60.0, 340.0));
+            self.panel_visible = true;
+            self.ensure_popover_webview();
+            self.position_and_show_popover();
+            self.push_panel_state();
+            self.push_suggestions_to_chrome(query, seq, &local);
+        } else {
+            self.newtab_suggest_seq = seq;
+            self.push_suggestions_to_newtab(query, seq, &local);
+        }
+
+        let trimmed = query.trim().to_string();
+        if trimmed.len() >= 2 {
+            let proxy = self.proxy.clone();
+            let src = source.to_string();
+            std::thread::spawn(move || {
+                let remote = crate::suggest::fetch_remote_suggestions(&trimmed, &engine);
+                if !remote.is_empty() {
+                    let _ = proxy.send_event(UserEvent::SuggestionsReady {
+                        source: src,
+                        query: trimmed,
+                        seq,
+                        remote,
+                    });
+                }
+            });
+        }
+    }
+
+    pub fn apply_remote_suggestions(&mut self, source: &str, query: &str, seq: u64, remote: Vec<String>) {
+        let engine = self.store.settings.search_engine.clone();
+        if source == "omnibox" {
+            if seq != self.suggest_seq || self.panel_mode.as_deref() != Some("omnibox_suggest") {
+                return;
+            }
+            let local = crate::suggest::local_suggestions(
+                query,
+                &self.store.history,
+                &self.store.bookmarks,
+                &engine,
+                7,
+            );
+            let merged = crate::suggest::merge_remote(&local, &remote, &engine, 7);
+            self.suggest_items = merged.clone();
+            self.panel_height = Some((merged.len() as f64 * 46.0 + 14.0).clamp(60.0, 340.0));
+            self.position_and_show_popover();
+            self.push_panel_state();
+            self.push_suggestions_to_chrome(query, seq, &merged);
+        } else if source == "newtab" {
+            if seq != self.newtab_suggest_seq {
+                return;
+            }
+            let local = crate::suggest::local_suggestions(
+                query,
+                &self.store.history,
+                &self.store.bookmarks,
+                &engine,
+                7,
+            );
+            let merged = crate::suggest::merge_remote(&local, &remote, &engine, 7);
+            self.push_suggestions_to_newtab(query, seq, &merged);
+        }
+    }
+
+    pub fn set_omnibox_suggest_selected(&self, index: Option<usize>) {
+        if self.panel_mode.as_deref() != Some("omnibox_suggest") {
+            return;
+        }
+        if let Some(sp) = &self.side_panel {
+            let idx_val = index.map(|i| json!(i)).unwrap_or(json!(null));
+            let js = format!("window.__stryxSuggestSelect && window.__stryxSuggestSelect({idx_val});");
+            let _ = sp.evaluate_script(&js);
+        }
+    }
+
+    fn push_suggestions_to_chrome(&self, query: &str, seq: u64, items: &[crate::suggest::SuggestItem]) {
+        let payload = json!({ "query": query, "seq": seq, "items": items });
+        let js = format!("window.__stryxOmniboxSuggestions && window.__stryxOmniboxSuggestions({payload});");
+        let _ = self.chrome.evaluate_script(&js);
+    }
+
+    fn push_suggestions_to_newtab(&self, query: &str, seq: u64, items: &[crate::suggest::SuggestItem]) {
+        let payload = json!({ "query": query, "seq": seq, "items": items });
+        let js = format!("window.__stryxNewtabSuggestions && window.__stryxNewtabSuggestions({payload});");
+        for tab in &self.tabs {
+            if tab.id == self.active_tab_id && tab.url.starts_with(INTERNAL_ORIGIN) && !tab.url.contains("/settings") {
+                if let Some(wv) = &tab.webview {
+                    let _ = wv.evaluate_script(&js);
+                }
+            }
+        }
+    }
+
     pub fn resize_popover(&mut self, height: f64, reveal: bool) {
         if !self.panel_visible || self.panel_mode.is_none() {
             return;
@@ -1749,6 +1898,15 @@ impl BrowserApp {
         let (in_l, in_t, in_r, _) = self.content_insets();
         let mode = self.panel_mode.as_deref().unwrap_or("menu");
 
+        if mode == "omnibox_suggest" {
+            let (ox, oy, ow) = self.omnibox_rect.unwrap_or((180.0, in_t - 4.0, (w - 420.0).max(320.0)));
+            let pw = ow.clamp(280.0, (w - 20.0).max(280.0));
+            let ph = self.panel_height.unwrap_or(200.0).clamp(56.0, (h - oy - 16.0).max(120.0));
+            let x = ox.clamp(8.0, (w - pw - 8.0).max(8.0));
+            let y = (oy + 5.0).clamp(32.0, (h - ph - 8.0).max(32.0));
+            return (x, y, pw, ph);
+        }
+
         if mode == "context" || mode == "tab_context" || mode == "edit_context" || mode == "chrome_context" {
             let pw = if mode == "edit_context" { 216.0 } else { 236.0 };
             let default_h = match mode {
@@ -1780,7 +1938,7 @@ impl BrowserApp {
             "audio_mixer" => (340.0, 514.0),
             "siteinfo" => (336.0, 410.0),
             "shield" => (328.0, 340.0),
-            "account" => (354.0, 510.0),
+            "account" => (364.0, 520.0),
             "extensions" => (348.0, 380.0),
             "bookmarks" | "bookmarks_overflow" | "bookmark_folder" => (348.0, 420.0),
             "history" => (368.0, 470.0),
@@ -1840,9 +1998,13 @@ impl BrowserApp {
                 let _ = sp.set_visible(true);
             }
             self.panel_opened_at = Some(Instant::now());
-            self.side_panel_win.set_visible(true);
-            bring_window_top(&self.side_panel_win);
-            self.side_panel_win.set_focus();
+            if self.panel_mode.as_deref() == Some("omnibox_suggest") {
+                show_window_top_noactivate(&self.side_panel_win);
+            } else {
+                self.side_panel_win.set_visible(true);
+                bring_window_top(&self.side_panel_win);
+                self.side_panel_win.set_focus();
+            }
         }
     }
 
@@ -2183,6 +2345,8 @@ impl BrowserApp {
             "activeProfileId": self.store.profile_id,
             "resolvedUiTheme": state::resolve_ui_theme(&self.store.settings.ui_theme),
             "activeMedia": self.selected_media_payload(),
+            "suggestQuery": self.suggest_query,
+            "suggestions": self.suggest_items,
             "version": APP_VERSION,
         });
         let js = format!("window.__stryxPanelState && window.__stryxPanelState({payload});");
@@ -4169,6 +4333,23 @@ fn bring_window_top(win: &Window) {
             0,
             0,
             SWP_NOMOVE | SWP_NOSIZE,
+        );
+    }
+}
+
+fn show_window_top_noactivate(win: &Window) {
+    use tao::platform::windows::WindowExtWindows;
+    let hwnd = windows::Win32::Foundation::HWND(win.hwnd() as *mut std::ffi::c_void);
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOP),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
         );
     }
 }

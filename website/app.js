@@ -75,12 +75,12 @@
       if (!Array.isArray(list)) return;
       const stable = list.find((r) => !r.draft && !r.prerelease);
       if (!stable) return;
-      const ver = (stable.tag_name || "v0.9.4").replace(/^v/i, "");
+      const ver = (stable.tag_name || "v0.9.5").replace(/^v/i, "");
       const assets = stable.assets || [];
       const setup = assets.find((a) => a.name.toLowerCase().endsWith(".exe"));
       if (!setup) return;
 
-      document.getElementById("mockVersionPill").textContent = `✦ ${ver}`;
+      document.getElementById("mockVersionPill").textContent = ver;
       document.getElementById("dlVersion").textContent = `v${ver}`;
       document.getElementById("dlFileName").innerHTML = `${setup.name} <span id="setupSize">${fmtSize(setup.size)}</span>`;
       document.getElementById("heroDlText").textContent = `Télécharger STRYX v${ver}`;

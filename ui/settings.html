@@ -91,28 +91,28 @@
       <!-- PROFILE, ACCOUNT & BROWSER IMPORT -->
       <section class="panel" id="panel-account">
         <h2 class="sec-h">Profils, Compte &amp; Import de navigateur</h2>
-        <p class="sec-sub">Créez plusieurs profils STRYX isolés (favoris, historique, thèmes, sessions), connectez Google/Outlook ou importez vos données depuis Chrome, Edge, Brave ou Firefox.</p>
+        <p class="sec-sub">Créez plusieurs profils STRYX isolés (favoris, historique, thèmes, sessions), connectez Google ou Outlook, ou importez vos données depuis Chrome, Edge, Brave ou Firefox.</p>
+
+        <div class="group-title"><span>Compte &amp; Sessions</span></div>
+        <div class="setting-card account-hero-card" id="accountCardBox" style="margin-bottom:16px;">
+          <div class="meta">
+            <strong id="accTitle">Aucun compte lié</strong>
+            <small id="accSub">Connectez Google ou Microsoft Outlook pour garder vos sessions actives et synchronisées dans STRYX.</small>
+          </div>
+          <div class="account-cta-row">
+            <button class="btn btn-primary" id="btnSignGoogle">Connexion Google</button>
+            <button class="btn" id="btnSignOutlook">Connexion Outlook</button>
+            <button class="btn hidden" id="btnSignOut">Se déconnecter</button>
+          </div>
+        </div>
 
         <div class="group-title"><span>Profils STRYX</span></div>
-        <div class="setting-card column-card" style="margin-bottom:14px;">
+        <div class="setting-card column-card" style="margin-bottom:16px;">
           <div id="profilesList" class="tabs-status-list"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
             <input id="newProfName" type="text" placeholder="Nouveau profil (ex: Travail, Gaming…)" class="ua-input" style="max-width:260px;">
             <div class="swatches" id="newProfColors"></div>
             <button class="btn btn-primary" id="btnCreateProfile">Créer le profil</button>
-          </div>
-        </div>
-
-        <div class="group-title"><span>Compte &amp; Sessions</span></div>
-        <div class="setting-card" id="accountCardBox" style="margin-bottom:14px;">
-          <div class="meta">
-            <strong id="accTitle">Aucun compte lié</strong>
-            <small id="accSub">Connectez Google ou Microsoft Outlook pour garder vos sessions actives partout dans STRYX.</small>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary" id="btnSignGoogle">Connexion Google</button>
-            <button class="btn" id="btnSignOutlook">Connexion Outlook</button>
-            <button class="btn hidden" id="btnSignOut">Se déconnecter</button>
           </div>
         </div>
 
