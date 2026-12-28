@@ -77,18 +77,15 @@
         float rightTips = smoothstep(0.29, 0.46, baseUv.x) * smoothstep(0.12, 0.42, baseUv.y) * outsideBody;
         // 3) Upper crown locks
         float crown = smoothstep(0.20, 0.04, baseUv.y) * outsideBody;
+        // Purely smooth spatial mask — NEVER multiply UV displacement by per-pixel luminance,
+        // or thin strands and black ink outlines shred into dashed/dotted lines!
         float swayMask = clamp(leftCascade * 1.15 + rightTips * 1.05 + crown * 0.65, 0.0, 1.0);
 
-        // Only move bright/visible hair pixels, not pitch-black empty void
-        vec3 peek = texture2D(uTexOpen, clamp(baseUv, 0.0, 1.0)).rgb;
-        float peekLum = max(peek.r, max(peek.g, peek.b));
-        swayMask *= smoothstep(0.03, 0.20, peekLum);
-
-        // Silky anime-OP breeze: clearly visible yet ultra-smooth (zero jagged high-freq stripes)
-        float w1 = sin(baseUv.y * 5.0 - uTime * 1.45 + baseUv.x * 2.0);
-        float w2 = sin(baseUv.y * 8.2 - uTime * 2.15 + baseUv.x * 3.4) * 0.28;
-        float amp = 0.0056 * swayMask;
-        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.24), 0.0, 1.0);
+        // Silky anime-OP breeze: clearly visible yet C∞-smooth (every strand moves as one intact ribbon)
+        float w1 = sin(baseUv.y * 4.6 - uTime * 1.45 + baseUv.x * 1.8);
+        float w2 = sin(baseUv.y * 7.4 - uTime * 2.10 + baseUv.x * 2.8) * 0.25;
+        float amp = 0.0048 * swayMask;
+        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.22), 0.0, 1.0);
 
         // Keep dark dress interior opaque so background stars never poke through lace or shoulders
         float dressCore = (1.0 - smoothstep(0.13, 0.22, torsoDist)) * smoothstep(0.46, 0.56, baseUv.y);
@@ -111,7 +108,7 @@
       vec3 col = mix(cOpen, cClosed, clamp(uBlink, 0.0, 1.0));
 
       float maxC = max(col.r, max(col.g, col.b));
-      float keyedAlpha = smoothstep(0.04, 0.19, maxC);
+      float keyedAlpha = smoothstep(0.02, 0.16, maxC);
       float alpha = max(keyedAlpha, coreOpaque);
 
       // Soft right-edge fade into pure void behind search bar
