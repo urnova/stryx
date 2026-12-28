@@ -36,7 +36,16 @@ body.maximized .resize-handle { display: none; }
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: opacity 0.4s var(--ease);
+  transition: opacity 0.28s var(--ease);
+}
+html.boot-splash .splash {
+  display: flex !important;
+  opacity: 1;
+}
+html.boot-splash .tabbar,
+html.boot-splash .toolbar,
+html.boot-splash .middle-shell {
+  visibility: hidden;
 }
 .splash.fading { opacity: 0; pointer-events: none; }
 .splash-inner {

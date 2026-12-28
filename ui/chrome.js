@@ -50,7 +50,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.9.7",
+    version: "0.9.8",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -677,7 +677,7 @@
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.9.7";
+    versionText.textContent = state.version || "0.9.8";
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion
       ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
@@ -785,23 +785,37 @@
   };
 
   let splashTimer = null;
+  let splashStarted = false;
+  let splashDismissed = false;
   function dismissSplash() {
-    if (splash.classList.contains("hidden") || splash.classList.contains("fading")) return;
+    if (splashDismissed || splash.classList.contains("fading")) return;
+    if (splash.classList.contains("hidden") && !document.documentElement.classList.contains("boot-splash")) return;
+    splashDismissed = true;
     if (splashTimer) clearTimeout(splashTimer);
+    // Reveal chrome smoothly underneath while splash fades out
+    document.documentElement.classList.remove("boot-splash");
+    splash.classList.remove("hidden");
     splash.classList.add("fading");
     setTimeout(() => {
       splash.classList.add("hidden");
       splash.classList.remove("fading");
       send("splash_done");
-    }, 360);
+    }, 280);
   }
 
   window.__stryxShowSplash = function (durationMs = 1150) {
+    if (splashStarted || splashDismissed) return;
+    splashStarted = true;
     splash.classList.remove("hidden", "fading");
     if (splashTimer) clearTimeout(splashTimer);
     splashTimer = setTimeout(dismissSplash, durationMs);
   };
   splash.addEventListener("click", dismissSplash);
+
+  // If Rust marked boot intro ON, lock splash immediately on Frame 0 (zero browser flash!)
+  if (window.__STRYX_BOOT_INTRO === true) {
+    window.__stryxShowSplash(1150);
+  }
 
   // Events
   document.getElementById("brandBtn").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));

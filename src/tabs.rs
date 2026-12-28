@@ -360,6 +360,13 @@ impl BrowserApp {
         let drop_proxy = proxy.clone();
 
         let splash_active = store.settings.show_intro;
+        let resolved_boot_theme = state::resolve_ui_theme(&store.settings.ui_theme);
+        let (boot_rgb, _, _) = state::ui_theme_palette_rgb(resolved_boot_theme);
+        let chrome_boot_js = format!(
+            "window.__STRYX_BOOT_INTRO = {}; window.__STRYX_BOOT_THEME = {};",
+            if splash_active { "true" } else { "false" },
+            serde_json::to_string(resolved_boot_theme).unwrap_or_else(|_| "\"dark\"".into()),
+        );
 
         let chrome = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_bounds(make_rect(0.0, 0.0, win_w, win_h))
@@ -367,7 +374,8 @@ impl BrowserApp {
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(chrome_dir.clone(), req)
             })
-            .with_background_color((11, 12, 14, 255))
+            .with_background_color((boot_rgb.0, boot_rgb.1, boot_rgb.2, 255))
+            .with_initialization_script(&chrome_boot_js)
             .with_url(&format!("{INTERNAL_ORIGIN}/chrome"))
             .with_drag_drop_handler(move |ev| {
                 if let wry::DragDropEvent::Drop { paths, .. } = ev {

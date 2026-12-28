@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>STRYX Chrome</title>
-  <script>(function(){try{var t=localStorage.getItem("stryx_ui_theme")||"dark";document.documentElement.dataset.uiTheme=t;var a=localStorage.getItem("stryx_ui_accent");if(a){var c=a.replace("#","");if(c.length===6){var e=(t==="light"&&a.toLowerCase()==="#ffffff")?"#141519":a;var ec=e.replace("#","");document.documentElement.style.setProperty("--accent",e);document.documentElement.style.setProperty("--accent-rgb",(parseInt(ec.slice(0,2),16)||20)+", "+(parseInt(ec.slice(2,4),16)||21)+", "+(parseInt(ec.slice(4,6),16)||25));}}}catch(e){}})();</script>
+  <script>(function(){try{var t=window.__STRYX_BOOT_THEME||localStorage.getItem("stryx_ui_theme")||"dark";document.documentElement.dataset.uiTheme=t;if(window.__STRYX_BOOT_INTRO===true){document.documentElement.classList.add("boot-splash");}var a=localStorage.getItem("stryx_ui_accent");if(a){var c=a.replace("#","");if(c.length===6){var e=(t==="light"&&a.toLowerCase()==="#ffffff")?"#141519":a;var ec=e.replace("#","");document.documentElement.style.setProperty("--accent",e);document.documentElement.style.setProperty("--accent-rgb",(parseInt(ec.slice(0,2),16)||20)+", "+(parseInt(ec.slice(2,4),16)||21)+", "+(parseInt(ec.slice(4,6),16)||25));}}}catch(e){}})();</script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="/chrome.css">
 </head>
@@ -46,7 +46,7 @@
     <div class="tabbar-actions">
       <button class="version-pill" id="versionPill" title="Mises à jour">
         <span class="ver-mark" id="versionMark" aria-hidden="true"></span>
-        <span id="versionText">0.9.7</span>
+        <span id="versionText">0.9.8</span>
         <span class="update-dot" id="updateDot"></span>
       </button>
       <button class="icon-btn" id="cmdBtn" title="Commande rapide (Ctrl+K)">
