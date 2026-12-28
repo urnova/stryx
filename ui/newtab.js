@@ -266,7 +266,7 @@
     const wizOpen = document.body.classList.contains("wizard-open");
     const isChar = theme.startsWith("anime-") || (stage.charConfigs[theme] && stage.charConfigs[theme].mode === 0.0);
     const isPhoto = !isChar && (theme.startsWith("cosmos-") || theme.startsWith("scene-") || theme === "custom" || theme.startsWith("user-"));
-    const isPaper = document.documentElement.dataset.uiTheme === "light" && isChar;
+    const isPaper = false; // Dark home backdrop kept for all UI themes (light paper mode deferred)
     document.body.className = `theme-${theme}${isChar ? " is-character-theme" : ""}${isPhoto ? " is-photo-theme" : ""}${animationsPaused ? " paused" : ""}${wizOpen ? " wizard-open" : ""}`;
     const themeKey = `${theme}|${settings.custom_wallpaper_path || ""}|${settings.custom_wallpaper_closed_path || ""}|${settings.custom_animated}`;
     if (force || themeKey !== lastAppliedThemeKey) {

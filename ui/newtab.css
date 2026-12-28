@@ -50,29 +50,18 @@ html, body {
 body.theme-custom .right-fade {
   background: linear-gradient(90deg, rgba(var(--fade-rgb), 0.2) 0%, rgba(var(--fade-rgb), 0.5) 48%, rgba(var(--fade-rgb), 0.82) 100%);
 }
-/* Light UI Theme:
-   - Character themes (manga ink portraits): crisp #f2f3f5 paper white backdrop with black outlines untouched & black ink particles!
-   - Cosmos / Scenic photo themes: stay deep #07080a dark so space & night photography never break! */
-[data-ui-theme="light"] body.is-character-theme .bg-stage {
-  background: #f2f3f5;
-}
-[data-ui-theme="light"] body.is-character-theme .right-fade {
-  background: linear-gradient(90deg, rgba(242, 243, 245, 0) 0%, rgba(242, 243, 245, 0) 42%, rgba(242, 243, 245, 0.42) 60%, rgba(242, 243, 245, 0.80) 80%, rgba(242, 243, 245, 0.94) 100%);
-}
-[data-ui-theme="light"] body.is-character-theme .astral-logo-themed {
-  filter: brightness(0);
-  opacity: 0.85;
-}
-[data-ui-theme="light"] body:not(.is-character-theme) .bg-stage {
+/* Home stage stays dark (#07080a) across all UI themes (white paper mode deferred). */
+[data-ui-theme="light"] .bg-stage {
   background: #07080a;
 }
-[data-ui-theme="light"] body:not(.is-character-theme) .right-fade {
+[data-ui-theme="light"] .right-fade {
   background: linear-gradient(90deg, rgba(7, 8, 10, 0) 0%, rgba(7, 8, 10, 0) 42%, rgba(7, 8, 10, 0.42) 60%, rgba(7, 8, 10, 0.78) 80%, rgba(7, 8, 10, 0.90) 100%);
 }
-[data-ui-theme="light"] body:not(.is-character-theme) .hero,
-[data-ui-theme="light"] body:not(.is-character-theme) .clock-box,
-[data-ui-theme="light"] body:not(.is-character-theme) .bottom-bar,
-[data-ui-theme="light"] body:not(.is-character-theme) .media-dock {
+[data-ui-theme="light"] .hero,
+[data-ui-theme="light"] .clock-box,
+[data-ui-theme="light"] .bottom-bar,
+[data-ui-theme="light"] .bottom-left-controls,
+[data-ui-theme="light"] .media-dock {
   --bg-surface: rgba(18, 20, 26, 0.96);
   --bg-card: rgba(18, 20, 26, 0.92);
   --bg-card-hover: rgba(28, 30, 38, 0.96);
@@ -88,12 +77,14 @@ body.theme-custom .right-fade {
   --hover-bg: rgba(255, 255, 255, 0.08);
   --hover-bg-strong: rgba(255, 255, 255, 0.15);
   --subtle-bg: rgba(255, 255, 255, 0.05);
+  --toggle-off: rgba(255, 255, 255, 0.16);
+  --toggle-knob: #e2e8f0;
   --shadow-pop: 0 22px 52px rgba(0, 0, 0, 0.68);
   --accent: #ffffff;
   --accent-rgb: 255, 255, 255;
   --accent-ink: #0f1013;
 }
-[data-ui-theme="light"] body:not(.is-character-theme) .bottom-bar .astral-logo-themed {
+[data-ui-theme="light"] .bottom-bar .astral-logo-themed {
   filter: brightness(0) invert(1);
 }
 body.theme-cosmos-blackhole .right-fade,

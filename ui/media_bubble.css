@@ -27,10 +27,10 @@ html, body {
 .mb-main-row {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
-  padding-right: 30px;
+  padding-right: 0;
   opacity: 1;
   transform: scale(1);
   transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -239,18 +239,22 @@ html, body {
 .mb-btn.primary svg { width: 15px; height: 15px; }
 
 .mb-win-actions {
-  position: absolute;
-  top: 5px;
-  right: 6px;
-  display: inline-flex;
+  position: static;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+  margin-left: 2px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
 }
 .mb-mini-btn,
 .mb-close {
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
   color: var(--text-muted);
   font-size: 13px;
   line-height: 1;
