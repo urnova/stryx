@@ -242,6 +242,7 @@ pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'stat
     Response::builder()
         .status(status)
         .header(CONTENT_TYPE, mime)
+        .header("X-Content-Type-Options", "nosniff")
         .body(body)
         .unwrap()
 }
@@ -289,12 +290,14 @@ fn sniff_media_mime(bytes: &[u8]) -> &'static str {
 
 pub fn display_to_internal_url(input: &str) -> Option<String> {
     let trimmed = input.trim();
-    if let Some(rest) = trimmed.strip_prefix("stryx://") {
+    if trimmed.get(..8).map_or(false, |p| p.eq_ignore_ascii_case("stryx://")) {
+        let rest = &trimmed[8..];
         let (path_part, hash_part) = match rest.split_once('#') {
             Some((p, h)) => (p.trim_end_matches('/'), format!("#{h}")),
             None => (rest.trim_end_matches('/'), String::new()),
         };
-        let route = match path_part {
+        let path_lc = path_part.to_ascii_lowercase();
+        let route = match path_lc.as_str() {
             "" | "newtab" | "home" => "/newtab",
             "settings" => "/settings",
             "updates" => "/settings#updates",
@@ -388,7 +391,8 @@ fn convert_local_path_to_file_url(raw: &str) -> Option<String> {
     let is_unc = looks_like_unc_path(path_part);
     let candidate_path = std::path::Path::new(path_part);
 
-    if is_drive || is_unc || (candidate_path.exists() && candidate_path.is_file()) {
+    let has_separator = path_part.contains('/') || path_part.contains('\\');
+    if is_drive || is_unc || (has_separator && candidate_path.exists() && candidate_path.is_file()) {
         let abs_path = if candidate_path.is_absolute() {
             candidate_path.to_path_buf()
         } else {
@@ -416,20 +420,21 @@ pub fn resolve_omnibox_input(input: &str, settings: &crate::state::Settings) -> 
     if let Some(internal) = display_to_internal_url(trimmed) {
         return internal;
     }
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        if settings.https_only && trimmed.starts_with("http://") && !trimmed.starts_with("http://localhost") && !trimmed.starts_with("http://127.0.0.1") && !trimmed.starts_with(INTERNAL_ORIGIN) {
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        if settings.https_only && lower.starts_with("http://") && !lower.starts_with("http://localhost") && !lower.starts_with("http://127.0.0.1") && !lower.starts_with(INTERNAL_ORIGIN) {
             return format!("https://{}", &trimmed["http://".len()..]);
         }
         return trimmed.to_string();
     }
-    if trimmed.starts_with("file://") {
+    if lower.starts_with("file://") {
         let normalized = trimmed.replace('\\', "/").replace(' ', "%20");
         return normalized;
     }
-    if trimmed.eq_ignore_ascii_case("about:blank")
-        || trimmed.starts_with("view-source:")
-        || trimmed.starts_with("data:")
-        || trimmed.starts_with("chrome-extension:")
+    if lower == "about:blank"
+        || lower.starts_with("view-source:")
+        || lower.starts_with("data:")
+        || lower.starts_with("chrome-extension:")
     {
         return trimmed.to_string();
     }
@@ -441,7 +446,11 @@ pub fn resolve_omnibox_input(input: &str, settings: &crate::state::Settings) -> 
             || trimmed.eq_ignore_ascii_case("localhost")
             || trimmed.starts_with("localhost:"));
     if looks_like_host {
-        let scheme = if trimmed.starts_with("localhost") || trimmed.starts_with("127.0.0.1") {
+        let scheme = if trimmed.starts_with("localhost")
+            || trimmed.starts_with("127.0.0.1")
+            || trimmed.starts_with("192.168.")
+            || trimmed.starts_with("10.")
+        {
             "http"
         } else {
             "https"
@@ -514,6 +523,20 @@ mod tests {
         assert_eq!(
             local_file_display_title("file:///C:/Users/test/Mon%20Rapport%20(1).pdf"),
             Some("Mon Rapport (1).pdf".into())
+        );
+    }
+
+    #[test]
+    fn omnibox_case_insensitive_schemes() {
+        let s = crate::state::Settings::default();
+        assert_eq!(resolve_omnibox_input("HTTPS://Example.com", &s), "HTTPS://Example.com");
+        assert_eq!(
+            display_to_internal_url("STRYX://Settings"),
+            Some("http://stryx.localhost/settings".into())
+        );
+        assert_eq!(
+            resolve_omnibox_input("192.168.1.1:8080", &s),
+            "http://192.168.1.1:8080"
         );
     }
 
