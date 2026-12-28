@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![recursion_limit = "256"]
 
 mod adblock;
 mod browser_import;
@@ -18,23 +19,24 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tao::dpi::LogicalSize;
+use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::windows::WindowBuilderExtWindows;
 use tao::window::{Icon, ResizeDirection, WindowBuilder};
 use tabs::{BrowserApp, MediaSession, UserEvent};
 use updater::UpdaterState;
-use windows::Win32::Foundation::{COLORREF, HWND};
+use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWMWCP_ROUND,
+    DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
 };
 use windows::Win32::Graphics::Gdi::{CreateSolidBrush, SetWindowRgn};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongW, LoadImageW, SendMessageW, SetClassLongPtrW, SetLayeredWindowAttributes,
-    SetWindowLongW, GCLP_HBRBACKGROUND, GWL_EXSTYLE, ICON_BIG, ICON_SMALL, IMAGE_ICON,
-    LR_DEFAULTSIZE, LR_LOADFROMFILE, LWA_ALPHA, WM_SETICON, WS_EX_LAYERED,
+    GetCursorPos, GetWindowLongW, GetWindowRect, IsWindow, LoadImageW, SendMessageW,
+    SetClassLongPtrW, SetLayeredWindowAttributes, SetWindowLongW, GCLP_HBRBACKGROUND, GWL_EXSTYLE,
+    ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTSIZE, LR_LOADFROMFILE, LWA_ALPHA, WM_SETICON,
+    WS_EX_LAYERED,
 };
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
@@ -56,6 +58,11 @@ fn main() {
         .find_map(|a| a.strip_prefix("--profile=").map(|s| s.to_string()));
     let force_new_window = raw_args.iter().any(|a| a == "--new-window");
     let start_incognito = raw_args.iter().any(|a| a == "--incognito");
+    let win_pos: Option<(i32, i32)> = raw_args.iter().find_map(|a| {
+        let rest = a.strip_prefix("--win-pos=")?;
+        let (xs, ys) = rest.split_once(',')?;
+        Some((xs.parse::<i32>().ok()?, ys.parse::<i32>().ok()?))
+    });
     let startup_urls: Vec<String> = raw_args
         .iter()
         .filter(|a| !a.starts_with("--"))
@@ -76,10 +83,12 @@ fn main() {
 
     jumplist::set_browser_app_id();
 
-    // Single-instance forwarding when opening local .html / .pdf / URLs or --incognito while STRYX is already running
+    let is_secondary_window = force_new_window;
+
+    // Single-instance forwarding: ALWAYS wake existing primary STRYX instance if running
+    // (even with no CLI args!) so relaunching from taskbar/desktop never spawns duplicate tray icons.
     if profile_arg.is_none()
-        && !force_new_window
-        && (!startup_urls.is_empty() || start_incognito)
+        && !is_secondary_window
         && try_forward_to_running_instance(&store.data_dir, &startup_urls, start_incognito)
     {
         return;
@@ -87,13 +96,6 @@ fn main() {
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
-
-    // Start local loopback IPC listener only for default profile so multiple profiles run independently
-    let lock_path = if profile_arg.is_none() {
-        start_single_instance_listener(&store.data_dir, proxy.clone())
-    } else {
-        None
-    };
 
     let icon = load_window_icon();
 
@@ -109,6 +111,22 @@ fn main() {
 
     let window = wb.build(&event_loop).expect("Failed to create main window");
     let main_win_id = window.id();
+    if let Some((px, py)) = win_pos {
+        window.set_outer_position(PhysicalPosition::new(px, py));
+    }
+
+    // Register loopback IPC listener for ALL browser windows (multi-window tab merge/tear-off).
+    // Only the primary default-profile window claims `instance.lock` & the system tray icon!
+    let main_hwnd_val = {
+        use tao::platform::windows::WindowExtWindows;
+        window.hwnd() as isize
+    };
+    let (lock_path, win_reg_path) = start_window_ipc_listener(
+        &store.data_dir,
+        main_hwnd_val,
+        profile_arg.is_none() && !is_secondary_window,
+        proxy.clone(),
+    );
 
     // Eliminate white background flashes & apply Windows 11 rounded chrome matching user's UI theme!
     let initial_ui_theme = state::resolve_ui_theme(&store.settings.ui_theme);
@@ -158,8 +176,10 @@ fn main() {
         .expect("Failed to create media bubble window");
     apply_bubble_window_style(&media_bubble_win, initial_bgr, initial_dark);
 
-    // Register native Windows System Tray icon (hidden icons area `^` in taskbar)
-    tray::start_system_tray(proxy.clone());
+    // Register native Windows System Tray icon ONLY on the primary browser window (no duplicate icons!)
+    if !is_secondary_window {
+        tray::start_system_tray(proxy.clone());
+    }
 
     let mut app = BrowserApp::new(
         window,
@@ -186,12 +206,12 @@ fn main() {
         }
         let mut count = 0u32;
         loop {
-            std::thread::sleep(Duration::from_secs(5));
+            std::thread::sleep(Duration::from_secs(2));
             count = count.wrapping_add(1);
             if ticker_proxy.send_event(UserEvent::PruneMedia).is_err() {
                 break;
             }
-            if count % 6 == 0 && ticker_proxy.send_event(UserEvent::Tick).is_err() {
+            if count % 15 == 0 && ticker_proxy.send_event(UserEvent::Tick).is_err() {
                 break;
             }
         }
@@ -219,7 +239,7 @@ fn main() {
                 }
                 match event {
                     WindowEvent::CloseRequested => {
-                        if app.store.settings.run_in_background {
+                        if app.store.settings.run_in_background && !is_secondary_window {
                             app.flush_dirty_state(true);
                             app.close_panel();
                             app.close_ext_popup();
@@ -229,9 +249,14 @@ fn main() {
                             app.flush_dirty_state(true);
                             app.persist_session();
                             app.cleanup_incognito();
-                            tray::remove_system_tray();
+                            if !is_secondary_window {
+                                tray::remove_system_tray();
+                            }
                             if let Some(lp) = &lock_path {
                                 let _ = std::fs::remove_file(lp);
+                            }
+                            if let Some(wp) = &win_reg_path {
+                                let _ = std::fs::remove_file(wp);
                             }
                             *control_flow = ControlFlow::Exit;
                         }
@@ -262,12 +287,38 @@ fn main() {
             }
             Event::UserEvent(user_ev) => match user_ev {
                 UserEvent::Ipc { raw } => {
-                    handle_ipc(&mut app, &raw, control_flow, lock_path.as_deref());
+                    handle_ipc(
+                        &mut app,
+                        &raw,
+                        control_flow,
+                        lock_path.as_deref(),
+                        win_reg_path.as_deref(),
+                        is_secondary_window,
+                    );
+                }
+                UserEvent::AttachTab { url, title, incognito, pinned } => {
+                    let resolved = protocol::resolve_omnibox_input(&url, &app.store.settings);
+                    let id = app.create_tab(resolved, incognito, true);
+                    if let Some(t) = app.tabs.iter_mut().find(|t| t.id == id) {
+                        if !title.is_empty() {
+                            t.title = title;
+                        }
+                        if pinned {
+                            t.pinned = true;
+                        }
+                    }
+                    app.window.set_visible(true);
+                    app.window.set_minimized(false);
+                    app.window.set_focus();
+                    app.push_chrome_state();
+                    app.session_dirty = true;
                 }
                 UserEvent::OpenExternalArgs(urls) => {
                     let count = urls.len();
                     for (idx, raw_u) in urls.into_iter().enumerate() {
-                        if raw_u == "__STRYX_INCOGNITO__" {
+                        if raw_u == "__STRYX_SHOW__" {
+                            continue;
+                        } else if raw_u == "__STRYX_INCOGNITO__" {
                             app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), true, idx + 1 == count);
                         } else {
                             let resolved = protocol::resolve_omnibox_input(&raw_u, &app.store.settings);
@@ -356,10 +407,36 @@ fn main() {
                 UserEvent::HidePanel { seq } => {
                     app.finish_hide_panel(seq);
                 }
-                UserEvent::OpenContextMenu { x, y, link_url, is_tab, tab_id, is_newtab } => {
+                UserEvent::OpenContextMenu {
+                    x,
+                    y,
+                    link_url,
+                    image_url,
+                    selected_text,
+                    is_editable,
+                    is_tab,
+                    tab_id,
+                    is_newtab,
+                } => {
                     let (in_l, in_t, _, _) = app.content_insets();
                     let (ax, ay) = if is_tab { (x, y) } else { (x + in_l, y + in_t) };
-                    app.open_context_menu(ax, ay, link_url, is_tab, tab_id, is_newtab);
+                    let mode = if is_tab { "tab_context" } else { "context" };
+                    let has_clip = read_clipboard_text().map(|s| !s.is_empty()).unwrap_or(false);
+                    app.open_custom_context_menu(
+                        mode,
+                        tabs::ContextMenuPayload {
+                            x: ax,
+                            y: ay,
+                            link_url,
+                            image_url,
+                            selected_text,
+                            is_editable,
+                            is_tab,
+                            tab_id,
+                            is_newtab,
+                            has_clipboard: has_clip,
+                        },
+                    );
                 }
                 UserEvent::ExtensionAddResult {
                     ok,
@@ -455,9 +532,14 @@ fn main() {
                     app.flush_dirty_state(true);
                     app.persist_session();
                     app.cleanup_incognito();
-                    tray::remove_system_tray();
+                    if !is_secondary_window {
+                        tray::remove_system_tray();
+                    }
                     if let Some(lp) = &lock_path {
                         let _ = std::fs::remove_file(lp);
+                    }
+                    if let Some(wp) = &win_reg_path {
+                        let _ = std::fs::remove_file(wp);
                     }
                     *control_flow = ControlFlow::Exit;
                 }
@@ -476,6 +558,8 @@ fn handle_ipc(
     raw: &str,
     control_flow: &mut ControlFlow,
     lock_path: Option<&Path>,
+    win_reg_path: Option<&Path>,
+    is_secondary_window: bool,
 ) {
     let Ok(val) = serde_json::from_str::<Value>(raw) else {
         return;
@@ -703,6 +787,193 @@ fn handle_ipc(
             let y = val.get("y").and_then(|v| v.as_f64()).unwrap_or(42.0);
             app.open_context_menu(x, y, None, true, Some(tab_id), false);
         }
+        "open_chrome_context_menu" => {
+            let kind = val.get("kind").and_then(|v| v.as_str()).unwrap_or("chrome");
+            let x = val.get("x").and_then(|v| v.as_f64()).unwrap_or(180.0);
+            let y = val.get("y").and_then(|v| v.as_f64()).unwrap_or(48.0);
+            let sel = val.get("selectedText").and_then(|v| v.as_str()).map(|s| s.to_string()).filter(|s| !s.is_empty());
+            let has_clip = read_clipboard_text().map(|s| !s.is_empty()).unwrap_or(false);
+            let mode = if kind == "edit" { "edit_context" } else { "chrome_context" };
+            app.open_custom_context_menu(
+                mode,
+                tabs::ContextMenuPayload {
+                    x,
+                    y,
+                    selected_text: sel,
+                    is_editable: kind == "edit",
+                    has_clipboard: has_clip,
+                    ..Default::default()
+                },
+            );
+        }
+        "context_action" => {
+            let action = val.get("action").and_then(|v| v.as_str()).unwrap_or("");
+            let value = val.get("value").and_then(|v| v.as_str()).unwrap_or("");
+            let target_chrome = val.get("chrome").and_then(|v| v.as_bool()).unwrap_or(false);
+            app.close_panel();
+            match action {
+                "copy_text" => {
+                    if !value.is_empty() {
+                        write_clipboard_text(value);
+                    } else if target_chrome {
+                        let _ = app.chrome.evaluate_script("window.__stryxOmniEdit && window.__stryxOmniEdit('copy');");
+                    } else if let Some(wv) = app.tabs.iter().find(|t| t.id == app.active_tab_id).and_then(|t| t.webview.as_ref()) {
+                        let _ = wv.evaluate_script("document.execCommand('copy');");
+                    }
+                }
+                "cut" => {
+                    if target_chrome {
+                        if !value.is_empty() { write_clipboard_text(value); }
+                        let _ = app.chrome.evaluate_script("window.__stryxOmniEdit && window.__stryxOmniEdit('cut');");
+                    } else if let Some(wv) = app.tabs.iter().find(|t| t.id == app.active_tab_id).and_then(|t| t.webview.as_ref()) {
+                        let _ = wv.evaluate_script("document.execCommand('cut');");
+                    }
+                }
+                "paste" | "paste_and_go" => {
+                    if let Some(clip) = read_clipboard_text() {
+                        if action == "paste_and_go" {
+                            let resolved = protocol::resolve_omnibox_input(&clip, &app.store.settings);
+                            app.navigate_active(&resolved);
+                        } else if target_chrome {
+                            let js_val = serde_json::to_string(&clip).unwrap_or_else(|_| "\"\"".into());
+                            let _ = app.chrome.evaluate_script(&format!("window.__stryxOmniEdit && window.__stryxOmniEdit('paste', {js_val});"));
+                        } else if let Some(wv) = app.tabs.iter().find(|t| t.id == app.active_tab_id).and_then(|t| t.webview.as_ref()) {
+                            let js_val = serde_json::to_string(&clip).unwrap_or_else(|_| "\"\"".into());
+                            let _ = wv.evaluate_script(&format!(
+                                "(function(t){{var a=document.activeElement;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')){{var s=a.selectionStart||0,e=a.selectionEnd||0;a.setRangeText(t,s,e,'end');a.dispatchEvent(new Event('input',{{bubbles:true}}));}}else{{document.execCommand('insertText',false,t);}}}})({js_val});"
+                            ));
+                        }
+                    }
+                }
+                "select_all" => {
+                    if target_chrome {
+                        let _ = app.chrome.evaluate_script("window.__stryxOmniEdit && window.__stryxOmniEdit('select_all');");
+                    } else if let Some(wv) = app.tabs.iter().find(|t| t.id == app.active_tab_id).and_then(|t| t.webview.as_ref()) {
+                        let _ = wv.evaluate_script("document.execCommand('selectAll');");
+                    }
+                }
+                "search_selection" => {
+                    if !value.trim().is_empty() {
+                        let url = app.store.settings.search_url(value.trim());
+                        app.create_tab(url, false, true);
+                    }
+                }
+                "lens_image" => {
+                    if value.starts_with("http://") || value.starts_with("https://") {
+                        let enc = url::form_urlencoded::byte_serialize(value.as_bytes()).collect::<String>();
+                        app.create_tab(format!("https://lens.google.com/uploadbyurl?url={enc}"), false, true);
+                    }
+                }
+                _ => {}
+            }
+        }
+        "set_audio_eq" => {
+            if let Some(preset) = val.get("preset").and_then(|v| v.as_str()) {
+                if preset != "custom" {
+                    app.store.settings.audio_eq.preset = preset.to_string();
+                    app.store.settings.audio_eq.bands = state::eq_preset_bands(preset);
+                    if preset != "flat" {
+                        app.store.settings.audio_eq.enabled = true;
+                    }
+                }
+            }
+            if let Some(en) = val.get("enabled").and_then(|v| v.as_bool()) {
+                app.store.settings.audio_eq.enabled = en;
+            }
+            if let Some(bal) = val.get("balance").and_then(|v| v.as_f64()) {
+                app.store.settings.audio_eq.balance = bal;
+            }
+            if let Some(g) = val.get("gain").and_then(|v| v.as_f64()) {
+                app.store.settings.audio_eq.gain = g;
+            }
+            if let Some(arr) = val.get("bands").and_then(|v| v.as_array()) {
+                if arr.len() == 5 {
+                    for (i, item) in arr.iter().enumerate() {
+                        if let Some(n) = item.as_f64() {
+                            app.store.settings.audio_eq.bands[i] = n;
+                        }
+                    }
+                    if val.get("preset").is_none() {
+                        app.store.settings.audio_eq.preset = "custom".into();
+                    }
+                    app.store.settings.audio_eq.enabled = true;
+                }
+            }
+            if val.get("reset").and_then(|v| v.as_bool()).unwrap_or(false) {
+                app.store.settings.audio_eq = state::AudioEqSettings::default();
+            }
+            app.store.settings.audio_eq.normalize();
+            app.store.save_settings();
+            app.apply_audio_eq_to_all_tabs();
+            app.push_chrome_state();
+            app.push_panel_state();
+        }
+        "google_accounts_detected" => {
+            if let Some(arr) = val.get("accounts").and_then(|v| v.as_array()) {
+                let mut changed = false;
+                for (idx, item) in arr.iter().enumerate() {
+                    let email = item.get("email").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                    let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                    let avatar = item.get("avatar_url").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                    if email.is_empty() && name.is_empty() && avatar.is_empty() {
+                        continue;
+                    }
+                    let auth_index = item.get("auth_index").and_then(|v| v.as_u64()).unwrap_or(idx as u64) as usize;
+                    if !email.is_empty() {
+                        if let Some(existing) = app.store.settings.google_accounts.iter_mut().find(|a| a.email.eq_ignore_ascii_case(&email)) {
+                            if !name.is_empty() && existing.name != name { existing.name = name.clone(); changed = true; }
+                            if !avatar.is_empty() && existing.avatar_url != avatar { existing.avatar_url = avatar.clone(); changed = true; }
+                            if existing.auth_index != auth_index { existing.auth_index = auth_index; changed = true; }
+                        } else {
+                            app.store.settings.google_accounts.push(state::GoogleAccountInfo {
+                                name: if name.is_empty() { email.clone() } else { name.clone() },
+                                email: email.clone(),
+                                avatar_url: avatar.clone(),
+                                auth_index,
+                            });
+                            changed = true;
+                        }
+                    } else if !avatar.is_empty() && app.store.settings.account_avatar_url.as_deref() != Some(avatar.as_str()) {
+                        app.store.settings.account_avatar_url = Some(avatar.clone());
+                        changed = true;
+                    }
+                    if idx == 0 {
+                        if app.store.settings.account_provider.is_none() {
+                            app.store.settings.account_provider = Some("google".into());
+                            changed = true;
+                        }
+                        if !email.is_empty() && app.store.settings.account_email.as_deref() != Some(email.as_str()) {
+                            app.store.settings.account_email = Some(email);
+                            changed = true;
+                        }
+                        if !name.is_empty() && app.store.settings.account_name.as_deref() != Some(name.as_str()) {
+                            app.store.settings.account_name = Some(name);
+                            changed = true;
+                        }
+                        if !avatar.is_empty() && app.store.settings.account_avatar_url.as_deref() != Some(avatar.as_str()) {
+                            app.store.settings.account_avatar_url = Some(avatar);
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
+                    app.store.save_settings();
+                    app.push_chrome_state();
+                    app.push_panel_state();
+                    app.broadcast_internal_state(false);
+                }
+            }
+        }
+        "add_google_account" => {
+            app.close_panel();
+            app.create_tab("https://accounts.google.com/AddSession?continue=https://myaccount.google.com/".into(), false, true);
+        }
+        "refresh_google_accounts" => {
+            if !app.probe_google_accounts_in_tabs() {
+                app.close_panel();
+                app.create_tab("https://myaccount.google.com/".into(), false, true);
+            }
+        }
         "open_newtab_context_menu" => {
             let x = val.get("x").and_then(|v| v.as_f64()).unwrap_or(300.0);
             let y = val.get("y").and_then(|v| v.as_f64()).unwrap_or(200.0);
@@ -717,6 +988,79 @@ fn handle_ipc(
                 app.reorder_tab(from_id, to_id);
             }
         }
+        "reorder_tab_at" => {
+            if let (Some(from_id), Some(target_id)) = (
+                val.get("fromId").and_then(|v| v.as_u64()),
+                val.get("targetId").and_then(|v| v.as_u64()),
+            ) {
+                let after = val.get("after").and_then(|v| v.as_bool()).unwrap_or(false);
+                app.reorder_tab_at(from_id, target_id, after);
+            }
+        }
+        "detach_or_merge_tab" => {
+            let Some(tab_id) = val.get("tabId").and_then(|v| v.as_u64()) else {
+                return;
+            };
+            let Some(tab_snap) = app
+                .tabs
+                .iter()
+                .find(|t| t.id == tab_id)
+                .map(|t| (t.url.clone(), t.title.clone(), t.incognito, t.pinned))
+            else {
+                return;
+            };
+            let (url, title, incognito, pinned) = tab_snap;
+            let (cursor_x, cursor_y) = get_cursor_screen_pos(
+                val.get("screenX").and_then(|v| v.as_i64()).unwrap_or(200) as i32,
+                val.get("screenY").and_then(|v| v.as_i64()).unwrap_or(200) as i32,
+            );
+            // 1. Try merging into another live STRYX window under the cursor (tab bar top 120px or left 260px)
+            if try_attach_tab_to_window_at(
+                &app.store.data_dir,
+                cursor_x,
+                cursor_y,
+                &url,
+                &title,
+                incognito,
+                pinned,
+            ) {
+                let emptied = app.remove_transferred_tab(tab_id);
+                if emptied {
+                    app.flush_dirty_state(true);
+                    app.cleanup_incognito();
+                    if !is_secondary_window {
+                        tray::remove_system_tray();
+                    }
+                    if let Some(lp) = lock_path {
+                        let _ = std::fs::remove_file(lp);
+                    }
+                    if let Some(wp) = win_reg_path {
+                        let _ = std::fs::remove_file(wp);
+                    }
+                    *control_flow = ControlFlow::Exit;
+                }
+                return;
+            }
+            // 2. Otherwise tear off into a new STRYX window at the drop coordinates!
+            if app.tabs.len() <= 1 {
+                app.window.set_outer_position(PhysicalPosition::new(cursor_x - 160, (cursor_y - 24).max(0)));
+                return;
+            }
+            if let Ok(exe) = std::env::current_exe() {
+                let mut cmd = std::process::Command::new(exe);
+                cmd.arg("--new-window");
+                cmd.arg(format!("--win-pos={},{}", (cursor_x - 160).max(-8), (cursor_y - 22).max(0)));
+                if incognito {
+                    cmd.arg("--incognito");
+                }
+                if !url.is_empty() {
+                    cmd.arg(&url);
+                }
+                if cmd.spawn().is_ok() {
+                    let _ = app.remove_transferred_tab(tab_id);
+                }
+            }
+        }
         "open_dropped_item" => {
             let kind = val.get("kind").and_then(|v| v.as_str()).unwrap_or("text");
             let value = val.get("value").and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -728,6 +1072,19 @@ fn handle_ipc(
                     protocol::resolve_omnibox_input(value, &app.store.settings)
                 };
                 app.create_tab(target, false, true);
+            }
+        }
+        "media_fft" => {
+            let bass = val.get("bass").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 1.0);
+            let mid = val.get("mid").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 1.0);
+            let high = val.get("high").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 1.0);
+            let js = format!("window.__stryxAudioBands && window.__stryxAudioBands({bass:.3}, {mid:.3}, {high:.3});");
+            for tab in &app.tabs {
+                if tab.id == app.active_tab_id && tab.url.starts_with(protocol::INTERNAL_ORIGIN) && !tab.url.contains("/settings") {
+                    if let Some(wv) = &tab.webview {
+                        let _ = wv.evaluate_script(&js);
+                    }
+                }
             }
         }
         "media_state" => {
@@ -1031,7 +1388,10 @@ fn handle_ipc(
             app.store.settings.account_provider = None;
             app.store.settings.account_email = None;
             app.store.settings.account_name = None;
+            app.store.settings.account_avatar_url = None;
+            app.store.settings.google_accounts.clear();
             app.store.save_settings();
+            app.push_chrome_state();
             app.push_panel_state();
             app.broadcast_internal_state(false);
         }
@@ -1214,7 +1574,8 @@ fn handle_ipc(
         }
         "resize_popover" => {
             if let Some(h) = val.get("height").and_then(|v| v.as_f64()) {
-                app.resize_popover(h);
+                let reveal = val.get("reveal").and_then(|v| v.as_bool()).unwrap_or(false);
+                app.resize_popover(h, reveal);
             }
         }
         "pick_template_file" => {
@@ -1302,7 +1663,7 @@ fn handle_ipc(
         }
         "window_maximize" => app.window.set_maximized(!app.window.is_maximized()),
         "window_close" => {
-            if app.store.settings.run_in_background {
+            if app.store.settings.run_in_background && !is_secondary_window {
                 app.flush_dirty_state(true);
                 app.close_panel();
                 app.close_ext_popup();
@@ -1312,9 +1673,14 @@ fn handle_ipc(
                 app.flush_dirty_state(true);
                 app.persist_session();
                 app.cleanup_incognito();
-                tray::remove_system_tray();
+                if !is_secondary_window {
+                    tray::remove_system_tray();
+                }
                 if let Some(lp) = lock_path {
                     let _ = std::fs::remove_file(lp);
+                }
+                if let Some(wp) = win_reg_path {
+                    let _ = std::fs::remove_file(wp);
                 }
                 *control_flow = ControlFlow::Exit;
             }
@@ -1376,7 +1742,14 @@ fn apply_win11_popup_style(window: &tao::window::Window, bgr_color: u32, is_dark
     use tao::platform::windows::WindowExtWindows;
     apply_win11_frame_color(window, bgr_color, is_dark);
     let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
+    let border_bgr: u32 = if is_dark { 0x0046_3d3a } else { 0x00d6_cdc9 };
     unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            &border_bgr as *const _ as *const _,
+            std::mem::size_of::<u32>() as u32,
+        );
         let _ = SetWindowRgn(hwnd, None, true);
     }
 }
@@ -1481,6 +1854,60 @@ fn register_browser_associations_hkcu(exe_path: &Path) {
     }
 }
 
+fn read_clipboard_text() -> Option<String> {
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    const CF_UNICODETEXT: u32 = 13;
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return None;
+        }
+        let result = (|| {
+            let handle = GetClipboardData(CF_UNICODETEXT).ok()?;
+            let hmem = windows::Win32::Foundation::HGLOBAL(handle.0);
+            let ptr = GlobalLock(hmem) as *const u16;
+            if ptr.is_null() {
+                return None;
+            }
+            let mut len = 0usize;
+            while *ptr.add(len) != 0 && len < 65536 {
+                len += 1;
+            }
+            let slice = std::slice::from_raw_parts(ptr, len);
+            let text = String::from_utf16_lossy(slice);
+            let _ = GlobalUnlock(hmem);
+            Some(text)
+        })();
+        let _ = CloseClipboard();
+        result
+    }
+}
+
+fn write_clipboard_text(text: &str) {
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    const CF_UNICODETEXT: u32 = 13;
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let bytes = wide.len() * std::mem::size_of::<u16>();
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return;
+        }
+        let _ = EmptyClipboard();
+        if let Ok(hmem) = GlobalAlloc(GMEM_MOVEABLE, bytes) {
+            let dst = GlobalLock(hmem) as *mut u16;
+            if !dst.is_null() {
+                std::ptr::copy_nonoverlapping(wide.as_ptr(), dst, wide.len());
+                let _ = GlobalUnlock(hmem);
+                let _ = SetClipboardData(CF_UNICODETEXT, Some(windows::Win32::Foundation::HANDLE(hmem.0)));
+            }
+        }
+        let _ = CloseClipboard();
+    }
+}
+
 fn try_forward_to_running_instance(data_dir: &Path, urls: &[String], incognito: bool) -> bool {
     let lock_path = data_dir.join("instance.lock");
     let Ok(raw) = std::fs::read_to_string(&lock_path) else {
@@ -1501,6 +1928,9 @@ fn try_forward_to_running_instance(data_dir: &Path, urls: &[String], incognito: 
     if incognito {
         forwarded.push("__STRYX_INCOGNITO__".into());
     }
+    if forwarded.is_empty() {
+        forwarded.push("__STRYX_SHOW__".into());
+    }
     let msg = json!({ "token": token, "urls": forwarded }).to_string();
     if writeln!(stream, "{msg}").is_err() {
         return false;
@@ -1510,20 +1940,128 @@ fn try_forward_to_running_instance(data_dir: &Path, urls: &[String], incognito: 
     reader.read_line(&mut ack).is_ok() && ack.trim() == "OK"
 }
 
-fn start_single_instance_listener(
+fn get_cursor_screen_pos(fallback_x: i32, fallback_y: i32) -> (i32, i32) {
+    let mut pt = POINT::default();
+    if unsafe { GetCursorPos(&mut pt) }.is_ok() {
+        (pt.x, pt.y)
+    } else {
+        (fallback_x, fallback_y)
+    }
+}
+
+fn try_attach_tab_to_window_at(
     data_dir: &Path,
+    cx: i32,
+    cy: i32,
+    url: &str,
+    title: &str,
+    incognito: bool,
+    pinned: bool,
+) -> bool {
+    let win_dir = data_dir.join("windows");
+    let Ok(entries) = std::fs::read_dir(&win_dir) else {
+        return false;
+    };
+    let self_pid = std::process::id();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(meta) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let pid = meta.get("pid").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+        if pid == 0 || pid == self_pid {
+            continue;
+        }
+        let hwnd_raw = meta.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
+        let port = meta.get("port").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+        let token = meta.get("token").and_then(|v| v.as_str()).unwrap_or("");
+        if hwnd_raw == 0 || port == 0 || token.is_empty() {
+            continue;
+        }
+        let hwnd = HWND(hwnd_raw as *mut std::ffi::c_void);
+        if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+            let _ = std::fs::remove_file(&path);
+            continue;
+        }
+        let mut rect = RECT::default();
+        if unsafe { GetWindowRect(hwnd, &mut rect) }.is_err() {
+            continue;
+        }
+        let in_window = cx >= rect.left && cx <= rect.right && cy >= rect.top && cy <= rect.bottom;
+        let in_tab_zone = in_window && (cy <= rect.top + 120 || cx <= rect.left + 260);
+        if !in_tab_zone {
+            continue;
+        }
+        let payload = json!({
+            "token": token,
+            "type": "attach_tab",
+            "url": url,
+            "title": title,
+            "incognito": incognito,
+            "pinned": pinned
+        });
+        if let Ok(mut stream) = TcpStream::connect_timeout(
+            &format!("127.0.0.1:{port}").parse().unwrap(),
+            Duration::from_millis(280),
+        ) {
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
+            let _ = writeln!(stream, "{}", payload);
+            let mut reader = BufReader::new(stream);
+            let mut ack = String::new();
+            if reader.read_line(&mut ack).is_ok() && ack.trim() == "OK" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn start_window_ipc_listener(
+    data_dir: &Path,
+    hwnd_val: isize,
+    claim_primary_lock: bool,
     proxy: tao::event_loop::EventLoopProxy<UserEvent>,
-) -> Option<PathBuf> {
-    let listener = TcpListener::bind("127.0.0.1:0").ok()?;
-    let port = listener.local_addr().ok()?.port();
+) -> (Option<PathBuf>, Option<PathBuf>) {
+    let Ok(listener) = TcpListener::bind("127.0.0.1:0") else {
+        return (None, None);
+    };
+    let Ok(addr) = listener.local_addr() else {
+        return (None, None);
+    };
+    let port = addr.port();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(42);
-    let token = format!("{:x}-{}", nonce, std::process::id());
-    let lock_path = data_dir.join("instance.lock");
-    let _ = std::fs::write(&lock_path, format!("{port}:{token}"));
-    let expected = token.clone();
+    let pid = std::process::id();
+    let token = format!("{:x}-{}", nonce, pid);
+
+    let lock_path = if claim_primary_lock {
+        let lp = data_dir.join("instance.lock");
+        let _ = std::fs::write(&lp, format!("{port}:{token}"));
+        Some(lp)
+    } else {
+        None
+    };
+
+    let win_dir = data_dir.join("windows");
+    let _ = std::fs::create_dir_all(&win_dir);
+    let win_reg_path = win_dir.join(format!("win-{pid}.json"));
+    let meta = json!({
+        "pid": pid,
+        "hwnd": hwnd_val as i64,
+        "port": port,
+        "token": token
+    });
+    let _ = std::fs::write(&win_reg_path, meta.to_string());
+
+    let expected = token;
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let mut reader = BufReader::new(stream.try_clone().unwrap_or(stream));
@@ -1532,6 +2070,13 @@ fn start_single_instance_listener(
                 if let Ok(val) = serde_json::from_str::<Value>(&line) {
                     if val.get("token").and_then(|v| v.as_str()) == Some(expected.as_str()) {
                         match val.get("type").and_then(|v| v.as_str()) {
+                            Some("attach_tab") => {
+                                let url = val.get("url").and_then(|v| v.as_str()).unwrap_or("stryx://newtab").to_string();
+                                let title = val.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                                let incognito = val.get("incognito").and_then(|v| v.as_bool()).unwrap_or(false);
+                                let pinned = val.get("pinned").and_then(|v| v.as_bool()).unwrap_or(false);
+                                let _ = proxy.send_event(UserEvent::AttachTab { url, title, incognito, pinned });
+                            }
                             Some("external_media_state") => {
                                 if let Some(src_val) = val.get("source") {
                                     if let Ok(src) = serde_json::from_value::<media_hub::ExternalMediaSource>(src_val.clone()) {
@@ -1561,7 +2106,7 @@ fn start_single_instance_listener(
             }
         }
     });
-    Some(lock_path)
+    (lock_path, Some(win_reg_path))
 }
 
 
@@ -1713,7 +2258,18 @@ fn run_web_app_window(
             }
             return;
         }
-        media_hub::prune_stale_sources(&mut ctx.hub_peers, 9_000);
+        media_hub::prune_stale_sources(&mut ctx.hub_peers, 4_500);
+        if ctx.local_media.is_none() && ctx.hub_peers.is_empty() {
+            if ctx.owns_hub_lock {
+                let _ = std::fs::remove_file(&ctx.hub_lock);
+                ctx.owns_hub_lock = false;
+            }
+            if ctx.bubble_visible {
+                bwin.set_visible(false);
+                ctx.bubble_visible = false;
+            }
+            return;
+        }
         if !ctx.owns_hub_lock {
             let sent_peer = if let Some(m) = &ctx.local_media {
                 media_hub::send_to_lock(
@@ -1736,8 +2292,9 @@ fn run_web_app_window(
             }
         }
         let list = hub_entries(ctx);
-        let has_hidden = list.iter().any(|m| m.window_hidden);
-        let want_show = ctx.bubble_enabled && has_hidden && !ctx.bubble_dismissed;
+        // Only show fallback bubble when a hidden WebApp is ACTIVELY playing!
+        let has_hidden_playing = list.iter().any(|m| m.window_hidden && m.playing);
+        let want_show = ctx.bubble_enabled && has_hidden_playing && !ctx.bubble_dismissed;
         if want_show {
             if !ctx.bubble_visible {
                 pos_bubble(bwin, bwv);
@@ -1861,8 +2418,9 @@ fn run_web_app_window(
         .build_as_child(&bubble_win)
         .expect("Failed to create WebApp media bubble WebView");
 
+    let eq_json = serde_json::to_string(&store.settings.audio_eq).unwrap_or_else(|_| "{}".into());
     let init_js = format!(
-        "window.__STRYX_TAB_ID = 1;\n{}\n{}",
+        "window.__STRYX_TAB_ID = 1;\nwindow.__STRYX_CFG = {{ audioEq: {eq_json} }};\n{}\n{}",
         protocol::MEDIA_BRIDGE_JS,
         protocol::PAGE_TOOLS_JS
     );

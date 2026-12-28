@@ -50,12 +50,34 @@ html, body {
 body.theme-custom .right-fade {
   background: linear-gradient(90deg, rgba(var(--fade-rgb), 0.2) 0%, rgba(var(--fade-rgb), 0.5) 48%, rgba(var(--fade-rgb), 0.82) 100%);
 }
-[data-ui-theme="light"] body.is-character-theme .gl-canvas {
-  filter: invert(1) contrast(1.06);
-  mix-blend-mode: multiply;
+/* Preserve true original artwork colors on EVERY theme (including Light UI theme) — zero invert()! */
+[data-ui-theme="light"] .bg-stage {
+  background: #07080a;
 }
-[data-ui-theme="light"] body.is-photo-theme .right-fade {
-  background: linear-gradient(90deg, rgba(242, 243, 245, 0) 0%, rgba(242, 243, 245, 0.14) 38%, rgba(242, 243, 245, 0.82) 62%, rgba(242, 243, 245, 0.96) 84%);
+[data-ui-theme="light"] .right-fade {
+  background: linear-gradient(90deg, rgba(7, 8, 10, 0) 0%, rgba(7, 8, 10, 0) 42%, rgba(7, 8, 10, 0.42) 60%, rgba(7, 8, 10, 0.78) 80%, rgba(7, 8, 10, 0.90) 100%);
+}
+[data-ui-theme="light"] .hero,
+[data-ui-theme="light"] .clock-box,
+[data-ui-theme="light"] .bottom-bar,
+[data-ui-theme="light"] .media-dock {
+  --text: #f2f3f5;
+  --text-strong: #ffffff;
+  --text-soft: #b8bcc7;
+  --text-muted: #8a909e;
+  --glass-bg: rgba(16, 18, 24, 0.66);
+  --glass-bg-focus: rgba(20, 22, 30, 0.88);
+  --border: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --hover-bg: rgba(255, 255, 255, 0.08);
+  --hover-bg-strong: rgba(255, 255, 255, 0.15);
+  --subtle-bg: rgba(255, 255, 255, 0.05);
+  --accent: #ffffff;
+  --accent-rgb: 255, 255, 255;
+  --accent-ink: #0f1013;
+}
+[data-ui-theme="light"] .bottom-bar .astral-logo-themed {
+  filter: brightness(0) invert(1);
 }
 body.theme-cosmos-blackhole .right-fade,
 body.theme-cosmos-quasar .right-fade,

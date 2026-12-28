@@ -24,6 +24,7 @@
   const omniIcon = document.getElementById("omniIcon");
   const omniIconBtn = document.getElementById("omniIconBtn");
   const installAppBtn = document.getElementById("installAppBtn");
+  const audioMixerBtn = document.getElementById("audioMixerBtn");
   const translateBtn = document.getElementById("translateBtn");
   const bookmarkBtn = document.getElementById("bookmarkBtn");
   const shieldBadge = document.getElementById("shieldBadge");
@@ -47,12 +48,16 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.9.0",
+    version: "0.9.1",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
     accountProvider: null,
     accountEmail: null,
+    accountName: null,
+    accountAvatarUrl: null,
+    audioEqModified: false,
+    hasActiveMedia: false,
     installedExtensions: [],
     edgeFrame: true,
     accent: "#ffffff",
@@ -63,7 +68,7 @@
     bookmarksBarIconsOnly: false,
     verticalTabs: false,
     verticalTabsCollapsed: false,
-    verticalTabsAutoRetract: true,
+    verticalTabsAutoRetract: false,
     sidebarDockEnabled: false,
     sidebarDockSide: "right",
     uiSfxEnabled: false,
@@ -71,7 +76,8 @@
   };
 
   let omniboxFocused = false;
-  let draggingTabId = null;
+  let tabDrag = null;
+  let suppressTabClickUntil = 0;
 
   const iconSparkle = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></svg>`;
   const iconIncognito = `<svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.9" stroke-linecap="round"><path d="M3 12h18"/><path d="M6 12l2-6h8l2 6"/><circle cx="9" cy="17" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>`;
@@ -104,10 +110,18 @@
     return iconSparkle;
   }
 
+  function clearTabDragVisuals() {
+    document.querySelectorAll(".tab.dragging, .tab.drag-over, .tab.drop-before, .tab.drop-after").forEach((n) => {
+      n.classList.remove("dragging", "drag-over", "drop-before", "drop-after");
+    });
+    if (tabDrag && tabDrag.ghost) tabDrag.ghost.remove();
+    dropHint.classList.add("hidden");
+  }
+
   function createTabNode(tab) {
     const el = document.createElement("div");
     el.dataset.tabId = String(tab.id);
-    el.draggable = true;
+    el.draggable = false;
 
     const iconEl = document.createElement("span");
     iconEl.className = "tab-icon";
@@ -140,6 +154,7 @@
     el.appendChild(closeBtn);
 
     el.addEventListener("click", () => {
+      if (Date.now() < suppressTabClickUntil) return;
       sfx("switch");
       send("switch_tab", { tabId: Number(el.dataset.tabId) });
     });
@@ -158,37 +173,113 @@
       });
     });
 
-    // Drag-and-drop reorder
-    el.addEventListener("dragstart", (e) => {
-      draggingTabId = Number(el.dataset.tabId);
-      el.classList.add("dragging");
-      try {
-        e.dataTransfer.setData("application/x-stryx-tab", String(draggingTabId));
-        e.dataTransfer.effectAllowed = "move";
-      } catch (_) {}
+    // Edge-style Pointer Drag Engine: precise before/after reorder + tear-off to new window / merge into another STRYX window
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest(".tab-close") || e.target.closest(".tab-audio-btn")) return;
+      const tabId = Number(el.dataset.tabId);
+      const isVertical = !!el.closest("#vrailList");
+      tabDrag = {
+        tabId,
+        el,
+        pointerId: e.pointerId,
+        isVertical,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        detached: false,
+        targetId: null,
+        after: false,
+        ghost: null
+      };
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
     });
-    el.addEventListener("dragend", () => {
-      draggingTabId = null;
-      document.querySelectorAll(".tab.dragging, .tab.drag-over").forEach((n) => {
-        n.classList.remove("dragging", "drag-over");
+    el.addEventListener("pointermove", (e) => {
+      if (!tabDrag || tabDrag.pointerId !== e.pointerId || tabDrag.el !== el) return;
+      const dx = e.clientX - tabDrag.startX;
+      const dy = e.clientY - tabDrag.startY;
+      if (!tabDrag.active) {
+        if (Math.hypot(dx, dy) < 6) return;
+        tabDrag.active = true;
+        el.classList.add("dragging");
+        const ghost = document.createElement("div");
+        ghost.className = "tab-drag-ghost";
+        ghost.textContent = (el.querySelector(".tab-title")?.textContent || "Onglet").slice(0, 32);
+        document.body.appendChild(ghost);
+        tabDrag.ghost = ghost;
+      }
+      if (tabDrag.ghost) {
+        tabDrag.ghost.style.left = `${e.clientX + 12}px`;
+        tabDrag.ghost.style.top = `${e.clientY - 14}px`;
+      }
+      const stripEl = tabDrag.isVertical ? vrail : tabbar;
+      const sr = stripEl.getBoundingClientRect();
+      const outOfStrip = tabDrag.isVertical
+        ? (e.clientX < sr.left - 34 || e.clientX > sr.right + 44 || e.clientY < sr.top - 40 || e.clientY > sr.bottom + 40)
+        : (e.clientY < sr.top - 36 || e.clientY > sr.bottom + 40 || e.clientX < sr.left - 40 || e.clientX > sr.right + 40);
+
+      document.querySelectorAll(".tab.drop-before, .tab.drop-after").forEach((n) => {
+        n.classList.remove("drop-before", "drop-after");
       });
-    });
-    el.addEventListener("dragover", (e) => {
-      if (draggingTabId !== null && draggingTabId !== Number(el.dataset.tabId)) {
-        e.preventDefault();
-        el.classList.add("drag-over");
+      tabDrag.targetId = null;
+      tabDrag.detached = outOfStrip;
+
+      if (outOfStrip) {
+        dropHintIcon.textContent = "↗";
+        dropHintText.textContent = "Relâcher pour détacher ou fusionner dans une fenêtre STRYX";
+        dropHint.classList.remove("hidden");
+        return;
+      }
+      dropHint.classList.add("hidden");
+
+      const container = tabDrag.isVertical ? vrailList : tabsScroll;
+      const siblings = Array.from(container.querySelectorAll(".tab"));
+      let best = null;
+      let bestDist = Infinity;
+      let bestAfter = false;
+      for (const s of siblings) {
+        const sid = Number(s.dataset.tabId);
+        if (sid === tabDrag.tabId) continue;
+        const r = s.getBoundingClientRect();
+        const center = tabDrag.isVertical ? (r.top + r.height / 2) : (r.left + r.width / 2);
+        const cur = tabDrag.isVertical ? e.clientY : e.clientX;
+        const d = Math.abs(cur - center);
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+          bestAfter = cur >= center;
+        }
+      }
+      if (best) {
+        best.classList.add(bestAfter ? "drop-after" : "drop-before");
+        tabDrag.targetId = Number(best.dataset.tabId);
+        tabDrag.after = bestAfter;
       }
     });
-    el.addEventListener("dragleave", () => el.classList.remove("drag-over"));
-    el.addEventListener("drop", (e) => {
-      const targetId = Number(el.dataset.tabId);
-      el.classList.remove("drag-over");
-      if (draggingTabId !== null && draggingTabId !== targetId) {
-        e.preventDefault();
-        e.stopPropagation();
-        send("reorder_tab", { fromId: draggingTabId, toId: targetId });
+    const finishDrag = (e, cancelled) => {
+      if (!tabDrag || tabDrag.pointerId !== e.pointerId || tabDrag.el !== el) return;
+      const d = tabDrag;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      clearTabDragVisuals();
+      tabDrag = null;
+      if (!d.active || cancelled) return;
+      suppressTabClickUntil = Date.now() + 260;
+      if (d.detached) {
+        send("detach_or_merge_tab", {
+          tabId: d.tabId,
+          screenX: Math.round(e.screenX || 0),
+          screenY: Math.round(e.screenY || 0)
+        });
+      } else if (d.targetId !== null && d.targetId !== d.tabId) {
+        send("reorder_tab_at", {
+          fromId: d.tabId,
+          targetId: d.targetId,
+          after: !!d.after
+        });
       }
-    });
+    };
+    el.addEventListener("pointerup", (e) => finishDrag(e, false));
+    el.addEventListener("pointercancel", (e) => finishDrag(e, true));
 
     el.classList.add("tab-enter");
     el.addEventListener("animationend", () => el.classList.remove("tab-enter"), { once: true });
@@ -247,11 +338,15 @@
   function computeHorizontalDensity() {
     const unpinnedCount = state.tabs.filter((t) => !t.pinned).length;
     if (!unpinnedCount) return "";
+    // Measure from PARENT tabbar width (NEVER tabsScroll.clientWidth, which shrinks to fit content and creates a square-tab feedback loop!)
     const pinnedW = state.tabs.filter((t) => t.pinned).length * 38;
-    const avail = Math.max(120, (tabsScroll.clientWidth || 600) - pinnedW);
+    const actionsEl = tabbar.querySelector(".tabbar-actions");
+    const actionsW = actionsEl ? actionsEl.offsetWidth : 280;
+    const barW = tabbar.clientWidth || window.innerWidth || 1200;
+    const avail = Math.max(220, barW - actionsW - 118 - pinnedW);
     const avg = avail / unpinnedCount;
-    if (avg < 62) return "icon-only";
-    if (avg < 126) return "compact";
+    if (unpinnedCount >= 10 && avg < 62) return "icon-only";
+    if (unpinnedCount >= 5 && avg < 118) return "compact";
     return "";
   }
 
@@ -300,7 +395,7 @@
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => {
       if (!state.verticalTabs) renderTabs();
-    }).observe(tabsScroll);
+    }).observe(tabbar);
   }
 
   // === Edge-style Drag & Drop onto empty tab bar / + button / vertical rail ===
@@ -349,7 +444,7 @@
     if (!el) return;
     let enterDepth = 0;
     el.addEventListener("dragenter", (e) => {
-      if (draggingTabId !== null) return;
+      if (tabDrag !== null) return;
       const hint = extractDropPayload(e.dataTransfer);
       if (!hint) return;
       enterDepth++;
@@ -360,7 +455,7 @@
       dropHint.classList.remove("hidden");
     });
     el.addEventListener("dragover", (e) => {
-      if (draggingTabId !== null) return;
+      if (tabDrag !== null) return;
       const hint = extractDropPayload(e.dataTransfer);
       if (!hint) return;
       e.preventDefault();
@@ -377,7 +472,7 @@
       enterDepth = 0;
       el.classList.remove("drop-active");
       dropHint.classList.add("hidden");
-      if (draggingTabId !== null) return;
+      if (tabDrag !== null) return;
       const payload = extractDropPayload(e.dataTransfer);
       if (!payload || !payload.value) return;
       e.preventDefault();
@@ -440,7 +535,8 @@
     for (const bm of loose) {
       const btn = document.createElement("button");
       btn.className = "bm-pill";
-      btn.title = `${bm.title}\n${bm.url}`;
+      // Short clean tooltip (never long multiline URL cards overlapping native popups!)
+      btn.title = (bm.title || bm.url || "").slice(0, 42);
       try {
         const host = new URL(bm.url).hostname;
         const img = document.createElement("img");
@@ -473,7 +569,7 @@
   function renderDockApps() {
     sidebarDock.classList.toggle("hidden", !state.sidebarDockEnabled);
     document.body.classList.toggle("dock-enabled", !!state.sidebarDockEnabled);
-    document.body.classList.toggle("dock-left", !!state.sidebarDockEnabled && state.sidebarDockSide === "left" && !state.verticalTabs);
+    document.body.classList.toggle("dock-left", !!state.sidebarDockEnabled && state.sidebarDockSide === "left");
     if (!state.sidebarDockEnabled) return;
     const apps = Array.isArray(state.webApps) ? state.webApps.slice(0, 8) : [];
     const sig = apps.map((a) => a.id).join(",");
@@ -536,11 +632,24 @@
     if (histTop) histTop.classList.toggle("hidden", dockOn);
     if (vrailGear) vrailGear.classList.toggle("hidden", dockOn);
 
-    // Active profile avatar badge
+    // Active Google photo OR profile avatar badge
     const prof = state.activeProfile;
+    const pImg = document.getElementById("profileAvatarImg");
     const pDot = document.getElementById("profileAvatarDot");
     const pSvg = document.getElementById("profileAvatarSvg");
-    if (prof && prof.id && prof.id !== "default") {
+    if (state.accountAvatarUrl) {
+      if (pImg) {
+        pImg.src = state.accountAvatarUrl;
+        pImg.classList.remove("hidden");
+        pImg.onerror = () => {
+          pImg.classList.add("hidden");
+          if (pSvg) pSvg.classList.remove("hidden");
+        };
+      }
+      if (pDot) pDot.classList.add("hidden");
+      if (pSvg) pSvg.classList.add("hidden");
+    } else if (prof && prof.id && prof.id !== "default") {
+      if (pImg) pImg.classList.add("hidden");
       if (pDot) {
         pDot.classList.remove("hidden");
         pDot.textContent = (prof.name || "P").charAt(0).toUpperCase();
@@ -548,6 +657,7 @@
       }
       if (pSvg) pSvg.classList.add("hidden");
     } else {
+      if (pImg) pImg.classList.add("hidden");
       if (pDot) pDot.classList.add("hidden");
       if (pSvg) pSvg.classList.remove("hidden");
     }
@@ -555,7 +665,7 @@
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.9.0";
+    versionText.textContent = state.version || "0.9.1";
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion
       ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
@@ -564,6 +674,11 @@
     const isWeb = /^https?:\/\//i.test(state.activeUrl || "") && !(state.activeUrl || "").includes("stryx.localhost");
     installAppBtn.classList.toggle("hidden", !isWeb);
     translateBtn.classList.toggle("hidden", !isWeb);
+    if (audioMixerBtn) {
+      const showEq = !!state.hasActiveMedia || !!state.audioEqModified;
+      audioMixerBtn.classList.toggle("hidden", !showEq);
+      audioMixerBtn.classList.toggle("eq-active", !!state.audioEqModified || state.panelMode === "audio_mixer");
+    }
 
     splitBtn.classList.toggle("active", !!state.splitTabId);
     bookmarkBtn.classList.toggle("bookmarked", !!state.isBookmarked);
@@ -730,6 +845,7 @@
   document.getElementById("reloadBtn").addEventListener("click", () => { sfx("click"); send("reload"); });
   document.getElementById("homeBtn").addEventListener("click", () => { sfx("click"); send("navigate", { input: "stryx://newtab" }); });
   installAppBtn.addEventListener("click", () => { sfx("click"); send("install_current_site_as_app"); });
+  if (audioMixerBtn) audioMixerBtn.addEventListener("click", (e) => openBubble("audio_mixer", e.currentTarget));
   translateBtn.addEventListener("click", () => { sfx("click"); send("trigger_translate_page"); });
   document.getElementById("readerBtn").addEventListener("click", () => { sfx("click"); send("toggle_reader_mode"); });
   bookmarkBtn.addEventListener("click", () => { sfx("click"); send("toggle_bookmark"); });
@@ -822,6 +938,50 @@
     } else if (e.key === "F12") {
       e.preventDefault(); send("toggle_devtools");
     }
+  });
+
+  // Native-free custom right-click menus across ALL of STRYX chrome & omnibox!
+  window.__stryxOmniEdit = function (action, text) {
+    omniboxInput.focus();
+    const s = omniboxInput.selectionStart ?? 0;
+    const e = omniboxInput.selectionEnd ?? 0;
+    if (action === "select_all") {
+      omniboxInput.select();
+    } else if (action === "copy") {
+      const sel = omniboxInput.value.slice(s, e) || omniboxInput.value;
+      if (navigator.clipboard && sel) navigator.clipboard.writeText(sel).catch(() => {});
+    } else if (action === "cut") {
+      if (e > s) {
+        const next = omniboxInput.value.slice(0, s) + omniboxInput.value.slice(e);
+        omniboxInput.value = next;
+        omniboxInput.setSelectionRange(s, s);
+      }
+    } else if (action === "paste" && typeof text === "string") {
+      omniboxInput.setRangeText(text, s, e, "end");
+    }
+  };
+
+  document.addEventListener("contextmenu", (e) => {
+    if (e.target.closest(".tab")) return; // Tabs already open tab_context
+    e.preventDefault();
+    const omni = e.target.closest("#omniboxInput");
+    if (omni) {
+      const s = omni.selectionStart ?? 0;
+      const en = omni.selectionEnd ?? 0;
+      const selectedText = en > s ? omni.value.slice(s, en) : "";
+      send("open_chrome_context_menu", {
+        kind: "edit",
+        x: e.clientX,
+        y: e.clientY,
+        selectedText
+      });
+      return;
+    }
+    send("open_chrome_context_menu", {
+      kind: "chrome",
+      x: e.clientX,
+      y: e.clientY
+    });
   });
 
   send("chrome_ready");

@@ -66,6 +66,11 @@
   document.getElementById("mbPrev").addEventListener("click", () => send("media_control", { action: "prev", tabId: activeTabId, sourceKey: activeSourceKey }));
   document.getElementById("mbPlay").addEventListener("click", () => send("media_control", { action: "play_pause", tabId: activeTabId, sourceKey: activeSourceKey }));
   document.getElementById("mbNext").addEventListener("click", () => send("media_control", { action: "next", tabId: activeTabId, sourceKey: activeSourceKey }));
+  const mbEq = document.getElementById("mbEq");
+  if (mbEq) mbEq.addEventListener("click", () => {
+    send("restore_main_window", { sourceKey: activeSourceKey });
+    send("toggle_panel", { mode: "audio_mixer" });
+  });
   document.getElementById("mbSrcPrev").addEventListener("click", (e) => { e.stopPropagation(); send("media_select_source", { delta: -1 }); });
   document.getElementById("mbSrcNext").addEventListener("click", (e) => { e.stopPropagation(); send("media_select_source", { delta: 1 }); });
   document.getElementById("mbRestore").addEventListener("click", () => send("restore_main_window", { sourceKey: activeSourceKey }));

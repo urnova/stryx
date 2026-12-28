@@ -814,9 +814,9 @@
     if (bmMode) bmMode.value = settings.bookmarks_bar_mode || (settings.show_bookmarks_bar ? "always" : "never");
     const dSide = document.getElementById("optDockSide");
     if (dSide) {
-      dSide.value = settings.vertical_tabs ? "right" : (settings.sidebar_dock_side || "right");
+      dSide.value = settings.sidebar_dock_side || "right";
       const leftOpt = dSide.querySelector('option[value="left"]');
-      if (leftOpt) leftOpt.disabled = !!settings.vertical_tabs;
+      if (leftOpt) leftOpt.disabled = false;
     }
     const sfxPack = document.getElementById("optSfxPack");
     if (sfxPack) sfxPack.value = settings.ui_sfx_pack || "mechanical";

@@ -98,6 +98,143 @@
   let hadActive = false;
   let lastPlayingAt = 0;
 
+  // === Real-time 5-band Web Audio EQ + Balance + Gain + FFT Analyser ===
+  const EQ_FREQS = [60, 230, 910, 3600, 14000];
+  let currentEq = (window.__STRYX_CFG && window.__STRYX_CFG.audioEq) || {
+    enabled: false,
+    preset: "flat",
+    balance: 0,
+    gain: 1.0,
+    bands: [0, 0, 0, 0, 0]
+  };
+  let audioCtx = null;
+  let eqFilters = [];
+  let eqPanner = null;
+  let eqGain = null;
+  let eqAnalyser = null;
+  let fftBins = null;
+  const hookedElements = new WeakSet();
+  let eqActive = false;
+
+  function eqIsModified(eq) {
+    if (!eq) return false;
+    return !!(
+      eq.enabled ||
+      (eq.preset && eq.preset !== "flat") ||
+      Math.abs(eq.balance || 0) > 0.01 ||
+      Math.abs((eq.gain ?? 1) - 1) > 0.01 ||
+      (Array.isArray(eq.bands) && eq.bands.some((b) => Math.abs(b || 0) > 0.1))
+    );
+  }
+
+  function ensureAudioGraph() {
+    if (audioCtx) return true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try {
+      audioCtx = new AC();
+      eqFilters = EQ_FREQS.map((freq, idx) => {
+        const f = audioCtx.createBiquadFilter();
+        f.type = idx === 0 ? "lowshelf" : idx === EQ_FREQS.length - 1 ? "highshelf" : "peaking";
+        f.frequency.value = freq;
+        f.Q.value = idx === 0 || idx === EQ_FREQS.length - 1 ? 0.7 : 1.1;
+        f.gain.value = 0;
+        return f;
+      });
+      eqPanner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+      eqGain = audioCtx.createGain();
+      eqAnalyser = audioCtx.createAnalyser();
+      eqAnalyser.fftSize = 128;
+      eqAnalyser.smoothingTimeConstant = 0.72;
+      fftBins = new Uint8Array(eqAnalyser.frequencyBinCount);
+
+      for (let i = 0; i < eqFilters.length - 1; i++) {
+        eqFilters[i].connect(eqFilters[i + 1]);
+      }
+      let tail = eqFilters[eqFilters.length - 1];
+      if (eqPanner) {
+        tail.connect(eqPanner);
+        tail = eqPanner;
+      }
+      tail.connect(eqGain);
+      eqGain.connect(eqAnalyser);
+      eqAnalyser.connect(audioCtx.destination);
+      applyEqNodes();
+      return true;
+    } catch (_) {
+      audioCtx = null;
+      return false;
+    }
+  }
+
+  function applyEqNodes() {
+    if (!audioCtx || !eqGain) return;
+    const now = audioCtx.currentTime;
+    const on = !!currentEq.enabled;
+    const bands = Array.isArray(currentEq.bands) ? currentEq.bands : [0, 0, 0, 0, 0];
+    eqFilters.forEach((f, idx) => {
+      const target = on ? Math.max(-12, Math.min(12, Number(bands[idx]) || 0)) : 0;
+      f.gain.setTargetAtTime(target, now, 0.04);
+    });
+    if (eqPanner) {
+      const bal = on ? Math.max(-1, Math.min(1, Number(currentEq.balance) || 0)) : 0;
+      eqPanner.pan.setTargetAtTime(bal, now, 0.04);
+    }
+    const g = on ? Math.max(0, Math.min(1.5, Number(currentEq.gain ?? 1))) : 1.0;
+    eqGain.gain.setTargetAtTime(g, now, 0.04);
+    eqActive = on;
+  }
+
+  function hookElementToGraph(el) {
+    if (!el || hookedElements.has(el)) return;
+    if (!ensureAudioGraph()) return;
+    try {
+      const src = audioCtx.createMediaElementSource(el);
+      src.connect(eqFilters[0]);
+      hookedElements.add(el);
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    } catch (_) {
+      // Cross-origin media without CORS cannot be routed through Web Audio; leave native playback intact!
+    }
+  }
+
+  window.__stryxApplyAudioEq = function (eq) {
+    if (!eq) return;
+    currentEq = eq;
+    if (eqIsModified(eq)) {
+      const el = findPrimaryMedia();
+      if (el) hookElementToGraph(el);
+    }
+    if (audioCtx) {
+      if (audioCtx.state === "suspended" && eq.enabled) audioCtx.resume().catch(() => {});
+      applyEqNodes();
+    }
+  };
+
+  let lastFftAt = 0;
+  function emitFftIfPlaying(el) {
+    const tabId = window.__STRYX_TAB_ID || 0;
+    if (!tabId || !el || el.paused || el.ended) return;
+    const now = performance.now();
+    if (now - lastFftAt < 85) return;
+    lastFftAt = now;
+    if (!eqAnalyser || !fftBins || !hookedElements.has(el)) return;
+    try {
+      eqAnalyser.getByteFrequencyData(fftBins);
+      const avg = (from, to) => {
+        let sum = 0, n = 0;
+        for (let i = from; i < Math.min(to, fftBins.length); i++) { sum += fftBins[i]; n++; }
+        return n ? Math.round((sum / n / 255) * 100) / 100 : 0;
+      };
+      const bass = avg(0, 5);
+      const mid = avg(5, 18);
+      const high = avg(18, 44);
+      if (bass > 0.005 || mid > 0.005 || high > 0.005) {
+        send({ type: "media_fft", tabId, bass, mid, high });
+      }
+    } catch (_) {}
+  }
+
   function sendInactive() {
     if (!hadActive) return;
     hadActive = false;
@@ -132,10 +269,9 @@
     const now = Date.now();
     if (isPlaying) lastPlayingAt = now;
 
-    // Only keep showing a paused player if it was actually playing recently (within 8 min)
-    // OR on dedicated music streaming apps with an active track loaded.
-    const isDedicatedMusic = host.includes("music.youtube.com") || host.includes("spotify.com") || host.includes("deezer.com") || host.includes("soundcloud.com") || host.includes("music.apple.com");
-    const hasFreshPause = !isPlaying && !el.ended && el.currentTime > 0 && (now - lastPlayingAt < 8 * 60 * 1000 || isDedicatedMusic);
+    // Keep showing a paused player in the Home dock ONLY if it actually played within the last 3 minutes.
+    // Never keep idle/never-played pages stuck as "active" media sessions!
+    const hasFreshPause = !isPlaying && !el.ended && lastPlayingAt > 0 && (now - lastPlayingAt < 3 * 60 * 1000);
     const isActive = isPlaying || hasFreshPause;
 
     if (!isActive) {
@@ -245,7 +381,14 @@
 
   // Lifecycle listeners (HTML5 + SPA navigation + unloading!)
   ["play", "playing", "pause", "ended", "emptied", "abort", "volumechange", "loadedmetadata"].forEach((ev) => {
-    document.addEventListener(ev, () => pushMediaState(ev === "ended" || ev === "emptied" || ev === "abort"), true);
+    document.addEventListener(ev, (evt) => {
+      if ((ev === "play" || ev === "playing") && evt.target && (evt.target.tagName === "AUDIO" || evt.target.tagName === "VIDEO")) {
+        if (eqIsModified(currentEq) || host.includes("music.youtube.com") || host.includes("youtube.com") || host.includes("spotify.com") || host.includes("soundcloud.com")) {
+          if (eqIsModified(currentEq)) hookElementToGraph(evt.target);
+        }
+      }
+      pushMediaState(ev === "ended" || ev === "emptied" || ev === "abort");
+    }, true);
   });
   ["pagehide", "beforeunload"].forEach((ev) => {
     window.addEventListener(ev, sendInactive);
@@ -254,6 +397,10 @@
     window.addEventListener(ev, () => setTimeout(() => pushMediaState(true), 120));
   });
 
-  // Gentle heartbeat for metadata changes & clearing stopped players
+  // Gentle heartbeat for metadata changes, clearing stopped players & live FFT audio energy
   setInterval(() => pushMediaState(false), 1200);
+  setInterval(() => {
+    const el = findPrimaryMedia();
+    if (el && !el.paused && !el.ended) emitFftIfPlaying(el);
+  }, 90);
 })();

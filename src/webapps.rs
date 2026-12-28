@@ -199,14 +199,71 @@ pub fn remove_windows_shortcuts(app_name: &str) {
         .status();
 }
 
-pub fn install_web_app(data_dir: &Path, raw_name: &str, raw_url: &str) -> Result<WebAppEntry, String> {
-    let url = raw_url.trim().to_string();
-    if !url.starts_with("http://") && !url.starts_with("https://") {
+/// Normalizes any site URL to its clean base origin root (`https://music.youtube.com/`),
+/// preventing WebApps from installing onto a playlist/video/article subpath.
+pub fn normalize_webapp_root_url(raw_url: &str) -> Result<String, String> {
+    let trimmed = raw_url.trim();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
         return Err("Seules les URLs http:// ou https:// peuvent être installées comme application.".into());
     }
+    let parsed = url::Url::parse(trimmed).map_err(|e| format!("URL invalide : {e}"))?;
+    let host = parsed.host_str().ok_or("Domaine introuvable.")?;
+    let mut root = format!("{}://{host}", parsed.scheme());
+    if let Some(port) = parsed.port() {
+        let is_default = (parsed.scheme() == "https" && port == 443)
+            || (parsed.scheme() == "http" && port == 80);
+        if !is_default {
+            root.push_str(&format!(":{port}"));
+        }
+    }
+    root.push('/');
+    Ok(root)
+}
+
+/// Derives a clean brand/site name from the base URL (never a playlist or video title).
+pub fn default_webapp_name(raw_url: &str) -> String {
+    let dom = crate::protocol::extract_domain(raw_url).to_ascii_lowercase();
+    let clean = dom.strip_prefix("www.").unwrap_or(&dom);
+    let known = match clean {
+        "music.youtube.com" => Some("YouTube Music"),
+        "youtube.com" | "m.youtube.com" => Some("YouTube"),
+        "open.spotify.com" | "spotify.com" => Some("Spotify"),
+        "discord.com" => Some("Discord"),
+        "github.com" => Some("GitHub"),
+        "twitch.tv" => Some("Twitch"),
+        "deezer.com" => Some("Deezer"),
+        "soundcloud.com" => Some("SoundCloud"),
+        "music.apple.com" => Some("Apple Music"),
+        "mail.google.com" => Some("Gmail"),
+        "drive.google.com" => Some("Google Drive"),
+        "calendar.google.com" => Some("Google Agenda"),
+        "docs.google.com" => Some("Google Docs"),
+        "outlook.live.com" => Some("Outlook"),
+        "web.whatsapp.com" => Some("WhatsApp"),
+        "web.telegram.org" => Some("Telegram"),
+        "chatgpt.com" => Some("ChatGPT"),
+        "x.com" | "twitter.com" => Some("X"),
+        "reddit.com" => Some("Reddit"),
+        "netflix.com" => Some("Netflix"),
+        "notion.so" => Some("Notion"),
+        "figma.com" => Some("Figma"),
+        _ => None,
+    };
+    if let Some(name) = known {
+        return name.into();
+    }
+    let label = clean.split('.').next().unwrap_or(clean);
+    let mut chars = label.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => "WebApp".into(),
+    }
+}
+
+pub fn install_web_app(data_dir: &Path, raw_name: &str, raw_url: &str) -> Result<WebAppEntry, String> {
+    let url = normalize_webapp_root_url(raw_url)?;
     let name = if raw_name.trim().is_empty() {
-        let dom = crate::protocol::extract_domain(&url);
-        dom.strip_prefix("www.").unwrap_or(&dom).to_string()
+        default_webapp_name(&url)
     } else {
         raw_name.trim().to_string()
     };
@@ -267,6 +324,15 @@ mod tests {
     fn sanitizes_app_slug_cleanly() {
         assert_eq!(sanitize_app_slug("YouTube Music"), "youtube-music");
         assert_eq!(sanitize_app_slug("  GitHub / Pro! "), "github-pro");
+    }
+
+    #[test]
+    fn normalizes_webapp_root_and_brand_name() {
+        let root = normalize_webapp_root_url("https://music.youtube.com/playlist?list=PL123456").unwrap();
+        assert_eq!(root, "https://music.youtube.com/");
+        assert_eq!(default_webapp_name(&root), "YouTube Music");
+        assert_eq!(default_webapp_name("https://open.spotify.com/album/abc"), "Spotify");
+        assert_eq!(default_webapp_name("https://www.exemple.fr/article/1"), "Exemple");
     }
 }
 

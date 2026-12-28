@@ -311,4 +311,94 @@
       if (v) await v.requestPictureInPicture();
     } catch (_) {}
   };
+
+  // === 4. Real Google Account Detection (photo, display name, email, multi-accounts) ===
+  function isGoogleFamilyHost() {
+    return (
+      host.includes("google.") ||
+      host.endsWith("youtube.com") ||
+      host.includes("music.youtube.com")
+    );
+  }
+
+  function extractAccountsFromDom() {
+    const out = [];
+    const seen = new Set();
+    const candidates = document.querySelectorAll(
+      'a[href*="SignOutOptions"], button[aria-label*="Google" i], a[aria-label*="Google" i], #avatar-btn'
+    );
+    for (const el of candidates) {
+      const label = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
+      const emailMatch = label.match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i);
+      const img = el.querySelector('img[src*="googleusercontent.com"], img.gb_q, img');
+      const avatar = img && img.src && /^https?:\/\//i.test(img.src) ? img.src : "";
+      let name = "";
+      if (label) {
+        const cleaned = label
+          .replace(/^(Compte Google|Google Account)\s*:\s*/i, "")
+          .replace(/\([\w.+-]+@[\w.-]+\.[a-z]{2,}\)/i, "")
+          .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i, "")
+          .replace(/[()]/g, "")
+          .trim();
+        if (cleaned && cleaned.length < 64 && !/ouvrir|open|menu|param/i.test(cleaned)) {
+          name = cleaned;
+        }
+      }
+      const email = emailMatch ? emailMatch[0] : "";
+      if ((email || avatar) && !seen.has(email || avatar)) {
+        seen.add(email || avatar);
+        out.push({ name, email, avatar_url: avatar, auth_index: out.length });
+      }
+    }
+    if (!out.length) {
+      const looseImg = document.querySelector('img[src*="lh3.googleusercontent.com/a/"], img[src*="lh3.googleusercontent.com/ogw/"]');
+      if (looseImg && looseImg.src) {
+        out.push({ name: "", email: "", avatar_url: looseImg.src, auth_index: 0 });
+      }
+    }
+    return out;
+  }
+
+  window.__stryxProbeGoogleAccounts = async function () {
+    if (!isGoogleFamilyHost()) return;
+    let found = [];
+    if (host.includes("google.")) {
+      try {
+        const resp = await fetch(
+          "https://accounts.google.com/ListAccounts?gpsia=1&source=ogb&mo=1&origin=" +
+            encodeURIComponent(location.origin),
+          { credentials: "include" }
+        );
+        if (resp.ok) {
+          const text = await resp.text();
+          // Google prefixes JSON with )]}'
+          const jsonText = text.replace(/^\)\]\}'\s*/, "");
+          const data = JSON.parse(jsonText);
+          if (Array.isArray(data) && Array.isArray(data[1])) {
+            data[1].forEach((entry, idx) => {
+              if (!Array.isArray(entry)) return;
+              const name = typeof entry[2] === "string" ? entry[2] : "";
+              const email = typeof entry[3] === "string" ? entry[3] : "";
+              let avatar = typeof entry[4] === "string" ? entry[4] : "";
+              if (avatar.startsWith("//")) avatar = "https:" + avatar;
+              if (email || avatar) {
+                found.push({ name, email, avatar_url: avatar, auth_index: idx });
+              }
+            });
+          }
+        }
+      } catch (_) {}
+    }
+    if (!found.length) {
+      found = extractAccountsFromDom();
+    }
+    if (found.length) {
+      send({ type: "google_accounts_detected", accounts: found });
+    }
+  };
+
+  if (isGoogleFamilyHost()) {
+    setTimeout(() => window.__stryxProbeGoogleAccounts(), 1800);
+    setTimeout(() => window.__stryxProbeGoogleAccounts(), 4500);
+  }
 })();

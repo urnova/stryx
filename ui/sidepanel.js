@@ -130,25 +130,44 @@
     }
   }
 
-  function reportExactHeight(mode) {
+  function reportExactHeight(mode, forceReveal) {
     requestAnimationFrame(() => {
-      const isCtx = mode === "context" || mode === "tab_context";
+      const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
       const headH = isCtx ? 0 : head.offsetHeight;
       const footH = footEl.classList.contains("hidden") ? 0 : footEl.offsetHeight;
       // Measure natural content height so popovers NEVER leave empty dead space
-      const natural = headH + bodyEl.scrollHeight + footH + 4;
+      const natural = headH + bodyEl.scrollHeight + footH + 6;
       const capped = mode === "history" || mode === "bookmarks" || mode === "tabs"
         ? Math.min(Math.max(natural, 180), 470)
-        : mode === "notes"
-          ? 360
-          : mode === "qrcode"
-            ? 344
-            : Math.min(Math.max(natural, 96), 540);
+        : mode === "menu"
+          ? Math.min(Math.max(natural, 180), 710)
+          : mode === "audio_mixer"
+            ? Math.min(Math.max(natural, 420), 560)
+            : mode === "notes"
+              ? 360
+              : mode === "qrcode"
+                ? 344
+                : Math.min(Math.max(natural, 76), 560);
       const nextH = Math.ceil(capped);
-      if (Math.abs(nextH - lastReportedH) < 4) return;
+      if (!forceReveal && Math.abs(nextH - lastReportedH) < 4) return;
       lastReportedH = nextH;
-      send("resize_popover", { height: nextH });
+      send("resize_popover", { height: nextH, reveal: !!forceReveal });
     });
+    if (forceReveal) {
+      setTimeout(() => {
+        if (lastMode !== mode) return;
+        const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
+        const headH = isCtx ? 0 : head.offsetHeight;
+        const footH = footEl.classList.contains("hidden") ? 0 : footEl.offsetHeight;
+        const natural = headH + bodyEl.scrollHeight + footH + 6;
+        const maxCap = mode === "menu" ? 710 : 560;
+        const nextH = Math.ceil(Math.min(Math.max(natural, 76), maxCap));
+        if (Math.abs(nextH - lastReportedH) >= 4) {
+          lastReportedH = nextH;
+          send("resize_popover", { height: nextH, reveal: true });
+        }
+      }, 28);
+    }
   }
 
   // Minimal deterministic QR-like SVG? NO — real standard QR encoding helper (tiny byte-mode v1-v4?)
@@ -175,14 +194,14 @@
     }
 
     shell.classList.remove("closing");
-    const isCtx = mode === "context" || mode === "tab_context";
+    const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
     shell.classList.toggle("context-mode", isCtx);
     head.style.display = isCtx ? "none" : "flex";
     bodyEl.classList.toggle("compact", isCtx || mode === "menu");
     if (mode !== lastMode) {
-      shell.style.animation = "none";
+      shell.classList.remove("mode-enter");
       void shell.offsetWidth;
-      shell.style.animation = "";
+      shell.classList.add("mode-enter");
       lastMode = mode;
       lastReportedH = 0;
       historySearchOpen = false;
@@ -241,7 +260,7 @@
       bodyEl.appendChild(menuBtn(IC.cmd, "Commande rapide", "Ctrl+K", () => send("toggle_panel", { mode: "commands" })));
       bodyEl.appendChild(menuBtn(IC.code, "Outils développeur", "F12", () => send("toggle_devtools")));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.9.0"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.9.1"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
       reportExactHeight(mode);
       return;
@@ -520,28 +539,181 @@
       return;
     }
 
+    if (mode === "audio_mixer") {
+      titleEl.textContent = "Mélangeur audio & EQ";
+      const eq = s.audio_eq || { enabled: false, preset: "flat", balance: 0, gain: 1.0, bands: [0, 0, 0, 0, 0] };
+      const bands = Array.isArray(eq.bands) && eq.bands.length === 5 ? eq.bands : [0, 0, 0, 0, 0];
+
+      const topRow = el("div", "sp-row");
+      const meta = el("div", "sp-item-main");
+      const am = state.activeMedia || {};
+      meta.appendChild(el("strong", "", am.active ? (am.title || "Lecture en cours") : "Égaliseur global WebView2"));
+      meta.appendChild(el("small", "", am.active ? (am.artist || am.siteName || "Média actif") : "Actif sur tous les onglets audio/vidéo"));
+      topRow.appendChild(meta);
+      const tog = el("button", "sp-toggle-mini" + (eq.enabled ? " on" : ""));
+      tog.title = eq.enabled ? "Désactiver l'égaliseur" : "Activer l'égaliseur";
+      tog.addEventListener("click", () => send("set_audio_eq", { enabled: !eq.enabled }));
+      topRow.appendChild(tog);
+      bodyEl.appendChild(topRow);
+
+      bodyEl.appendChild(el("div", "sp-section-label", "Préréglages"));
+      const presetsWrap = el("div", "sp-eq-presets");
+      for (const [id, lbl] of [
+        ["flat", "Plat"], ["hiphop", "Hip-Hop"], ["bass", "Basses"], ["rock", "Rock"],
+        ["electronic", "Électro"], ["vocal", "Voix"], ["night", "Nuit"], ["custom", "Perso"]
+      ]) {
+        const b = el("button", "sp-eq-pill" + ((eq.preset || "flat") === id ? " active" : ""), lbl);
+        b.addEventListener("click", () => {
+          if (id === "custom") return;
+          send("set_audio_eq", { preset: id, enabled: id !== "flat" });
+        });
+        presetsWrap.appendChild(b);
+      }
+      bodyEl.appendChild(presetsWrap);
+
+      bodyEl.appendChild(el("div", "sp-section-label", "Bandes de fréquences"));
+      const bandsWrap = el("div", "sp-eq-bands");
+      const labels = ["60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz"];
+      labels.forEach((lbl, idx) => {
+        const col = el("div", "sp-eq-band");
+        const dbVal = Number(bands[idx] || 0);
+        const dbEl = el("span", "sp-eq-db", `${dbVal > 0 ? "+" : ""}${dbVal.toFixed(0)}dB`);
+        const vwrap = el("div", "sp-eq-vwrap");
+        const sl = document.createElement("input");
+        sl.type = "range";
+        sl.className = "sp-eq-vslider";
+        sl.min = "-12"; sl.max = "12"; sl.step = "0.5";
+        sl.value = String(dbVal);
+        sl.addEventListener("input", () => {
+          const v = Number(sl.value);
+          dbEl.textContent = `${v > 0 ? "+" : ""}${v.toFixed(0)}dB`;
+        });
+        sl.addEventListener("change", () => {
+          const next = bands.slice();
+          next[idx] = Number(sl.value);
+          send("set_audio_eq", { bands: next, enabled: true });
+        });
+        vwrap.appendChild(sl);
+        col.appendChild(dbEl);
+        col.appendChild(vwrap);
+        col.appendChild(el("span", "sp-eq-hz", lbl));
+        bandsWrap.appendChild(col);
+      });
+      bodyEl.appendChild(bandsWrap);
+
+      // Left / Right Balance
+      const bal = Number(eq.balance || 0);
+      const balBox = el("div", "sp-eq-hrow");
+      const balTop = el("div", "sp-eq-hrow-top");
+      balTop.appendChild(el("span", "", "Balance Gauche / Droite"));
+      const balLbl = el("strong", "", bal < -0.05 ? `G ${Math.round(-bal * 100)}%` : bal > 0.05 ? `D ${Math.round(bal * 100)}%` : "Centre");
+      balTop.appendChild(balLbl);
+      const balSl = document.createElement("input");
+      balSl.type = "range"; balSl.min = "-1"; balSl.max = "1"; balSl.step = "0.05"; balSl.value = String(bal);
+      balSl.addEventListener("input", () => {
+        const v = Number(balSl.value);
+        balLbl.textContent = v < -0.05 ? `G ${Math.round(-v * 100)}%` : v > 0.05 ? `D ${Math.round(v * 100)}%` : "Centre";
+      });
+      balSl.addEventListener("change", () => send("set_audio_eq", { balance: Number(balSl.value), enabled: true }));
+      balBox.appendChild(balTop); balBox.appendChild(balSl);
+      bodyEl.appendChild(balBox);
+
+      // Gain / Preamp boost
+      const gain = Number(eq.gain ?? 1.0);
+      const gBox = el("div", "sp-eq-hrow");
+      const gTop = el("div", "sp-eq-hrow-top");
+      gTop.appendChild(el("span", "", "Amplification / Volume"));
+      const gLbl = el("strong", "", `${Math.round(gain * 100)}%`);
+      gTop.appendChild(gLbl);
+      const gSl = document.createElement("input");
+      gSl.type = "range"; gSl.min = "0"; gSl.max = "1.5"; gSl.step = "0.05"; gSl.value = String(gain);
+      gSl.addEventListener("input", () => { gLbl.textContent = `${Math.round(Number(gSl.value) * 100)}%`; });
+      gSl.addEventListener("change", () => send("set_audio_eq", { gain: Number(gSl.value), enabled: true }));
+      gBox.appendChild(gTop); gBox.appendChild(gSl);
+      bodyEl.appendChild(gBox);
+
+      setFooter([
+        { label: "Réinitialiser", onClick: () => send("set_audio_eq", { reset: true }) }
+      ]);
+      reportExactHeight(mode);
+      return;
+    }
+
     if (mode === "account") {
       titleEl.textContent = "Profils & Compte";
-      const card = el("div", "sp-account-card");
-      if (s.account_provider) {
-        card.appendChild(el("span", "sp-badge-ok", `● Connecté (${s.account_provider === "outlook" ? "Outlook" : "Google"})`));
-        card.appendChild(el("strong", "", s.account_email || "Session active dans WebView2"));
+      const refreshBtn = el("button", "sp-icon-btn");
+      refreshBtn.title = "Actualiser les comptes Google";
+      refreshBtn.innerHTML = IC.sync;
+      refreshBtn.addEventListener("click", () => send("refresh_google_accounts"));
+      headActs.appendChild(refreshBtn);
+
+      const gAccts = Array.isArray(s.google_accounts) ? s.google_accounts : [];
+      if (gAccts.length > 0) {
+        bodyEl.appendChild(el("div", "sp-section-label", "Comptes Google connectés"));
+        for (const ga of gAccts) {
+          const row = el("div", "sp-gacct-row");
+          if (ga.avatar_url) {
+            const img = document.createElement("img");
+            img.className = "sp-gacct-img";
+            img.src = ga.avatar_url;
+            img.onerror = () => {
+              const fb = el("span", "sp-gacct-fallback", (ga.name || ga.email || "G").charAt(0).toUpperCase());
+              img.replaceWith(fb);
+            };
+            row.appendChild(img);
+          } else {
+            row.appendChild(el("span", "sp-gacct-fallback", (ga.name || ga.email || "G").charAt(0).toUpperCase()));
+          }
+          const m = el("div", "sp-gacct-meta");
+          m.appendChild(el("strong", "", ga.name || ga.email || "Compte Google"));
+          m.appendChild(el("small", "", ga.email || "Session WebView2 active"));
+          row.appendChild(m);
+          row.addEventListener("click", () => {
+            send("navigate", { input: `https://myaccount.google.com/?authuser=${ga.auth_index || 0}` });
+            send("close_panel");
+          });
+          bodyEl.appendChild(row);
+        }
         const btns = el("div", "sp-btn-row");
-        const bSync = el("button", "sp-foot-btn", s.sync_folder ? "Synchroniser" : "Dossier Sync");
-        bSync.addEventListener("click", () => send(s.sync_folder ? "sync_now" : "pick_sync_folder"));
+        const bAdd = el("button", "sp-foot-btn", "+ Ajouter un compte");
+        bAdd.addEventListener("click", () => send("add_google_account"));
         const bOut = el("button", "sp-foot-btn", "Déconnexion");
         bOut.addEventListener("click", () => send("account_signout"));
-        btns.appendChild(bSync); btns.appendChild(bOut);
-        card.appendChild(btns);
+        btns.appendChild(bAdd); btns.appendChild(bOut);
+        bodyEl.appendChild(btns);
       } else {
-        card.appendChild(el("strong", "", "Connecter un compte"));
-        const bg = el("button", "sp-btn-primary", "Continuer avec Google");
-        bg.addEventListener("click", () => send("account_signin", { provider: "google" }));
-        const bo = el("button", "sp-foot-btn", "Continuer avec Outlook");
-        bo.addEventListener("click", () => send("account_signin", { provider: "outlook" }));
-        card.appendChild(bg); card.appendChild(bo);
+        const card = el("div", "sp-account-card");
+        if (s.account_provider) {
+          const rowHead = el("div", "sp-gacct-row");
+          rowHead.style.cssText = "padding:0;background:none;border:none;";
+          if (s.account_avatar_url) {
+            const img = document.createElement("img");
+            img.className = "sp-gacct-img";
+            img.src = s.account_avatar_url;
+            rowHead.appendChild(img);
+          }
+          const hm = el("div", "sp-gacct-meta");
+          hm.appendChild(el("strong", "", s.account_name || s.account_email || `Connecté (${s.account_provider === "outlook" ? "Outlook" : "Google"})`));
+          hm.appendChild(el("small", "", s.account_email || "Ouvrez Google pour synchroniser la photo"));
+          rowHead.appendChild(hm);
+          card.appendChild(rowHead);
+          const btns = el("div", "sp-btn-row");
+          const bAdd = el("button", "sp-foot-btn", "+ Ajouter un compte");
+          bAdd.addEventListener("click", () => send("add_google_account"));
+          const bOut = el("button", "sp-foot-btn", "Déconnexion");
+          bOut.addEventListener("click", () => send("account_signout"));
+          btns.appendChild(bAdd); btns.appendChild(bOut);
+          card.appendChild(btns);
+        } else {
+          card.appendChild(el("strong", "", "Connecter un compte"));
+          const bg = el("button", "sp-btn-primary", "Continuer avec Google");
+          bg.addEventListener("click", () => send("account_signin", { provider: "google" }));
+          const bo = el("button", "sp-foot-btn", "Continuer avec Outlook");
+          bo.addEventListener("click", () => send("account_signin", { provider: "outlook" }));
+          card.appendChild(bg); card.appendChild(bo);
+        }
+        bodyEl.appendChild(card);
       }
-      bodyEl.appendChild(card);
 
       // Multi-profile quick switcher
       const profs = Array.isArray(state.profiles) ? state.profiles : [];
@@ -748,8 +920,55 @@
       return;
     }
 
+    if (mode === "edit_context") {
+      const ctx = state.contextData || {};
+      const sel = ctx.selectedText || "";
+      if (sel) {
+        bodyEl.appendChild(menuBtn(IC.copy, "Couper", "Ctrl+X", () => send("context_action", { action: "cut", value: sel, chrome: true })));
+        bodyEl.appendChild(menuBtn(IC.copy, "Copier", "Ctrl+C", () => send("context_action", { action: "copy_text", value: sel, chrome: true })));
+      }
+      if (ctx.hasClipboard) {
+        bodyEl.appendChild(menuBtn(IC.note, "Coller", "Ctrl+V", () => send("context_action", { action: "paste", chrome: true })));
+        bodyEl.appendChild(menuBtn(IC.fwd, "Coller et accéder", "", () => send("context_action", { action: "paste_and_go", chrome: true })));
+      }
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn(IC.cmd, "Tout sélectionner", "Ctrl+A", () => send("context_action", { action: "select_all", chrome: true })));
+      reportExactHeight(mode);
+      return;
+    }
+
+    if (mode === "chrome_context") {
+      bodyEl.appendChild(menuBtn(IC.plus, "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
+      bodyEl.appendChild(menuBtn(IC.incog, "Nouvel onglet privé", "Ctrl+Shift+N", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
+      bodyEl.appendChild(menuBtn(IC.reopen, "Rouvrir fermé", "Ctrl+Shift+T", () => { send("reopen_closed_tab"); send("close_panel"); }));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn(IC.star, s.bookmarks_bar_mode && s.bookmarks_bar_mode !== "never" ? "Masquer barre favoris" : "Afficher barre favoris", "Ctrl+Shift+B", () => { send("toggle_bookmarks_bar"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.split, s.vertical_tabs ? "Onglets horizontaux" : "Onglets verticaux", "Ctrl+Shift+V", () => { send("toggle_vertical_tabs"); send("close_panel"); }));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+      reportExactHeight(mode);
+      return;
+    }
+
     if (mode === "context") {
       const ctx = state.contextData || {};
+      const sel = (ctx.selectedText || "").trim();
+      if (sel) {
+        bodyEl.appendChild(menuBtn(IC.copy, "Copier", "Ctrl+C", () => send("context_action", { action: "copy_text", value: sel })));
+        const shortSel = sel.length > 22 ? sel.slice(0, 21) + "…" : sel;
+        bodyEl.appendChild(menuBtn(SVG_SEARCH, `Rechercher « ${shortSel} »`, "", () => send("context_action", { action: "search_selection", value: sel })));
+        bodyEl.appendChild(menuBtn(IC.spark, "Traduire la page", "", () => send("trigger_translate_page")));
+        bodyEl.appendChild(el("div", "sp-sep"));
+      }
+      if (ctx.isEditable) {
+        bodyEl.appendChild(menuBtn(IC.copy, "Couper", "Ctrl+X", () => send("context_action", { action: "cut", value: sel })));
+        bodyEl.appendChild(menuBtn(IC.copy, "Copier", "Ctrl+C", () => send("context_action", { action: "copy_text", value: sel })));
+        if (ctx.hasClipboard) {
+          bodyEl.appendChild(menuBtn(IC.note, "Coller", "Ctrl+V", () => send("context_action", { action: "paste" })));
+        }
+        bodyEl.appendChild(menuBtn(IC.cmd, "Tout sélectionner", "Ctrl+A", () => send("context_action", { action: "select_all" })));
+        bodyEl.appendChild(el("div", "sp-sep"));
+      }
       if (ctx.isNewtab) {
         bodyEl.appendChild(menuBtn(IC.spark, "Personnaliser", "", () => send("new_or_focus_internal", { url: "stryx://settings#themes" })));
         bodyEl.appendChild(menuBtn(IC.imp, "Importer un thème…", "", () => { send("import_theme_folder"); send("close_panel"); }));
@@ -767,7 +986,13 @@
       if (ctx.linkUrl) {
         bodyEl.appendChild(menuBtn(IC.ext_open, "Ouvrir dans un onglet", "", () => send("new_tab", { url: ctx.linkUrl })));
         bodyEl.appendChild(menuBtn(IC.incog, "Ouvrir en privé", "", () => send("new_tab", { url: ctx.linkUrl, incognito: true })));
-        bodyEl.appendChild(menuBtn(IC.copy, "Copier le lien", "", () => { navigator.clipboard && navigator.clipboard.writeText(ctx.linkUrl); send("close_panel"); }));
+        bodyEl.appendChild(menuBtn(IC.copy, "Copier le lien", "", () => send("context_action", { action: "copy_text", value: ctx.linkUrl })));
+        bodyEl.appendChild(el("div", "sp-sep"));
+      }
+      if (ctx.imageUrl) {
+        bodyEl.appendChild(menuBtn(IC.ext_open, "Ouvrir l'image", "", () => send("new_tab", { url: ctx.imageUrl })));
+        bodyEl.appendChild(menuBtn(IC.copy, "Copier l'adresse image", "", () => send("context_action", { action: "copy_text", value: ctx.imageUrl })));
+        bodyEl.appendChild(menuBtn(SVG_SEARCH, "Rechercher avec Lens", "", () => send("context_action", { action: "lens_image", value: ctx.imageUrl })));
         bodyEl.appendChild(el("div", "sp-sep"));
       }
       bodyEl.appendChild(menuBtn(IC.back, "Précédent", "Alt+←", () => { send("go_back"); send("close_panel"); }));
@@ -788,10 +1013,14 @@
     }
   }
 
-  window.__stryxPanelState = function (next) {
-    state = next;
-    render();
-  };
+    window.__stryxPanelState = function (next) {
+      const prevMode = lastMode;
+      state = next;
+      render();
+      if (prevMode !== (next && next.mode)) {
+        reportExactHeight(next.mode || "menu", true);
+      }
+    };
 
   send("panel_ready");
 })();

@@ -269,6 +269,80 @@ pub fn is_system_extension(id: &str, name: &str) -> bool {
         || nm_lc.starts_with("microsoft edge ") && nm_lc.contains("internal")
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GoogleAccountInfo {
+    pub name: String,
+    pub email: String,
+    #[serde(default)]
+    pub avatar_url: String,
+    #[serde(default)]
+    pub auth_index: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AudioEqSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_eq_preset")]
+    pub preset: String,
+    #[serde(default)]
+    pub balance: f64, // -1.0 (left) .. 0.0 (center) .. +1.0 (right)
+    #[serde(default = "default_eq_gain")]
+    pub gain: f64, // 0.0 .. 1.5
+    #[serde(default)]
+    pub bands: [f64; 5], // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz (-12..+12 dB)
+}
+
+fn default_eq_preset() -> String {
+    "flat".into()
+}
+
+fn default_eq_gain() -> f64 {
+    1.0
+}
+
+impl Default for AudioEqSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            preset: "flat".into(),
+            balance: 0.0,
+            gain: 1.0,
+            bands: [0.0; 5],
+        }
+    }
+}
+
+pub fn eq_preset_bands(preset: &str) -> [f64; 5] {
+    match preset {
+        "hiphop" => [5.5, 3.0, -1.0, 2.0, 4.0],
+        "bass" => [8.0, 4.5, 0.0, 0.5, 1.0],
+        "rock" => [4.5, 2.0, -1.5, 3.5, 5.0],
+        "electronic" => [6.0, 2.5, -1.0, 3.0, 6.0],
+        "vocal" => [-2.0, 1.0, 5.0, 4.0, 1.5],
+        "night" => [2.0, 0.0, 1.5, -1.5, -3.5],
+        _ => [0.0, 0.0, 0.0, 0.0, 0.0],
+    }
+}
+
+impl AudioEqSettings {
+    pub fn is_modified(&self) -> bool {
+        self.enabled
+            || self.preset != "flat"
+            || self.balance.abs() > 0.01
+            || (self.gain - 1.0).abs() > 0.01
+            || self.bands.iter().any(|b| b.abs() > 0.1)
+    }
+
+    pub fn normalize(&mut self) {
+        self.balance = self.balance.clamp(-1.0, 1.0);
+        self.gain = self.gain.clamp(0.0, 1.5);
+        for b in &mut self.bands {
+            *b = b.clamp(-12.0, 12.0);
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -304,6 +378,9 @@ pub struct Settings {
     pub account_provider: Option<String>,
     pub account_email: Option<String>,
     pub account_name: Option<String>,
+    pub account_avatar_url: Option<String>,
+    pub google_accounts: Vec<GoogleAccountInfo>,
+    pub audio_eq: AudioEqSettings,
     pub sync_folder: Option<String>,
     pub last_sync_at: Option<String>,
     pub extensions_enabled: bool,
@@ -374,6 +451,9 @@ impl Default for Settings {
             account_provider: None,
             account_email: None,
             account_name: None,
+            account_avatar_url: None,
+            google_accounts: Vec::new(),
+            audio_eq: AudioEqSettings::default(),
             sync_folder: None,
             last_sync_at: None,
             extensions_enabled: true,
@@ -397,7 +477,7 @@ impl Default for Settings {
             bookmarks_bar_icons_only: false,
             vertical_tabs: false,
             vertical_tabs_collapsed: false,
-            vertical_tabs_auto_retract: true,
+            vertical_tabs_auto_retract: false,
             sidebar_dock_enabled: false,
             sidebar_dock_side: "right".into(),
             random_theme_on_newtab: false,
@@ -612,9 +692,6 @@ impl Settings {
         }
         if let Some(v) = obj.get("vertical_tabs").and_then(|v| v.as_bool()) {
             self.vertical_tabs = v;
-            if v && self.sidebar_dock_side == "left" {
-                self.sidebar_dock_side = "right".into();
-            }
         }
         if let Some(v) = obj.get("vertical_tabs_collapsed").and_then(|v| v.as_bool()) {
             self.vertical_tabs_collapsed = v;
@@ -624,16 +701,19 @@ impl Settings {
         }
         if let Some(v) = obj.get("sidebar_dock_enabled").and_then(|v| v.as_bool()) {
             self.sidebar_dock_enabled = v;
-            if v && self.vertical_tabs && self.sidebar_dock_side == "left" {
-                self.sidebar_dock_side = "right".into();
-            }
         }
         if let Some(v) = obj.get("sidebar_dock_side").and_then(|v| v.as_str()) {
-            self.sidebar_dock_side = if v == "left" && !self.vertical_tabs {
+            self.sidebar_dock_side = if v == "left" {
                 "left".into()
             } else {
                 "right".into()
             };
+        }
+        if let Some(eq_val) = obj.get("audio_eq") {
+            if let Ok(mut parsed) = serde_json::from_value::<AudioEqSettings>(eq_val.clone()) {
+                parsed.normalize();
+                self.audio_eq = parsed;
+            }
         }
         if let Some(v) = obj.get("random_theme_on_newtab").and_then(|v| v.as_bool()) {
             self.random_theme_on_newtab = v;
@@ -1523,7 +1603,7 @@ mod tests {
         assert_eq!(s.accent_color, "#7aa2ff");
         assert!(!s.shooting_stars);
         assert_eq!(s.sleep_after_minutes, 15);
-        assert_eq!(s.sidebar_dock_side, "right");
+        assert_eq!(s.sidebar_dock_side, "left");
         assert!(s.random_theme_on_newtab);
     }
 
@@ -1559,5 +1639,24 @@ mod tests {
         let reg2 = delete_profile(&tmp, &p.id).unwrap();
         assert_eq!(reg2.profiles.len(), 1);
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn audio_eq_and_left_dock_vertical_tabs_work() {
+        let mut s = Settings::default();
+        assert!(!s.audio_eq.is_modified());
+        s.apply_patch(&serde_json::json!({
+            "vertical_tabs": true,
+            "sidebar_dock_enabled": true,
+            "sidebar_dock_side": "left",
+            "audio_eq": { "enabled": true, "preset": "hiphop", "balance": 2.5, "gain": 2.0, "bands": [20.0, 3.0, -1.0, 2.0, -25.0] }
+        }));
+        assert!(s.vertical_tabs);
+        assert_eq!(s.sidebar_dock_side, "left");
+        assert!(s.audio_eq.is_modified());
+        assert_eq!(s.audio_eq.balance, 1.0);
+        assert_eq!(s.audio_eq.gain, 1.5);
+        assert_eq!(s.audio_eq.bands[0], 12.0);
+        assert_eq!(s.audio_eq.bands[4], -12.0);
     }
 }

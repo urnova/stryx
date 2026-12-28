@@ -43,6 +43,9 @@ static WEBAPP_TITLE: OnceLock<Mutex<String>> = OnceLock::new();
 static WEBAPP_TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
 
 pub fn start_system_tray(proxy: EventLoopProxy<UserEvent>) {
+    if TRAY_HWND.load(Ordering::SeqCst) != 0 {
+        return; // Prevent duplicate tray icons within the same process
+    }
     let _ = TRAY_PROXY.set(proxy);
     std::thread::Builder::new()
         .name("stryx-tray".into())
@@ -89,6 +92,8 @@ pub fn start_system_tray(proxy: EventLoopProxy<UserEvent>) {
                 ..Default::default()
             };
             write_tip(&mut nid, "STRYX — Navigateur Astral");
+            // Delete any stale icon with same HWND/ID before adding
+            let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
             let mut msg = MSG::default();

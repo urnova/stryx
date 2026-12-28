@@ -64,8 +64,36 @@ fn post_google_translate(agent: &ureq::Agent, tl: &str, text: &str) -> Result<St
     Ok(out)
 }
 
-/// Translate a batch of text snippets via Google Translate POST (no URL length limit).
-/// Returns explicit `Err(...)` instead of silently echoing untranslated source text.
+fn get_mymemory_fallback(agent: &ureq::Agent, tl: &str, text: &str) -> Result<String, String> {
+    let encoded_q: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
+    let req_url = format!(
+        "https://api.mymemory.translated.net/get?q={encoded_q}&langpair=autodetect|{tl}"
+    );
+    let mut resp = agent
+        .get(&req_url)
+        .header("User-Agent", "STRYX-Browser/0.9.1")
+        .call()
+        .map_err(|e| format!("Fallback traduction inaccessible ({e})"))?;
+    let body = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("Lecture fallback échouée ({e})"))?;
+    let json: Value =
+        serde_json::from_str(&body).map_err(|e| format!("JSON fallback invalide ({e})"))?;
+    let tr = json
+        .pointer("/responseData/translatedText")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if tr.is_empty() {
+        return Err("Fallback traduction vide.".into());
+    }
+    Ok(tr)
+}
+
+/// Translate a batch of text snippets via Google Translate POST (no URL length limit),
+/// with automatic MyMemory fallback if Google rate-limits (HTTP 429).
 pub fn translate_batch(target_lang: &str, texts: &[String]) -> Result<Vec<String>, String> {
     if texts.is_empty() {
         return Ok(Vec::new());
@@ -83,28 +111,31 @@ pub fn translate_batch(target_lang: &str, texts: &[String]) -> Result<Vec<String
         .new_agent();
 
     let joined = texts.join(SEP);
-    let combined = post_google_translate(&agent, tl, &joined)?;
-    let normalized = combined
-        .replace("[[ STRYX_SEP_91827 ]]", "[[STRYX_SEP_91827]]")
-        .replace("[[STRYX_SEP_91827 ]]", "[[STRYX_SEP_91827]]")
-        .replace("[[ STRYX_SEP_91827]]", "[[STRYX_SEP_91827]]")
-        .replace("[[stryx_sep_91827]]", "[[STRYX_SEP_91827]]");
+    if let Ok(combined) = post_google_translate(&agent, tl, &joined) {
+        let normalized = combined
+            .replace("[[ STRYX_SEP_91827 ]]", "[[STRYX_SEP_91827]]")
+            .replace("[[STRYX_SEP_91827 ]]", "[[STRYX_SEP_91827]]")
+            .replace("[[ STRYX_SEP_91827]]", "[[STRYX_SEP_91827]]")
+            .replace("[[stryx_sep_91827]]", "[[STRYX_SEP_91827]]");
 
-    let parts: Vec<String> = normalized
-        .split("[[STRYX_SEP_91827]]")
-        .map(|s| s.trim().to_string())
-        .collect();
+        let parts: Vec<String> = normalized
+            .split("[[STRYX_SEP_91827]]")
+            .map(|s| s.trim().to_string())
+            .collect();
 
-    if parts.len() == texts.len() {
-        return Ok(parts);
+        if parts.len() == texts.len() {
+            return Ok(parts);
+        }
     }
 
-    // Fallback: translate item by item (POST) so counts always align accurately
+    // Fallback: translate item by item (Google first, then MyMemory on HTTP 429/error)
     let mut single_out = Vec::with_capacity(texts.len());
     let mut any_ok = false;
     let mut last_err = String::new();
     for item in texts {
-        match post_google_translate(&agent, tl, item) {
+        match post_google_translate(&agent, tl, item)
+            .or_else(|_| get_mymemory_fallback(&agent, tl, item))
+        {
             Ok(tr) => {
                 any_ok = true;
                 single_out.push(tr.trim().to_string());

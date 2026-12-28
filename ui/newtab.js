@@ -548,6 +548,11 @@
   document.getElementById("mdPrev").addEventListener("click", () => send("media_control", { action: "prev", tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
   document.getElementById("mdPlay").addEventListener("click", () => send("media_control", { action: "play_pause", tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
   document.getElementById("mdNext").addEventListener("click", () => send("media_control", { action: "next", tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
+  const mdEq = document.getElementById("mdEq");
+  if (mdEq) mdEq.addEventListener("click", () => send("toggle_panel", { mode: "audio_mixer" }));
+  window.__stryxAudioBands = function (bass, mid, high) {
+    stage.setAudioBands(bass, mid, high);
+  };
   document.getElementById("mdSrcPrev").addEventListener("click", () => send("media_select_source", { delta: -1 }));
   document.getElementById("mdSrcNext").addEventListener("click", () => send("media_select_source", { delta: 1 }));
   mdVol.addEventListener("input", (e) => send("media_control", { action: "set_volume", volume: Number(e.target.value) / 100, tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));

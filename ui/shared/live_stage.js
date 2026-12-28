@@ -1,11 +1,11 @@
 /**
- * STRYX Live Stage Engine v4.0 — Real Art + Visible Silky WebGL2 Animation
- * ZERO ugly coded 2D canvas shapes! Every single theme uses curated high-contrast artwork
- * with a strict 3-layer stack:
- *   1. skyCanvas (behind): pure black void, twinkling pinpoint & 4-point stars, shooting stars, soft halo
- *   2. glCanvas  (middle): WebGL2 shader (visible silky outer hair/scarf sway for characters, subtle living
- *                          cosmic/nebula drift for space art, atmospheric depth for scenes — rock-solid faces!)
- *   3. fxCanvas  (top): crisp 4-point diamond cursor sparkles + subtle drifting petals/rain on scenic art
+ * STRYX Live Stage Engine v5.0 — Per-Theme Lighting, Particles & Real FFT Audio Reactivity
+ * Every single theme defines its own bespoke atmosphere:
+ *   - ZERO generic halo circle slapped on landscapes or planets!
+ *   - Zero wave/ripple distortion on buildings, rings, horizons, or faces.
+ *   - Real bass/mid/high FFT energy drives unique per-theme music visuals
+ *     (lunar silk waves, accretion flares, aurora curtains, rocket embers,
+ *      sweeping lighthouse beam, cherry-blossom bursts, neon rain tempo).
  */
 (function () {
   const VERT_SRC = `
@@ -24,28 +24,31 @@
     uniform sampler2D uTexClosed;
     uniform float uTime;
     uniform float uBlink;
-    uniform float uMode; // 0.0 = character (hair sway), 1.0 = cosmos (slow drift/shimmer), 2.0 = scenic (mist drift)
+    uniform float uMode;      // 0.0 = character, 1.0 = cosmos, 2.0 = scenic
+    uniform float uSwayScale; // bespoke hair/motion intensity per character
+    uniform float uBass;      // real audio bass energy 0..1
+    uniform float uMid;       // real audio mid energy 0..1
+    uniform float uHigh;      // real audio high energy 0..1
     uniform vec2 uMouse;
     uniform vec2 uRes;
     uniform vec2 uTexSize;
     uniform vec2 uFaceCenter;
     uniform vec3 uAccent;
+    uniform vec3 uThemeTint;
 
     void main() {
       vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
 
       float canvasAspect = uRes.x / max(uRes.y, 1.0);
       float texAspect = uTexSize.x / max(uTexSize.y, 1.0);
-      // Unified height-anchored framing: NEVER crop head, crown hair or shoulders on wide/fullscreen/ultrawide monitors!
       vec2 baseUv;
       baseUv.y = uv.y;
       baseUv.x = uv.x * (canvasAspect / texAspect);
 
-      // Gentle overscan anchored at left-center so x=0 never clamps/smears while keeping full height visible
+      // Gentle overscan anchored at left-center so edges stay clean on wide/ultrawide displays
       baseUv.x = (baseUv.x - 0.015) * 0.965 + 0.02;
       baseUv.y = (baseUv.y - 0.5) * 0.965 + 0.5;
-      // Subtle camera parallax well inside overscan margin
-      baseUv += uMouse * vec2(0.0040, 0.0024);
+      baseUv += uMouse * vec2(0.0038, 0.0022);
 
       if (baseUv.x > 0.99 || baseUv.y < -0.02 || baseUv.y > 1.02) {
         gl_FragColor = vec4(0.0);
@@ -56,12 +59,8 @@
       float coreOpaque = 0.0;
 
       if (uMode < 0.5) {
-        // CHARACTER MODE:
-        // - Face, eyes, neck, BOTH shoulders, bra strap, lace & chest stay 100% rock-solid!
-        // - Outer hair strands (far-left cascade, crown & right floating tips) sway visibly & smoothly.
+        // CHARACTER MODE: Face, neck, shoulders & torso stay 100% locked; outer hair flows smoothly.
         float headDist = length((baseUv - uFaceCenter) * vec2(1.55, 1.18));
-        // Tight horizontal shoulder/chest shield: locks x ~ 0.14..0.41, y ~ 0.48..1.0
-        // while keeping the long left cascading hair (x < 0.13) free to flow!
         float torsoDist = length((baseUv - vec2(uFaceCenter.x - 0.015, 0.72)) * vec2(1.38, 0.92));
 
         float bodySolid = max(
@@ -70,36 +69,28 @@
         );
         float outsideBody = 1.0 - bodySolid;
 
-        // Free flowing outer hair zones:
-        // 1) Left outer cascade (now safe at x=0 because overscan leaves real pixels past the edge!)
-        //    Fade out below y=0.58..0.74 so far-left shoulder, strap & lace sleeve stay 100% locked.
         float leftCascade = smoothstep(0.22, 0.06, baseUv.x) * smoothstep(0.74, 0.56, baseUv.y) * outsideBody;
-        // 2) Right floating tips behind/beside face & shoulder
         float rightTips = smoothstep(0.29, 0.46, baseUv.x) * smoothstep(0.12, 0.42, baseUv.y) * outsideBody;
-        // 3) Upper crown locks
         float crown = smoothstep(0.20, 0.04, baseUv.y) * outsideBody;
-        // Purely smooth spatial mask — NEVER multiply UV displacement by per-pixel luminance,
-        // or thin strands and black ink outlines shred into dashed/dotted lines!
         float swayMask = clamp(leftCascade * 1.15 + rightTips * 1.05 + crown * 0.65, 0.0, 1.0);
 
-        // Silky anime-OP breeze: clearly visible yet C∞-smooth (every strand moves as one intact ribbon)
-        float w1 = sin(baseUv.y * 4.6 - uTime * 1.45 + baseUv.x * 1.8);
-        float w2 = sin(baseUv.y * 7.4 - uTime * 2.10 + baseUv.x * 2.8) * 0.25;
-        float amp = 0.0048 * swayMask;
-        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.22), 0.0, 1.0);
+        float speedBoost = 1.0 + uBass * 0.35;
+        float w1 = sin(baseUv.y * 4.5 - uTime * 1.38 * speedBoost + baseUv.x * 1.8);
+        float w2 = sin(baseUv.y * 7.2 - uTime * 2.02 * speedBoost + baseUv.x * 2.6) * 0.24;
+        float amp = (0.0044 * uSwayScale) * (1.0 + uBass * 0.25) * swayMask;
+        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.20), 0.0, 1.0);
 
-        // Keep dark dress interior opaque so background stars never poke through lace or shoulders
         float dressCore = (1.0 - smoothstep(0.13, 0.22, torsoDist)) * smoothstep(0.46, 0.56, baseUv.y);
         coreOpaque = max(1.0 - smoothstep(0.09, 0.14, headDist), dressCore);
       } else if (uMode < 1.5) {
-        // COSMOS MODE: Pure, distortion-free cinematic zoom & parallax (zero wave/ripple bending on rings or horizons!)
-        float zoom = 1.0 - sin(uTime * 0.20) * 0.006;
+        // COSMOS MODE: Distortion-free cinematic breathing zoom (gentle bass expansion)
+        float zoom = 1.0 - sin(uTime * 0.20) * 0.0055 - uBass * 0.012;
         vec2 centered = (baseUv - uFaceCenter) * zoom + uFaceCenter;
         float d = length(centered - uFaceCenter);
         sampleUv = clamp(centered, 0.0, 1.0);
         coreOpaque = 1.0 - smoothstep(0.05, 0.24, d);
       } else {
-        // SCENIC MODE: Zero warping on architecture/torii/water — crisp parallax + petals/rain/stars FX layer
+        // SCENIC MODE: Zero warping on architecture/horizon/water
         sampleUv = clamp(baseUv, 0.0, 1.0);
         coreOpaque = 0.0;
       }
@@ -112,22 +103,26 @@
       float keyedAlpha = smoothstep(0.02, 0.16, maxC);
       float alpha = max(keyedAlpha, coreOpaque);
 
-      // Soft right-edge fade into pure void behind search bar (anchored in texture space so ultrawide stays crisp!)
+      // Soft right-edge fade into dark void behind search bar
       alpha *= (1.0 - smoothstep(0.47, 0.62, baseUv.x));
 
-      // Subtle living light shimmer gliding across hair highlights (crisp & zero distortion!)
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      float sheen = 0.0;
-      if (uMode < 0.5) {
-        float sweep = sin(baseUv.x * 4.5 + baseUv.y * 2.6 - uTime * 0.95);
-        sheen = smoothstep(0.68, 1.0, sweep) * lum * 0.07;
-      }
-      col += uAccent * (lum * (uMode < 0.5 ? 0.04 : 0.075) * smoothstep(0.14, 0.48, baseUv.x) + sheen);
+      vec3 tintMix = mix(uThemeTint, uAccent, 0.35);
 
-      // Subtle living pulse for cosmos cores
-      if (uMode > 0.5 && uMode < 1.5) {
-        float breath = 0.965 + 0.035 * sin(uTime * 0.8);
+      if (uMode < 0.5) {
+        // Characters: delicate silk hair-highlight sweep + subtle bass rim pulse
+        float sweep = sin(baseUv.x * 4.2 + baseUv.y * 2.5 - uTime * 0.90);
+        float sheen = smoothstep(0.70, 1.0, sweep) * lum * (0.065 + uHigh * 0.14);
+        float rimGlow = lum * (0.035 + uBass * 0.10) * smoothstep(0.14, 0.46, baseUv.x);
+        col += tintMix * (rimGlow + sheen);
+      } else if (uMode < 1.5) {
+        // Cosmos: gentle core brightness bloom synced to bass/mids
+        float breath = 0.97 + 0.03 * sin(uTime * 0.72) + uBass * 0.11;
         col *= breath;
+        col += tintMix * (lum * (0.04 + uMid * 0.08));
+      } else {
+        // Scenic: preserve crisp contrast, add only gentle atmospheric sheen on high energy
+        col += tintMix * (lum * (0.015 + uHigh * 0.045));
       }
 
       gl_FragColor = vec4(col, alpha);
@@ -141,6 +136,14 @@
       parseInt(clean.slice(0, 2), 16) || 255,
       parseInt(clean.slice(2, 4), 16) || 255,
       parseInt(clean.slice(4, 6), 16) || 255
+    ];
+  }
+
+  function mixRgb(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
     ];
   }
 
@@ -184,6 +187,10 @@
       this.compact = !!opts.compact;
       this.characterBasePath = opts.characterBasePath || "/assets/themes";
 
+      // Real FFT energy targets + smoothed values (0..1)
+      this.fftTarget = { bass: 0, mid: 0, high: 0, at: 0 };
+      this.fft = { bass: 0, mid: 0, high: 0 };
+
       this.w = 1;
       this.h = 1;
       this.time = 0;
@@ -200,23 +207,41 @@
       this.sparkles = [];
       this.lastSparkle = 0;
 
-      // Ambient drifting particles ONLY on real scenic art (subtle petals for Torii, silver rain for Neo-Tokyo)
-      this.petals = Array.from({ length: this.compact ? 18 : 34 }, () => ({
-        x: Math.random() * 0.56,
-        y: Math.random(),
-        vx: 0.014 + Math.random() * 0.022,
-        vy: 0.025 + Math.random() * 0.032,
-        r: 2.0 + Math.random() * 3.0,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 1.4,
+      // Per-theme particle pools
+      this.petals = Array.from({ length: this.compact ? 18 : 36 }, () => ({
+        x: Math.random() * 0.56, y: Math.random(),
+        vx: 0.015 + Math.random() * 0.022, vy: 0.024 + Math.random() * 0.032,
+        r: 2.0 + Math.random() * 3.1, rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 1.5, phase: Math.random() * Math.PI * 2
+      }));
+      this.rainDrops = Array.from({ length: this.compact ? 50 : 120 }, () => ({
+        x: Math.random() * 0.58, y: Math.random(),
+        len: 10 + Math.random() * 20, speed: 0.48 + Math.random() * 0.58,
+        a: 0.14 + Math.random() * 0.30
+      }));
+      this.snowMist = Array.from({ length: this.compact ? 22 : 48 }, () => ({
+        x: Math.random() * 0.58, y: Math.random(),
+        vx: 0.008 + Math.random() * 0.014, vy: 0.012 + Math.random() * 0.020,
+        r: 1.0 + Math.random() * 2.1, a: 0.22 + Math.random() * 0.45,
         phase: Math.random() * Math.PI * 2
       }));
-      this.rainDrops = Array.from({ length: this.compact ? 55 : 110 }, () => ({
-        x: Math.random() * 0.58,
-        y: Math.random(),
-        len: 10 + Math.random() * 18,
-        speed: 0.45 + Math.random() * 0.55,
-        a: 0.14 + Math.random() * 0.28
+      this.embers = Array.from({ length: this.compact ? 18 : 40 }, () => ({
+        x: 0.05 + Math.random() * 0.46, y: Math.random(),
+        vy: 0.04 + Math.random() * 0.09, r: 0.9 + Math.random() * 2.2,
+        drift: 0.01 + Math.random() * 0.03, phase: Math.random() * Math.PI * 2,
+        a: 0.3 + Math.random() * 0.65
+      }));
+      this.orbits = Array.from({ length: this.compact ? 22 : 44 }, (_, i) => ({
+        ang: (i / (this.compact ? 22 : 44)) * Math.PI * 2,
+        rad: 0.72 + Math.random() * 0.65,
+        speed: (0.28 + Math.random() * 0.42) * (i % 2 === 0 ? 1 : -0.6),
+        r: 0.8 + Math.random() * 1.9,
+        a: 0.28 + Math.random() * 0.62
+      }));
+      this.motes = Array.from({ length: this.compact ? 16 : 36 }, () => ({
+        x: Math.random() * 0.52, y: Math.random(),
+        vy: 0.01 + Math.random() * 0.028, r: 0.8 + Math.random() * 2.3,
+        phase: Math.random() * Math.PI * 2, a: 0.2 + Math.random() * 0.55
       }));
 
       this.gl = null;
@@ -224,23 +249,120 @@
       this.textures = {};
       this.activeCharKey = null;
 
+      // Bespoke per-theme visual & music FX configuration
       this.charConfigs = {
-        "anime-selene":    { open: "anime-selene/open.jpg",    closed: "anime-selene/closed.jpg",    face: [0.27, 0.36], hasBlink: true,  mode: 0.0 },
-        "anime-vespera":   { open: "anime-vespera/open.jpg",   closed: "anime-vespera/closed.jpg",   face: [0.27, 0.35], hasBlink: true,  mode: 0.0 },
-        "anime-nyx":       { open: "anime-nyx/open.jpg",       closed: "anime-nyx/closed.jpg",       face: [0.26, 0.36], hasBlink: true,  mode: 0.0 },
-        "cosmos-blackhole":{ open: "cosmos-blackhole/open.jpg",closed: "cosmos-blackhole/open.jpg",  face: [0.26, 0.50], hasBlink: false, mode: 1.0 },
-        "cosmos-saturn":   { open: "cosmos-saturn/open.jpg",   closed: "cosmos-saturn/open.jpg",     face: [0.27, 0.50], hasBlink: false, mode: 1.0 },
-        "cosmos-exoplanet":{ open: "cosmos-exoplanet/open.jpg",closed: "cosmos-exoplanet/open.jpg",  face: [0.26, 0.49], hasBlink: false, mode: 1.0 },
-        "cosmos-nebula":   { open: "cosmos-nebula/open.jpg",   closed: "cosmos-nebula/open.jpg",     face: [0.25, 0.50], hasBlink: false, mode: 1.0 },
-        "cosmos-iss":      { open: "cosmos-iss/open.jpg",      closed: "cosmos-iss/open.jpg",        face: [0.25, 0.45], hasBlink: false, mode: 1.0 },
-        "cosmos-starship": { open: "cosmos-starship/open.jpg", closed: "cosmos-starship/open.jpg",   face: [0.24, 0.48], hasBlink: false, mode: 1.0 },
-        "cosmos-jupiter":  { open: "cosmos-jupiter/open.jpg",  closed: "cosmos-jupiter/open.jpg",    face: [0.26, 0.50], hasBlink: false, mode: 1.0 },
-        "cosmos-earth":    { open: "cosmos-earth/open.jpg",    closed: "cosmos-earth/open.jpg",      face: [0.25, 0.48], hasBlink: false, mode: 1.0 },
-        "scene-torii":     { open: "scene-torii/open.jpg",     closed: "scene-torii/open.jpg",       face: [0.23, 0.45], hasBlink: false, mode: 2.0 },
-        "scene-cybercity": { open: "scene-cybercity/open.jpg", closed: "scene-cybercity/open.jpg",   face: [0.24, 0.45], hasBlink: false, mode: 2.0 },
-        "scene-fuji":      { open: "scene-fuji/open.jpg",      closed: "scene-fuji/open.jpg",        face: [0.24, 0.45], hasBlink: false, mode: 2.0 },
-        "scene-aurora":    { open: "scene-aurora/open.jpg",    closed: "scene-aurora/open.jpg",      face: [0.24, 0.46], hasBlink: false, mode: 2.0 },
-        "scene-lighthouse":{ open: "scene-lighthouse/open.jpg",closed: "scene-lighthouse/open.jpg",  face: [0.24, 0.46], hasBlink: false, mode: 2.0 }
+        "anime-selene": {
+          open: "anime-selene/open.jpg", closed: "anime-selene/closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 1.0,
+          tint: [208, 224, 255],
+          halo: { pos: [0.25, 0.38], rad: 0.46, peak: 0.24 },
+          fx: "selene", music: "lunar_waves"
+        },
+        "anime-vespera": {
+          open: "anime-vespera/open.jpg", closed: "anime-vespera/closed.jpg",
+          face: [0.27, 0.35], hasBlink: true, mode: 0.0, sway: 0.82,
+          tint: [232, 190, 255],
+          halo: { pos: [0.28, 0.34], rad: 0.42, peak: 0.20 },
+          fx: "vespera", music: "silk_bars"
+        },
+        "anime-nyx": {
+          open: "anime-nyx/open.jpg", closed: "anime-nyx/closed.jpg",
+          face: [0.26, 0.36], hasBlink: true, mode: 0.0, sway: 1.15,
+          tint: [148, 218, 255],
+          halo: { pos: [0.23, 0.40], rad: 0.40, peak: 0.19 },
+          fx: "nyx", music: "cyber_wave"
+        },
+        "cosmos-blackhole": {
+          open: "cosmos-blackhole/open.jpg", closed: "cosmos-blackhole/open.jpg",
+          face: [0.26, 0.50], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [255, 194, 122],
+          halo: { pos: [0.26, 0.50], rad: 0.34, peak: 0.20 },
+          fx: "blackhole", music: "accretion"
+        },
+        "cosmos-saturn": {
+          open: "cosmos-saturn/open.jpg", closed: "cosmos-saturn/open.jpg",
+          face: [0.27, 0.50], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [255, 232, 186],
+          halo: null,
+          fx: "saturn", music: "ring_pulse"
+        },
+        "cosmos-exoplanet": {
+          open: "cosmos-exoplanet/open.jpg", closed: "cosmos-exoplanet/open.jpg",
+          face: [0.26, 0.49], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [138, 228, 244],
+          halo: { pos: [0.24, 0.52], rad: 0.32, peak: 0.13 },
+          fx: "exoplanet", music: "limb_glow"
+        },
+        "cosmos-nebula": {
+          open: "cosmos-nebula/open.jpg", closed: "cosmos-nebula/open.jpg",
+          face: [0.25, 0.50], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [198, 148, 255],
+          halo: { pos: [0.25, 0.48], rad: 0.44, peak: 0.15 },
+          fx: "nebula", music: "cloud_bloom"
+        },
+        "cosmos-iss": {
+          open: "cosmos-iss/open.jpg", closed: "cosmos-iss/open.jpg",
+          face: [0.25, 0.45], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [176, 222, 255],
+          halo: null,
+          fx: "iss", music: "telemetry"
+        },
+        "cosmos-starship": {
+          open: "cosmos-starship/open.jpg", closed: "cosmos-starship/open.jpg",
+          face: [0.24, 0.48], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [255, 168, 92],
+          halo: null,
+          fx: "starship", music: "thruster"
+        },
+        "cosmos-jupiter": {
+          open: "cosmos-jupiter/open.jpg", closed: "cosmos-jupiter/open.jpg",
+          face: [0.26, 0.50], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [238, 182, 134],
+          halo: null,
+          fx: "jupiter", music: "jetstream"
+        },
+        "cosmos-earth": {
+          open: "cosmos-earth/open.jpg", closed: "cosmos-earth/open.jpg",
+          face: [0.25, 0.48], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [112, 194, 255],
+          halo: null,
+          fx: "earth", music: "limb_glow"
+        },
+        "scene-torii": {
+          open: "scene-torii/open.jpg", closed: "scene-torii/open.jpg",
+          face: [0.23, 0.45], hasBlink: false, mode: 2.0, sway: 0.0,
+          tint: [255, 176, 196],
+          halo: null, // ZERO generic halo behind landscapes!
+          fx: "torii", music: "torii_petals"
+        },
+        "scene-cybercity": {
+          open: "scene-cybercity/open.jpg", closed: "scene-cybercity/open.jpg",
+          face: [0.24, 0.45], hasBlink: false, mode: 2.0, sway: 0.0,
+          tint: [120, 226, 255],
+          halo: null,
+          fx: "cybercity", music: "neon_rain"
+        },
+        "scene-fuji": {
+          open: "scene-fuji/open.jpg", closed: "scene-fuji/open.jpg",
+          face: [0.24, 0.45], hasBlink: false, mode: 2.0, sway: 0.0,
+          tint: [212, 228, 255],
+          halo: null,
+          fx: "fuji", music: "horizon_silk"
+        },
+        "scene-aurora": {
+          open: "scene-aurora/open.jpg", closed: "scene-aurora/open.jpg",
+          face: [0.24, 0.46], hasBlink: false, mode: 2.0, sway: 0.0,
+          tint: [92, 238, 198],
+          halo: null,
+          fx: "aurora", music: "aurora_curtain"
+        },
+        "scene-lighthouse": {
+          open: "scene-lighthouse/open.jpg", closed: "scene-lighthouse/open.jpg",
+          face: [0.24, 0.46], hasBlink: false, mode: 2.0, sway: 0.0,
+          tint: [255, 226, 168],
+          halo: null,
+          fx: "lighthouse", music: "beam_pulse"
+        }
       };
 
       this.initGL();
@@ -301,6 +423,33 @@
       this.audioPlaying = !!isPlaying;
     }
 
+    setAudioBands(bass, mid, high) {
+      this.fftTarget = {
+        bass: Math.max(0, Math.min(1, Number(bass) || 0)),
+        mid: Math.max(0, Math.min(1, Number(mid) || 0)),
+        high: Math.max(0, Math.min(1, Number(high) || 0)),
+        at: performance.now()
+      };
+    }
+
+    updateAudioBands(now) {
+      if (!this.audioPlaying) {
+        this.fft.bass += (0 - this.fft.bass) * 0.08;
+        this.fft.mid += (0 - this.fft.mid) * 0.08;
+        this.fft.high += (0 - this.fft.high) * 0.08;
+        return;
+      }
+      // Use real FFT whenever fresh (< 500ms); otherwise gentle organic multi-harmonic pulse
+      const fresh = now - this.fftTarget.at < 500;
+      const tb = fresh ? this.fftTarget.bass : (0.34 + 0.28 * Math.pow(0.5 + 0.5 * Math.sin(this.time * 4.3), 2));
+      const tm = fresh ? this.fftTarget.mid : (0.28 + 0.22 * (0.5 + 0.5 * Math.sin(this.time * 6.7 + 1.1)));
+      const th = fresh ? this.fftTarget.high : (0.22 + 0.20 * (0.5 + 0.5 * Math.cos(this.time * 10.2 + 0.4)));
+      const atk = tb > this.fft.bass ? 0.34 : 0.11;
+      this.fft.bass += (tb - this.fft.bass) * atk;
+      this.fft.mid += (tm - this.fft.mid) * 0.2;
+      this.fft.high += (th - this.fft.high) * 0.24;
+    }
+
     initGL() {
       if (!this.glCanvas) return;
       const glOpts = { alpha: true, antialias: true, premultipliedAlpha: false };
@@ -341,11 +490,16 @@
         time: gl.getUniformLocation(prog, "uTime"),
         blink: gl.getUniformLocation(prog, "uBlink"),
         mode: gl.getUniformLocation(prog, "uMode"),
+        swayScale: gl.getUniformLocation(prog, "uSwayScale"),
+        bass: gl.getUniformLocation(prog, "uBass"),
+        mid: gl.getUniformLocation(prog, "uMid"),
+        high: gl.getUniformLocation(prog, "uHigh"),
         mouse: gl.getUniformLocation(prog, "uMouse"),
         res: gl.getUniformLocation(prog, "uRes"),
         texSize: gl.getUniformLocation(prog, "uTexSize"),
         faceCenter: gl.getUniformLocation(prog, "uFaceCenter"),
-        accent: gl.getUniformLocation(prog, "uAccent")
+        accent: gl.getUniformLocation(prog, "uAccent"),
+        themeTint: gl.getUniformLocation(prog, "uThemeTint")
       };
       this.glReady = true;
     }
@@ -359,12 +513,18 @@
     }
 
     registerCustomTheme(id, opts) {
+      const mode = typeof opts.mode === "number" ? opts.mode : 0.0;
       const next = {
         open: opts.openUrl,
         closed: opts.closedUrl || opts.openUrl,
         face: Array.isArray(opts.face) && opts.face.length === 2 ? opts.face : [0.27, 0.35],
         hasBlink: !!opts.hasBlink,
-        mode: typeof opts.mode === "number" ? opts.mode : 0.0
+        mode,
+        sway: mode < 0.5 ? 1.0 : 0.0,
+        tint: [220, 226, 255],
+        halo: mode < 0.5 ? { pos: [0.26, 0.38], rad: 0.42, peak: 0.18 } : null,
+        fx: mode < 0.5 ? "selene" : (mode < 1.5 ? "nebula" : "fuji"),
+        music: mode < 0.5 ? "lunar_waves" : "horizon_silk"
       };
       const prev = this.charConfigs[id];
       const changed = !prev || prev.open !== next.open || prev.closed !== next.closed;
@@ -384,14 +544,9 @@
       if (!cfg || this.textures[themeId]) return;
 
       const entry = {
-        openTex: null,
-        closedTex: null,
-        imgOpen: new Image(),
-        imgClosed: new Image(),
-        texW: 1376,
-        texH: 774,
-        readyOpen: false,
-        readyClosed: false
+        openTex: null, closedTex: null,
+        imgOpen: new Image(), imgClosed: new Image(),
+        texW: 1376, texH: 774, readyOpen: false, readyClosed: false
       };
       this.textures[themeId] = entry;
 
@@ -521,7 +676,6 @@
           continue;
         }
         if (elapsed >= 0) {
-          // Natural human eyelid envelope: quick close (30%), brief shut hold (20%), soft open (50%)
           const t = elapsed / b.dur;
           const k = t < 0.30 ? (t / 0.30) : (t < 0.50 ? 1.0 : (1.0 - (t - 0.50) / 0.50));
           v = Math.max(v, k * k * (3 - 2 * k));
@@ -530,56 +684,121 @@
       this.blinkValue = v;
     }
 
-    renderCharacterHalo(ctx) {
-      const [ar, ag, ab] = this.accentRgb;
-      const hx = this.w * 0.27 + this.mouse.x * 10;
-      const hy = this.h * 0.44 + this.mouse.y * 6;
-      const hr = Math.min(this.w, this.h) * (this.compact ? 0.52 : 0.48);
-      const beat = this.audioPlaying
-        ? (0.5 + 0.5 * Math.sin(this.time * 5.2)) * 0.65 + (0.5 + 0.5 * Math.sin(this.time * 11.4)) * 0.35
-        : 0;
-      const pulse = this.audioPlaying
-        ? (0.95 + beat * 0.36)
-        : (0.90 + 0.10 * Math.sin(this.time * 1.15));
-      const radiusNow = hr * (this.audioPlaying ? (1.0 + beat * 0.16) : 1.0);
-      const halo = ctx.createRadialGradient(hx, hy, radiusNow * 0.08, hx, hy, radiusNow);
-      const peakA = this.audioPlaying ? (0.34 + beat * 0.18) : 0.24;
-      halo.addColorStop(0, `rgba(${ar},${ag},${ab},${Math.min(0.62, peakA * pulse).toFixed(3)})`);
-      halo.addColorStop(0.45, `rgba(${ar},${ag},${ab},${(0.11 * pulse).toFixed(3)})`);
-      halo.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(hx, hy, radiusNow, 0, Math.PI * 2);
-      ctx.fill();
+    themeTint(cfg) {
+      return mixRgb(cfg && cfg.tint ? cfg.tint : [220, 226, 255], this.accentRgb, 0.35);
+    }
 
-      // Subtle living audio-reactive halo ring & spectrum ticks behind character/cosmos
-      if (this.audioPlaying && !this.compact) {
-        const ringR = Math.min(this.w, this.h) * (0.29 + beat * 0.032);
-        ctx.save();
-        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${(0.14 + beat * 0.16).toFixed(3)})`;
-        ctx.lineWidth = 1.4;
+    /**
+     * Bespoke BEHIND-subject atmosphere & music visuals (never slapped uniformly on every theme!).
+     */
+    renderAtmosphereBehind(ctx) {
+      const cfg = this.charConfigs[this.activeCharKey];
+      if (!cfg) return;
+      const [tr, tg, tb] = this.themeTint(cfg);
+      const { bass, mid, high } = this.fft;
+
+      // 1. Placed glow ONLY on themes where rim lighting belongs (zero circle on landscapes!)
+      if (cfg.halo) {
+        const hx = this.w * cfg.halo.pos[0] + this.mouse.x * 9;
+        const hy = this.h * cfg.halo.pos[1] + this.mouse.y * 6;
+        const baseR = Math.min(this.w, this.h) * cfg.halo.rad;
+        const rad = baseR * (1.0 + bass * 0.22 + 0.04 * Math.sin(this.time * 1.1));
+        const peak = Math.min(0.55, cfg.halo.peak * (0.9 + 0.1 * Math.sin(this.time * 1.1) + bass * 0.95));
+        const halo = ctx.createRadialGradient(hx, hy, rad * 0.06, hx, hy, rad);
+        halo.addColorStop(0, `rgba(${tr},${tg},${tb},${peak.toFixed(3)})`);
+        halo.addColorStop(0.45, `rgba(${tr},${tg},${tb},${(peak * 0.38).toFixed(3)})`);
+        halo.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.arc(hx, hy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-        const bars = 40;
-        for (let i = 0; i < bars; i++) {
-          const ang = (i / bars) * Math.PI * 2 + this.time * 0.18;
-          const wave = Math.abs(Math.sin(this.time * 4.5 + i * 0.55)) * 0.7 + Math.abs(Math.cos(this.time * 8.1 + i * 0.9)) * 0.3;
-          const len = 5 + wave * 18 * (0.65 + beat * 0.55);
-          const x1 = hx + Math.cos(ang) * (ringR + 4);
-          const y1 = hy + Math.sin(ang) * (ringR + 4);
-          const x2 = hx + Math.cos(ang) * (ringR + 4 + len);
-          const y2 = hy + Math.sin(ang) * (ringR + 4 + len);
-          ctx.strokeStyle = `rgba(${ar},${ag},${ab},${(0.12 + wave * 0.30).toFixed(3)})`;
-          ctx.lineWidth = 1.8;
-          ctx.lineCap = "round";
+      // 2. Per-theme music visual (NO generic spinning ring!)
+      if (!this.audioPlaying || this.compact) return;
+      const cx = this.w * (cfg.halo ? cfg.halo.pos[0] : 0.26) + this.mouse.x * 8;
+      const cy = this.h * (cfg.halo ? cfg.halo.pos[1] : 0.50) + this.mouse.y * 5;
+      const minD = Math.min(this.w, this.h);
+
+      if (cfg.music === "lunar_waves") {
+        // Selene: soft breathing silk wave rings radiating gently from moonlight center
+        ctx.save();
+        for (let k = 0; k < 3; k++) {
+          const ph = (this.time * 0.42 + k * 0.33) % 1;
+          const r = minD * (0.16 + ph * 0.32 + bass * 0.06);
+          const a = (1 - ph) * (0.14 + bass * 0.34);
+          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${a.toFixed(3)})`;
+          ctx.lineWidth = 1.1 + bass * 1.8;
           ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
+      } else if (cfg.music === "accretion" || cfg.music === "ring_pulse") {
+        // Black hole & Saturn: tilted relativistic ellipse pulse matching the ring plane
+        const tilt = cfg.music === "accretion" ? -0.18 : -0.34;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+        for (let k = 0; k < 2; k++) {
+          const rx = minD * (0.28 + k * 0.075 + bass * 0.08);
+          const ry = rx * (cfg.music === "accretion" ? 0.24 : 0.30);
+          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${((0.18 + bass * 0.42) * (k === 0 ? 1 : 0.55)).toFixed(3)})`;
+          ctx.lineWidth = (k === 0 ? 2.0 : 1.1) + bass * 2.4;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (cfg.music === "cloud_bloom") {
+        // Nebula: gentle expanding translucent cloud lobes
+        for (let k = 0; k < 3; k++) {
+          const ox = cx + Math.sin(this.time * 0.5 + k * 2.1) * minD * 0.09;
+          const oy = cy + Math.cos(this.time * 0.4 + k * 2.4) * minD * 0.09;
+          const r = minD * (0.20 + bass * 0.14);
+          const g = ctx.createRadialGradient(ox, oy, 4, ox, oy, r);
+          g.addColorStop(0, `rgba(${tr},${tg},${tb},${(0.10 + mid * 0.18).toFixed(3)})`);
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(ox, oy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (cfg.music === "thruster") {
+        // Starship: warm upward exhaust glow under booster when bass drops!
+        const ex = this.w * 0.24;
+        const ey = this.h * 0.88;
+        const r = minD * (0.24 + bass * 0.22);
+        const g = ctx.createRadialGradient(ex, ey, 6, ex, ey, r);
+        g.addColorStop(0, `rgba(255,172,96,${(0.24 + bass * 0.44).toFixed(3)})`);
+        g.addColorStop(0.5, `rgba(255,112,62,${(0.08 + bass * 0.18).toFixed(3)})`);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (cfg.music === "aurora_curtain") {
+        // Aurora: real undulating emerald-cyan ribbons behind upper sky!
+        const bands = 2;
+        for (let b = 0; b < bands; b++) {
+          const grad = ctx.createLinearGradient(0, this.h * 0.04, 0, this.h * 0.50);
+          grad.addColorStop(0, "rgba(0,0,0,0)");
+          grad.addColorStop(0.5, `rgba(${tr},${tg},${tb},${(0.12 + mid * 0.24 + bass * 0.14).toFixed(3)})`);
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          const baseH = this.h * (0.22 + b * 0.09);
+          ctx.moveTo(0, baseH);
+          for (let x = 0; x <= this.w * 0.65; x += 24) {
+            const y = baseH + Math.sin(x * 0.008 + this.time * (0.9 + b * 0.35)) * (24 + bass * 38)
+              + Math.cos(x * 0.017 - this.time * 0.7) * (10 + high * 18);
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(this.w * 0.65, this.h * 0.52);
+          ctx.lineTo(0, this.h * 0.52);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
     }
 
@@ -592,6 +811,7 @@
 
       if (this.glReady && this.gl && entry.openTex) {
         const gl = this.gl;
+        const t = this.themeTint(cfg);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.activeTexture(gl.TEXTURE0);
@@ -603,83 +823,222 @@
         gl.uniform1f(this.uLoc.time, this.time);
         gl.uniform1f(this.uLoc.blink, cfg.hasBlink ? this.blinkValue : 0.0);
         gl.uniform1f(this.uLoc.mode, typeof cfg.mode === "number" ? cfg.mode : 0.0);
+        gl.uniform1f(this.uLoc.swayScale, typeof cfg.sway === "number" ? cfg.sway : 1.0);
+        gl.uniform1f(this.uLoc.bass, this.fft.bass);
+        gl.uniform1f(this.uLoc.mid, this.fft.mid);
+        gl.uniform1f(this.uLoc.high, this.fft.high);
         gl.uniform2f(this.uLoc.mouse, this.mouse.x, this.mouse.y);
         gl.uniform2f(this.uLoc.res, this.glCanvas.width, this.glCanvas.height);
         gl.uniform2f(this.uLoc.texSize, entry.texW, entry.texH);
         gl.uniform2f(this.uLoc.faceCenter, cfg.face[0], cfg.face[1]);
         gl.uniform3f(this.uLoc.accent, this.accentRgb[0] / 255, this.accentRgb[1] / 255, this.accentRgb[2] / 255);
+        gl.uniform3f(this.uLoc.themeTint, t[0] / 255, t[1] / 255, t[2] / 255);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else {
         const ctx = this.skyCtx;
         const img = this.blinkValue > 0.5 && entry.readyClosed ? entry.imgClosed : entry.imgOpen;
         const scale = Math.max(this.w / entry.texW, this.h / entry.texH);
-        const dw = entry.texW * scale;
-        const dh = entry.texH * scale;
-        ctx.drawImage(img, 0, (this.h - dh) / 2, dw, dh);
+        ctx.drawImage(img, 0, (this.h - entry.texH * scale) / 2, entry.texW * scale, entry.texH * scale);
       }
     }
 
+    /**
+     * Bespoke FOREGROUND theme particles & music-reactive elements.
+     */
     renderScenicOverlay(ctx) {
-      const [ar, ag, ab] = this.accentRgb;
-      if (this.theme === "scene-torii") {
+      const cfg = this.charConfigs[this.activeCharKey];
+      if (!cfg) return;
+      const [tr, tg, tb] = this.themeTint(cfg);
+      const { bass, mid, high } = this.fft;
+      const speedMult = 1.0 + bass * 1.45;
+
+      // Per-theme signature ambient motion
+      if (cfg.fx === "torii") {
         for (const p of this.petals) {
           if (!this.paused) {
-            p.x = (p.x + p.vx * 0.008 + Math.sin(this.time * 1.4 + p.phase) * 0.0008 + 0.56) % 0.56;
-            p.y = (p.y + p.vy * 0.008) % 1;
-            p.rot += p.vrot * 0.016;
+            p.x = (p.x + p.vx * 0.008 * speedMult + Math.sin(this.time * 1.4 + p.phase) * 0.0009 + 0.56) % 0.56;
+            p.y = (p.y + p.vy * 0.008 * speedMult) % 1;
+            p.rot += p.vrot * 0.016 * speedMult;
           }
-          const px = p.x * this.w;
-          const py = p.y * this.h;
           ctx.save();
-          ctx.translate(px, py);
+          ctx.translate(p.x * this.w, p.y * this.h);
           ctx.rotate(p.rot);
-          ctx.fillStyle = `rgba(${ar},${ag},${ab},0.62)`;
+          ctx.fillStyle = `rgba(${tr},${tg},${tb},${(0.45 + high * 0.42).toFixed(3)})`;
           ctx.beginPath();
           ctx.ellipse(0, 0, p.r, p.r * 0.45, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
-      } else if (this.theme === "scene-cybercity") {
-        ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.28)`;
+      } else if (cfg.fx === "cybercity") {
+        ctx.strokeStyle = `rgba(${tr},${tg},${tb},${(0.24 + high * 0.25).toFixed(3)})`;
         ctx.lineWidth = 1;
         for (const d of this.rainDrops) {
           if (!this.paused) {
-            d.y = (d.y + d.speed * 0.018) % 1;
+            d.y = (d.y + d.speed * 0.018 * (1 + bass * 0.7)) % 1;
             d.x = (d.x - d.speed * 0.002 + 0.58) % 0.58;
           }
           const rx = d.x * this.w;
           const ry = d.y * this.h;
-          ctx.globalAlpha = d.a;
+          ctx.globalAlpha = Math.min(1, d.a * (1 + bass * 0.6));
           ctx.beginPath();
           ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - d.len * 0.16, ry + d.len);
+          ctx.lineTo(rx - d.len * 0.16, ry + d.len * (1 + bass * 0.25));
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
+      } else if (cfg.fx === "fuji" || cfg.fx === "aurora") {
+        // Gentle alpine snow / polar mist wisps
+        for (const s of this.snowMist) {
+          if (!this.paused) {
+            s.x = (s.x + s.vx * 0.005 * (1 + mid * 0.9) + Math.sin(this.time + s.phase) * 0.0005 + 0.58) % 0.58;
+            s.y = (s.y + s.vy * 0.005 * (1 + bass * 0.6)) % 1;
+          }
+          ctx.fillStyle = `rgba(${tr},${tg},${tb},${(s.a * (0.65 + high * 0.55)).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(s.x * this.w, s.y * this.h, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (cfg.fx === "lighthouse") {
+        // Sweeping volumetric lighthouse beam fanning from tower lantern across mist!
+        const lx = this.w * 0.24;
+        const ly = this.h * 0.36;
+        const sweep = -0.18 + Math.sin(this.time * 0.55) * 0.34;
+        const len = Math.min(this.w, this.h) * (0.58 + bass * 0.10);
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(sweep);
+        const beam = ctx.createLinearGradient(0, 0, len, 0);
+        beam.addColorStop(0, `rgba(${tr},${tg},${tb},${(0.18 + bass * 0.26).toFixed(3)})`);
+        beam.addColorStop(0.55, `rgba(${tr},${tg},${tb},${(0.05 + mid * 0.09).toFixed(3)})`);
+        beam.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(0, -3);
+        ctx.lineTo(len, -len * 0.17);
+        ctx.lineTo(len, len * 0.17);
+        ctx.lineTo(0, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else if (cfg.fx === "starship" || cfg.fx === "vespera") {
+        // Rising embers (warm rocket sparks for Starship, velvet twilight motes for Vespera)
+        const baseColor = cfg.fx === "starship" ? [255, 182, 108] : [tr, tg, tb];
+        for (const e of this.embers) {
+          if (!this.paused) {
+            e.y = (e.y - e.vy * 0.012 * (1 + bass * 1.4) + 1) % 1;
+            e.x += Math.sin(this.time * 1.4 + e.phase) * e.drift * 0.01;
+          }
+          const alpha = e.a * (0.45 + bass * 0.65);
+          ctx.fillStyle = `rgba(${baseColor[0]},${baseColor[1]},${baseColor[2]},${Math.min(1, alpha).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(e.x * this.w, e.y * this.h, e.r * (1 + bass * 0.35), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (cfg.fx === "blackhole" || cfg.fx === "saturn") {
+        // Orbiting dust/lensing sparks in tilted orbital plane
+        const cx = this.w * cfg.face[0] + this.mouse.x * 8;
+        const cy = this.h * cfg.face[1] + this.mouse.y * 5;
+        const tilt = cfg.fx === "blackhole" ? -0.18 : -0.34;
+        const minD = Math.min(this.w, this.h);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+        for (const o of this.orbits) {
+          if (!this.paused) o.ang += o.speed * 0.009 * (1 + bass * 1.1);
+          const rx = minD * 0.27 * o.rad;
+          const ry = rx * (cfg.fx === "blackhole" ? 0.22 : 0.28);
+          const px = Math.cos(o.ang) * rx;
+          const py = Math.sin(o.ang) * ry;
+          if (Math.sin(o.ang) < 0 && cfg.fx === "saturn") continue; // pass behind planet cleanly
+          ctx.fillStyle = `rgba(${tr},${tg},${tb},${Math.min(1, o.a * (0.55 + high * 0.7)).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, o.r * (1 + bass * 0.35), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (cfg.fx === "selene" || cfg.fx === "nyx" || cfg.fx === "nebula" || cfg.fx === "exoplanet") {
+        // Delicate drifting stardust motes floating upward gently
+        for (const m of this.motes) {
+          if (!this.paused) {
+            m.y = (m.y - m.vy * 0.012 * (1 + mid * 0.9) + 1) % 1;
+          }
+          const mx = (m.x + Math.sin(this.time * 0.8 + m.phase) * 0.012) * this.w;
+          const my = m.y * this.h;
+          const alpha = m.a * (0.4 + high * 0.65);
+          if (m.r > 1.8) drawFourPointStar(ctx, mx, my, m.r * (1.2 + high * 0.5), this.time * 0.4, `rgb(${tr},${tg},${tb})`, alpha);
+          else {
+            ctx.fillStyle = `rgba(${tr},${tg},${tb},${Math.min(1, alpha).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Bespoke music foreground filaments (silk bars, cyber wave, telemetry, horizon silk)
+      if (!this.audioPlaying || this.compact) return;
+      if (cfg.music === "cyber_wave" || cfg.music === "jetstream") {
+        // Smooth dual sine waveform across lower-left reacting to bass/mid/high
+        ctx.save();
+        for (let line = 0; line < 2; line++) {
+          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${(line === 0 ? 0.32 + bass * 0.42 : 0.16 + high * 0.32).toFixed(3)})`;
+          ctx.lineWidth = line === 0 ? 1.8 : 1.1;
+          ctx.beginPath();
+          const baseY = this.h * (cfg.music === "jetstream" ? 0.50 + line * 0.04 : 0.87 + line * 0.02);
+          const maxW = this.w * 0.46;
+          for (let x = 20; x <= maxW; x += 6) {
+            const env = Math.sin(((x - 20) / (maxW - 20)) * Math.PI);
+            const amp = (8 + bass * 28 + mid * 14) * env * (line === 0 ? 1 : 0.62);
+            const y = baseY + Math.sin(x * (0.028 + line * 0.015) - this.time * (5.2 - line)) * amp;
+            if (x === 20) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (cfg.music === "silk_bars" || cfg.music === "telemetry" || cfg.music === "horizon_silk") {
+        // Clean minimalist vertical/horizontal harmonic silk bars along bottom-left (NOT a circle!)
+        const count = cfg.music === "telemetry" ? 28 : 22;
+        const startX = 28;
+        const span = Math.min(this.w * 0.38, 420);
+        const gap = span / count;
+        const baseY = this.h - 26;
+        ctx.save();
+        ctx.lineCap = "round";
+        for (let i = 0; i < count; i++) {
+          const norm = i / count;
+          const bandEnergy = norm < 0.33 ? bass : (norm < 0.68 ? mid : high);
+          const wave = Math.abs(Math.sin(this.time * 4.2 + i * 0.48)) * 0.55 + 0.45;
+          const barH = 3 + (18 + 38 * bandEnergy) * wave * (0.35 + bandEnergy);
+          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${(0.18 + bandEnergy * 0.55).toFixed(3)})`;
+          ctx.lineWidth = cfg.music === "telemetry" ? 2.0 : 2.6;
+          ctx.beginPath();
+          ctx.moveTo(startX + i * gap, baseY);
+          ctx.lineTo(startX + i * gap, baseY - barH);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     }
 
     renderSkyBehind(ctx) {
-      const [ar, ag, ab] = this.accentRgb;
-      const isLight = document.documentElement.dataset.uiTheme === "light";
-      const starRgb = isLight ? "30,36,52" : "255,255,255";
-      const meteorRgb = isLight ? [20, 24, 34] : [ar, ag, ab];
-      const musicBoost = this.audioPlaying ? (1.0 + 0.45 * (0.5 + 0.5 * Math.sin(this.time * 6.4))) : 1.0;
+      const cfg = this.charConfigs[this.activeCharKey];
+      const [ar, ag, ab] = this.themeTint(cfg);
+      const musicBoost = this.audioPlaying ? (1.0 + this.fft.bass * 0.55 + this.fft.high * 0.35) : 1.0;
       for (const s of this.stars) {
-        const baseA = isLight ? s.a * 0.28 : s.a;
-        const alpha = Math.min(1, baseA * (0.48 + 0.52 * Math.sin(this.time * s.speed * (this.audioPlaying ? 1.8 : 1.0) + s.phase)) * musicBoost);
+        const alpha = Math.min(1, s.a * (0.48 + 0.52 * Math.sin(this.time * s.speed * (this.audioPlaying ? 1.55 : 1.0) + s.phase)) * musicBoost);
         const px = (s.x - this.mouse.x * 16 * s.depth + this.w) % this.w;
         const py = (s.y - this.mouse.y * 10 * s.depth + this.h) % this.h;
-        const rNow = s.r * (this.audioPlaying ? 1.18 : 1.0);
-        if (s.diamond) drawFourPointStar(ctx, px, py, rNow, s.phase + this.time * 0.08, `rgb(${starRgb})`, alpha);
+        const rNow = s.r * (this.audioPlaying ? (1.0 + this.fft.high * 0.25) : 1.0);
+        if (s.diamond) drawFourPointStar(ctx, px, py, rNow, s.phase + this.time * 0.08, "#ffffff", alpha);
         else {
-          ctx.fillStyle = `rgba(${starRgb},${alpha.toFixed(3)})`;
+          ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(px, py, rNow, 0, Math.PI * 2);
           ctx.fill();
         }
       }
-      const meteorChance = this.audioPlaying ? 0.028 : 0.013;
+      const meteorChance = this.audioPlaying ? (0.015 + this.fft.high * 0.032) : 0.012;
       if (!this.paused && this.shootingStars && Math.random() < meteorChance && this.meteors.length < (this.audioPlaying ? 4 : 3)) {
         this.spawnShootingStar();
       }
@@ -698,8 +1057,8 @@
         const nx = m.vx / mag;
         const ny = m.vy / mag;
         const grad = ctx.createLinearGradient(m.x, m.y, m.x - nx * m.len, m.y - ny * m.len);
-        grad.addColorStop(0, `rgba(${meteorRgb[0]},${meteorRgb[1]},${meteorRgb[2]},${(m.life * (isLight ? 0.42 : 0.96)).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${meteorRgb[0]},${meteorRgb[1]},${meteorRgb[2]},0)`);
+        grad.addColorStop(0, `rgba(${ar},${ag},${ab},${(m.life * 0.96).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${ar},${ag},${ab},0)`);
         ctx.strokeStyle = grad;
         ctx.lineWidth = this.compact ? 1.3 : 1.7;
         ctx.lineCap = "round";
@@ -707,7 +1066,7 @@
         ctx.moveTo(m.x, m.y);
         ctx.lineTo(m.x - nx * m.len, m.y - ny * m.len);
         ctx.stroke();
-        drawFourPointStar(ctx, m.x, m.y, this.compact ? 2.5 : 3.6, this.time, `rgb(${starRgb})`, m.life * (isLight ? 0.5 : 1.0));
+        drawFourPointStar(ctx, m.x, m.y, this.compact ? 2.5 : 3.6, this.time, "#ffffff", m.life);
       }
     }
 
@@ -748,15 +1107,15 @@
 
       this.mouse.x += (this.mouseTarget.x - this.mouse.x) * 0.08;
       this.mouse.y += (this.mouseTarget.y - this.mouse.y) * 0.08;
-
       this.updateBlink(now);
+      this.updateAudioBands(now);
 
       const ctx = this.skyCtx;
       ctx.clearRect(0, 0, this.w, this.h);
 
       this.renderSkyBehind(ctx);
       if (this.activeCharKey) {
-        this.renderCharacterHalo(ctx);
+        this.renderAtmosphereBehind(ctx);
         this.renderCharacterGL();
       }
 

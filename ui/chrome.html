@@ -49,7 +49,7 @@
     <div class="tabbar-actions">
       <button class="version-pill" id="versionPill" title="Mises à jour">
         <span class="sparkle">✦</span>
-        <span id="versionText">0.9.0</span>
+        <span id="versionText">0.9.1</span>
         <span class="update-dot" id="updateDot"></span>
       </button>
       <button class="icon-btn" id="cmdBtn" title="Commande rapide (Ctrl+K)">
@@ -106,6 +106,9 @@
         </span>
       </button>
       <input id="omniboxInput" type="text" autocomplete="off" spellcheck="false" placeholder="Rechercher ou saisir une adresse">
+      <button type="button" class="omni-action hidden" id="audioMixerBtn" title="Mélangeur audio &amp; Égaliseur (EQ)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+      </button>
       <button type="button" class="omni-action hidden" id="installAppBtn" title="Installer ce site comme application STRYX">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M12 8v6m0 0-2.5-2.5M12 14l2.5-2.5M8 21h8"/></svg>
       </button>
@@ -136,6 +139,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg>
       </button>
       <button class="icon-btn" id="googleBtn" title="Profils, Compte &amp; Sync">
+        <img class="profile-avatar-img hidden" id="profileAvatarImg" alt="">
         <span class="profile-avatar-dot hidden" id="profileAvatarDot"></span>
         <svg id="profileAvatarSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
       </button>
@@ -156,15 +160,7 @@
     </div>
   </div>
 
-  <!-- Optional Bookmarks Bar (28px, configurable: never / newtab / always, icons-only, folders & overflow ») -->
-  <div class="bookmarks-bar hidden" id="bookmarksBar">
-    <div class="bookmarks-scroll" id="bookmarksScroll"></div>
-    <button class="bm-bar-more hidden" id="bmBarMoreBtn" title="Tous les favoris">»</button>
-    <button class="bm-bar-add" id="bmBarAddBtn" title="Ajouter la page actuelle aux favoris (Ctrl+D)">+</button>
-    <button class="bm-bar-manage" id="bmBarManageBtn" title="Gérer les favoris">Gérer</button>
-  </div>
-
-  <!-- Middle shell: optional vertical tabs rail + optional sidebar dock (left or right) + WebView frame -->
+  <!-- Middle shell: optional sidebar dock (left or right) + optional vertical tabs rail + center column (bookmarks bar + WebView frame) -->
   <div class="middle-shell" id="middleShell">
     <!-- Optional Vertical Tabs Rail (224px / 56px collapsed) -->
     <aside class="vertical-tabs-rail hidden" id="verticalTabsRail">
@@ -192,10 +188,21 @@
       </div>
     </aside>
 
-    <!-- Continuous Edge-style Window Frame cradling the rounded WebView2 page viewport(s) -->
-    <div class="viewport-frame" id="viewportFrame">
-      <div class="viewport-slot"></div>
-      <div class="viewport-slot secondary hidden" id="splitSlot"></div>
+    <!-- Center column keeps sidebars seamlessly attached to the top toolbar! -->
+    <div class="center-column" id="centerColumn">
+      <!-- Optional Bookmarks Bar (28px, configurable: never / newtab / always, icons-only, folders & overflow ») -->
+      <div class="bookmarks-bar hidden" id="bookmarksBar">
+        <div class="bookmarks-scroll" id="bookmarksScroll"></div>
+        <button class="bm-bar-more hidden" id="bmBarMoreBtn" title="Tous les favoris">»</button>
+        <button class="bm-bar-add" id="bmBarAddBtn" title="Ajouter la page actuelle aux favoris (Ctrl+D)">+</button>
+        <button class="bm-bar-manage" id="bmBarManageBtn" title="Gérer les favoris">Gérer</button>
+      </div>
+
+      <!-- Continuous Edge-style Window Frame cradling the rounded WebView2 page viewport(s) -->
+      <div class="viewport-frame" id="viewportFrame">
+        <div class="viewport-slot"></div>
+        <div class="viewport-slot secondary hidden" id="splitSlot"></div>
+      </div>
     </div>
 
     <!-- Optional Edge-style Sidebar Dock (42px, right or left — tools at TOP, WebApps at BOTTOM, zero duplicate settings!) -->
