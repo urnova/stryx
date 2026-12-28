@@ -5,13 +5,16 @@
     tabs: [],
     bookmarks: [],
     history: [],
+    closedHistory: [],
     totalBlocked: 0,
     perf: null,
     detectedBrowsers: [],
     detectedExtensions: [],
     lastImportReport: null,
-    lastStatusMsg: null
+    lastStatusMsg: null,
+    draftTemplate: { open: null, closed: null, sound: null }
   };
+  let activeHistTab = "all";
   let userThemes = [];
   let userSounds = [];
   const ambientAudio = new window.StryxAmbientAudio();
@@ -200,10 +203,10 @@
     themesGrid.style.display = "block";
     const groups = [
       { id: "female", title: "Personnages féminins (WebGL2 — cheveux & clignement)" },
-      { id: "male", title: "Personnages masculins (Ronin, Shinobi & Cyber)" },
-      { id: "cosmos", title: "Cosmos & Planètes (illustrations réalistes WebGL2)" },
-      { id: "scenic", title: "Décors monochromes (Torii & Néo-Tokyo)" },
-      { id: "pro", title: "Personnalisé & Packs importés (dossiers)" }
+      { id: "male", title: "Personnages masculins (Ronin, Shinobi, Cyber & Chevalier)" },
+      { id: "cosmos", title: "Cosmos, Planètes, ISS & Vaisseaux (NASA + Art)" },
+      { id: "scenic", title: "Paysages & Décors monochromes (Fuji, Torii, Néo-Tokyo)" },
+      { id: "pro", title: "Personnalisé & Templates créés (dossiers)" }
     ];
     for (const grp of groups) {
       if (activeFilter !== "all" && activeFilter !== grp.id) continue;
@@ -298,8 +301,9 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "google-service-card";
-        b.innerHTML = `<span class="google-service-ic">⇪</span><div><strong>Importer ${br.name}</strong><small>${br.has_bookmarks ? "Favoris • " : ""}${br.has_history ? "Historique • " : ""}${br.extension_count} ext.</small></div>`;
+        b.innerHTML = `<span class="google-service-ic">⇪</span><div><strong>Importer ${br.name}</strong><small>${br.profile_count > 1 ? `${br.profile_count} profils • ` : ""}${br.has_bookmarks ? "Favoris • " : ""}${br.has_history ? "Historique • " : ""}${br.extension_count} ext.</small></div>`;
         b.addEventListener("click", () => {
+          playImportAnimation(br.name);
           send("import_browser", {
             browserId: br.id,
             bookmarks: document.getElementById("impBookmarks").checked,
@@ -329,17 +333,41 @@
     }
   }
 
+  function playImportAnimation(browserName) {
+    const box = document.getElementById("importAnimBox");
+    const title = document.getElementById("importAnimTitle");
+    const pct = document.getElementById("importAnimPct");
+    const fill = document.getElementById("importAnimFill");
+    const steps = document.getElementById("importAnimSteps");
+    if (!box) return;
+    box.classList.remove("hidden");
+    const phases = [
+      { p: 20, t: `Analyse de ${browserName}…`, s: ["Profils", "Favoris", "Historique", "Extensions"], done: 0 },
+      { p: 52, t: "Import des favoris…", s: ["✓ Profils", "Favoris…", "Historique", "Extensions"], done: 1 },
+      { p: 80, t: "Lecture SQLite de l'historique…", s: ["✓ Profils", "✓ Favoris", "Historique…", "Extensions"], done: 2 },
+      { p: 100, t: `Import ${browserName} terminé !`, s: ["✓ Profils", "✓ Favoris", "✓ Historique", "✓ Extensions"], done: 4 }
+    ];
+    phases.forEach((ph, i) => {
+      setTimeout(() => {
+        title.textContent = ph.t;
+        pct.textContent = `${ph.p}%`;
+        fill.style.width = `${ph.p}%`;
+        steps.innerHTML = ph.s.map((x, idx) => `<span class="${idx < ph.done ? "done" : ""}">${x}</span>`).join("");
+      }, i * 260);
+    });
+  }
+
   function renderExtensions() {
     const instBox = document.getElementById("installedExtsBox");
     instBox.innerHTML = "";
     const installed = settings.installed_extensions || [];
     if (!installed.length) {
-      instBox.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Aucune extension chargée dans STRYX</strong><small>Cliquez sur « Charger un dossier… » ou importez une extension détectée ci-dessous.</small></div></div>`;
+      instBox.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Aucune extension chargée dans STRYX</strong><small>Cliquez sur « Charger un dossier… » ou « Tout charger » ci-dessous.</small></div></div>`;
     } else {
       for (const ext of installed) {
         const row = document.createElement("div");
         row.className = "tab-status-row";
-        row.innerHTML = `<div class="info"><strong></strong><small></small></div><div style="display:flex;gap:6px;"><button class="btn tog-ext" style="height:28px;font-size:12px;">${ext.enabled ? "Désactiver" : "Activer"}</button><button class="btn del-ext" style="height:28px;font-size:12px;">Retirer</button></div>`;
+        row.innerHTML = `<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span class="ext-icon">🧩</span><div class="info"><strong></strong><small></small></div></div><div style="display:flex;gap:6px;"><button class="btn tog-ext" style="height:28px;font-size:12px;">${ext.enabled ? "Désactiver" : "Activer"}</button><button class="btn del-ext" style="height:28px;font-size:12px;">Retirer</button></div>`;
         row.querySelector("strong").textContent = `${ext.name} (v${ext.version})`;
         row.querySelector("small").textContent = ext.path;
         row.querySelector(".tog-ext").addEventListener("click", () => send("toggle_extension", { id: ext.id, enabled: !ext.enabled }));
@@ -349,22 +377,50 @@
     }
 
     const detBox = document.getElementById("detectedExtsBox");
+    const detTitle = document.getElementById("detectedExtsTitle");
+    const bulkBtn = document.getElementById("btnBulkImportExts");
     detBox.innerHTML = "";
     const det = meta.detectedExtensions || [];
+    if (detTitle) detTitle.textContent = `Extensions détectées sur votre PC (${det.length})`;
+    if (bulkBtn) bulkBtn.textContent = det.length ? `Tout charger (${det.length})` : "Tout charger";
     if (!det.length) {
       detBox.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Aucune extension Chromium détectée</strong></div></div>`;
     } else {
-      for (const ext of det.slice(0, 20)) {
+      // Show ALL extensions across ALL profiles (NO .slice(0,20) truncation!)
+      for (const ext of det) {
         const row = document.createElement("div");
         row.className = "tab-status-row";
-        row.innerHTML = `<div class="info"><strong></strong><small></small></div><div style="display:flex;gap:6px;"><button class="btn try-ext" style="height:28px;font-size:12px;">Charger</button><button class="btn store-ext" style="height:28px;font-size:12px;">Store ↗</button></div>`;
-        row.querySelector("strong").textContent = `${ext.name} (${ext.browser} • v${ext.version})`;
-        row.querySelector("small").textContent = ext.id;
+        const ic = ext.icon_data ? `<img src="${ext.icon_data}" alt="">` : "🧩";
+        row.innerHTML = `<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span class="ext-icon">${ic}</span><div class="info"><strong></strong><small></small></div></div><div style="display:flex;gap:6px;"><button class="btn try-ext" style="height:28px;font-size:12px;">Charger</button><button class="btn store-ext" style="height:28px;font-size:12px;">Store ↗</button></div>`;
+        row.querySelector("strong").textContent = ext.name;
+        row.querySelector("small").textContent = `${ext.browser} • ${ext.profile || "Default"} • v${ext.version} • ${ext.id}`;
         row.querySelector(".try-ext").addEventListener("click", () => send("install_detected_extension", { path: ext.path }));
         row.querySelector(".store-ext").addEventListener("click", () => send("new_tab", { url: ext.store_url }));
         detBox.appendChild(row);
       }
     }
+  }
+
+  function isSearchUrl(u) {
+    return /google\.[a-z.]+\/search|duckduckgo\.com\/\?q=|bing\.com\/search|search\.brave\.com|ecosia\.org\/search|startpage\.com/.test(u || "");
+  }
+  function getDom(u) {
+    try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; }
+  }
+  function fmtHM(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  function dayBucket(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "Plus ancien";
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const ts = d.getTime();
+    if (ts >= startToday) return "Aujourd'hui";
+    if (ts >= startToday - 86400000) return "Hier";
+    if (ts >= startToday - 6 * 86400000) return "Cette semaine";
+    return "Plus ancien";
   }
 
   function renderBookmarksManager() {
@@ -377,20 +433,16 @@
       return;
     }
     for (const b of list) {
+      const dom = getDom(b.url);
+      const fav = dom ? `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}" onerror="this.remove()">` : "★";
       const row = document.createElement("div");
       row.className = "tab-status-row";
       row.style.cursor = "pointer";
-      row.innerHTML = `<div class="info"><strong></strong><small></small></div><button class="btn" style="height:28px;font-size:12px;">Supprimer</button>`;
+      row.innerHTML = `<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span class="hist-fav">${fav}</span><div class="info"><strong></strong><small></small></div></div><button class="btn" style="height:28px;font-size:12px;">Supprimer</button>`;
       row.querySelector("strong").textContent = b.title || b.url;
       row.querySelector("small").textContent = b.url;
-      row.addEventListener("click", (e) => {
-        if (e.target.closest("button")) return;
-        send("new_tab", { url: b.url });
-      });
-      row.querySelector("button").addEventListener("click", (e) => {
-        e.stopPropagation();
-        send("remove_bookmark", { url: b.url });
-      });
+      row.addEventListener("click", (e) => { if (e.target.closest("button")) return; send("new_tab", { url: b.url }); });
+      row.querySelector("button").addEventListener("click", (e) => { e.stopPropagation(); send("remove_bookmark", { url: b.url }); });
       box.appendChild(row);
     }
   }
@@ -399,20 +451,44 @@
     const q = (document.getElementById("histSearch").value || "").trim().toLowerCase();
     const box = document.getElementById("histFullList");
     box.innerHTML = "";
-    const list = (meta.history || []).filter((h) => !q || (h.title + " " + h.url).toLowerCase().includes(q));
+    const src = activeHistTab === "closed" ? (meta.closedHistory || []) : (meta.history || []);
+    const list = src.filter((h) => !q || (h.title + " " + h.url).toLowerCase().includes(q));
     if (!list.length) {
-      box.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Historique vide</strong></div></div>`;
+      box.innerHTML = `<div class="hist-group-card"><div class="hist-group-title">${activeHistTab === "closed" ? "Onglets fermés récemment" : "Historique"}</div><div style="padding:26px;text-align:center;color:#7c879b;font-size:13px;">Aucun élément trouvé.</div></div>`;
       return;
     }
-    for (const h of list.slice(0, 150)) {
-      const row = document.createElement("div");
-      row.className = "tab-status-row";
-      row.style.cursor = "pointer";
-      row.innerHTML = `<div class="info"><strong></strong><small></small></div><span class="pill-state">${(h.visited_at || "").slice(0, 10)}</span>`;
-      row.querySelector("strong").textContent = h.title || h.url;
-      row.querySelector("small").textContent = h.url;
-      row.addEventListener("click", () => send("new_tab", { url: h.url }));
-      box.appendChild(row);
+    const grouped = new Map();
+    for (const h of list.slice(0, 200)) {
+      const bk = activeHistTab === "closed" ? "Fermés récemment" : dayBucket(h.visited_at);
+      if (!grouped.has(bk)) grouped.set(bk, []);
+      grouped.get(bk).push(h);
+    }
+    for (const [label, items] of grouped) {
+      const card = document.createElement("div");
+      card.className = "hist-group-card";
+      const hd = document.createElement("div");
+      hd.className = "hist-group-title";
+      hd.textContent = `${label} (${items.length})`;
+      card.appendChild(hd);
+      for (const h of items) {
+        const search = isSearchUrl(h.url);
+        const dom = getDom(h.url);
+        const fav = search
+          ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`
+          : dom
+            ? `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}" onerror="this.remove()">`
+            : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg>`;
+        const row = document.createElement("div");
+        row.className = "hist-row";
+        row.innerHTML = `<span class="hist-time">${fmtHM(h.visited_at)}</span><span class="hist-fav">${fav}</span><div class="hist-info"><strong></strong><small></small></div>${activeHistTab === "all" ? `<button class="hist-del" title="Supprimer">×</button>` : ""}`;
+        row.querySelector("strong").textContent = h.title || dom || h.url;
+        row.querySelector("small").textContent = search ? `Recherche • ${dom}` : (dom || h.url);
+        row.addEventListener("click", (e) => { if (e.target.closest(".hist-del")) return; send("new_tab", { url: h.url }); });
+        const del = row.querySelector(".hist-del");
+        if (del) del.addEventListener("click", (e) => { e.stopPropagation(); send("remove_history_entry", { url: h.url }); });
+        card.appendChild(row);
+      }
+      box.appendChild(card);
     }
   }
 
@@ -533,6 +609,14 @@
     renderExtensions();
     renderBookmarksManager();
     renderHistoryManager();
+    const tplInfo = document.getElementById("tplFilesInfo");
+    if (tplInfo && meta.draftTemplate) {
+      const parts = [];
+      if (meta.draftTemplate.open) parts.push(`Principal: ${meta.draftTemplate.open.split(/[\\/]/).pop()}`);
+      if (meta.draftTemplate.closed) parts.push(`Clignement: ${meta.draftTemplate.closed.split(/[\\/]/).pop()}`);
+      if (meta.draftTemplate.sound) parts.push(`Audio: ${meta.draftTemplate.sound.split(/[\\/]/).pop()}`);
+      tplInfo.textContent = parts.length ? parts.join(" • ") : "Aucun fichier sélectionné.";
+    }
     renderPerf();
     renderPrivacyAndDark();
     updateStudio();
@@ -546,6 +630,8 @@
     if (data.tabs) meta.tabs = data.tabs;
     if (Array.isArray(data.bookmarks)) meta.bookmarks = data.bookmarks;
     if (Array.isArray(data.history)) meta.history = data.history;
+    if (Array.isArray(data.closedHistory)) meta.closedHistory = data.closedHistory;
+    if (data.draftTemplate) meta.draftTemplate = data.draftTemplate;
     if (data.perf) meta.perf = data.perf;
     if (typeof data.totalBlocked === "number") meta.totalBlocked = data.totalBlocked;
     if (Array.isArray(data.detectedBrowsers)) meta.detectedBrowsers = data.detectedBrowsers;
@@ -595,7 +681,40 @@
   document.getElementById("bmSearch").addEventListener("input", renderBookmarksManager);
   document.getElementById("histSearch").addEventListener("input", renderHistoryManager);
   document.getElementById("bmImportShortcut").addEventListener("click", () => setActiveTab("account"));
+  document.getElementById("bmExportBtn").addEventListener("click", () => send("export_bookmarks_html"));
+  document.getElementById("histExportBtn").addEventListener("click", () => send("export_history_json"));
   document.getElementById("histClearBtn").addEventListener("click", () => send("clear_history"));
+  document.getElementById("btnBulkImportExts").addEventListener("click", () => {
+    const paths = (meta.detectedExtensions || []).map((e) => e.path);
+    if (paths.length) send("bulk_import_extensions", { paths });
+  });
+  document.querySelectorAll("#histTabs .filter-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll("#histTabs .filter-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      activeHistTab = pill.dataset.htab;
+      renderHistoryManager();
+    });
+  });
+  document.getElementById("tplPickOpen").addEventListener("click", () => send("pick_template_file", { slot: "open" }));
+  document.getElementById("tplPickClosed").addEventListener("click", () => send("pick_template_file", { slot: "closed" }));
+  document.getElementById("tplPickSound").addEventListener("click", () => send("pick_template_file", { slot: "sound" }));
+  document.getElementById("tplCreateBtn").addEventListener("click", () => {
+    send("create_custom_theme_pack", {
+      name: document.getElementById("tplName").value,
+      desc: document.getElementById("tplDesc").value,
+      mode: document.getElementById("tplMode").value,
+      hairSway: document.getElementById("tplHairSway").checked,
+      starsBehind: document.getElementById("tplStars").checked,
+      haloEnabled: document.getElementById("tplHalo").checked,
+      swayAmp: Number(document.getElementById("tplAmp").value) / 10000,
+      swaySpeed: Number(document.getElementById("tplSpeed").value) / 100,
+      faceX: Number(document.getElementById("tplFx").value) / 100,
+      faceY: Number(document.getElementById("tplFy").value) / 100,
+      rightFade: Number(document.getElementById("tplFade").value) / 100,
+      accent: settings.accent_color || "#ffffff"
+    });
+  });
 
   document.querySelectorAll(".toggle[data-key]").forEach((btn) => {
     btn.addEventListener("click", () => {

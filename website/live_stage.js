@@ -229,15 +229,24 @@
         "anime-nyx":       { open: "anime-nyx/open.jpg",       closed: "anime-nyx/closed.jpg",       face: [0.26, 0.36], hasBlink: true,  mode: 0.0 },
         "anime-kira":      { open: "anime-kira/open.jpg",      closed: "anime-kira/open.jpg",        face: [0.27, 0.35], hasBlink: false, mode: 0.0 },
         "anime-lyra":      { open: "anime-lyra/open.jpg",      closed: "anime-lyra/open.jpg",        face: [0.27, 0.35], hasBlink: false, mode: 0.0 },
+        "anime-nova":      { open: "anime-nova/open.jpg",      closed: "anime-nova/open.jpg",        face: [0.27, 0.35], hasBlink: false, mode: 0.0 },
         "anime-ren":       { open: "anime-ren/open.jpg",       closed: "anime-ren/open.jpg",         face: [0.24, 0.35], hasBlink: false, mode: 0.0 },
         "anime-kage":      { open: "anime-kage/open.jpg",      closed: "anime-kage/open.jpg",        face: [0.26, 0.36], hasBlink: false, mode: 0.0 },
         "anime-raiden":    { open: "anime-raiden/open.jpg",    closed: "anime-raiden/open.jpg",      face: [0.26, 0.35], hasBlink: false, mode: 0.0 },
+        "anime-orion":     { open: "anime-orion/open.jpg",     closed: "anime-orion/open.jpg",       face: [0.25, 0.34], hasBlink: false, mode: 0.0 },
+        "anime-solaris":   { open: "anime-solaris/open.jpg",   closed: "anime-solaris/open.jpg",     face: [0.25, 0.31], hasBlink: false, mode: 0.0 },
+        "anime-kuro":      { open: "anime-kuro/open.jpg",      closed: "anime-kuro/open.jpg",        face: [0.29, 0.31], hasBlink: false, mode: 0.0 },
         "cosmos-blackhole":{ open: "cosmos-blackhole/open.jpg",closed: "cosmos-blackhole/open.jpg",  face: [0.26, 0.50], hasBlink: false, mode: 1.0 },
         "cosmos-saturn":   { open: "cosmos-saturn/open.jpg",   closed: "cosmos-saturn/open.jpg",     face: [0.27, 0.50], hasBlink: false, mode: 1.0 },
         "cosmos-exoplanet":{ open: "cosmos-exoplanet/open.jpg",closed: "cosmos-exoplanet/open.jpg",  face: [0.26, 0.49], hasBlink: false, mode: 1.0 },
         "cosmos-nebula":   { open: "cosmos-nebula/open.jpg",   closed: "cosmos-nebula/open.jpg",     face: [0.25, 0.50], hasBlink: false, mode: 1.0 },
+        "cosmos-iss":      { open: "cosmos-iss/open.jpg",      closed: "cosmos-iss/open.jpg",        face: [0.25, 0.45], hasBlink: false, mode: 1.0 },
+        "cosmos-starship": { open: "cosmos-starship/open.jpg", closed: "cosmos-starship/open.jpg",   face: [0.23, 0.48], hasBlink: false, mode: 1.0 },
+        "cosmos-jupiter":  { open: "cosmos-jupiter/open.jpg",  closed: "cosmos-jupiter/open.jpg",    face: [0.26, 0.50], hasBlink: false, mode: 1.0 },
+        "cosmos-earth":    { open: "cosmos-earth/open.jpg",    closed: "cosmos-earth/open.jpg",      face: [0.25, 0.48], hasBlink: false, mode: 1.0 },
         "scene-torii":     { open: "scene-torii/open.jpg",     closed: "scene-torii/open.jpg",       face: [0.23, 0.45], hasBlink: false, mode: 2.0 },
-        "scene-cybercity": { open: "scene-cybercity/open.jpg", closed: "scene-cybercity/open.jpg",   face: [0.24, 0.45], hasBlink: false, mode: 2.0 }
+        "scene-cybercity": { open: "scene-cybercity/open.jpg", closed: "scene-cybercity/open.jpg",   face: [0.24, 0.45], hasBlink: false, mode: 2.0 },
+        "scene-fuji":      { open: "scene-fuji/open.jpg",      closed: "scene-fuji/open.jpg",        face: [0.24, 0.45], hasBlink: false, mode: 2.0 }
       };
 
       this.initGL();

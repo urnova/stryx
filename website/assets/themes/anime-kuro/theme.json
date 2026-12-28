@@ -1,0 +1,15 @@
+﻿{
+    "mode":  "character",
+    "closed_file":  null,
+    "id":  "anime-kuro",
+    "desc":  "Armure gothique obsidienne, cape déchirée et chevelure argentée",
+    "has_blink":  false,
+    "category":  "male",
+    "hair_sway":  true,
+    "face_center":  [
+                        0.29,
+                        0.31
+                    ],
+    "name":  "Kuro — Chevalier Nocturne",
+    "open_file":  "open.jpg"
+}

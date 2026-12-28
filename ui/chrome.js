@@ -28,7 +28,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.5.0",
+    version: "0.6.0",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -96,7 +96,11 @@
 
       el.innerHTML = `<span class="tab-icon">${iconHtml}</span><span class="tab-title"></span>${sleepDot}`;
       el.querySelector(".tab-title").textContent = tab.title || (tab.incognito ? window.t("privateTab", state.lang) : window.t("newTab", state.lang));
-      if (!tab.pinned) el.appendChild(closeBtn);
+      if (tab.pinned) {
+        el.title = `📌 ${tab.title || tab.displayUrl || "STRYX"}`;
+      } else {
+        el.appendChild(closeBtn);
+      }
       el.addEventListener("click", () => send("switch_tab", { tabId: tab.id }));
       el.addEventListener("auxclick", (e) => {
         if (e.button === 1) send("close_tab", { tabId: tab.id });

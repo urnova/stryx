@@ -91,6 +91,11 @@
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="impHistory" checked> Historique</label>
           </div>
           <div id="detectedBrowsersGrid" class="google-services-grid"></div>
+          <div class="import-anim-box hidden" id="importAnimBox">
+            <div class="import-anim-head"><span id="importAnimTitle">Import en cours…</span><span id="importAnimPct">0%</span></div>
+            <div class="import-anim-track"><div class="import-anim-fill" id="importAnimFill"></div></div>
+            <div class="import-anim-steps" id="importAnimSteps"></div>
+          </div>
           <small id="importReportBox" style="color:#9aa3b2;margin-top:8px;"></small>
         </div>
 
@@ -246,15 +251,56 @@
         </details>
 
         <div class="filter-bar" id="themeFilters" style="margin-top:18px;">
-          <button class="filter-pill active" data-filter="all">Tous (14+)</button>
-          <button class="filter-pill" data-filter="female">Femmes (5)</button>
-          <button class="filter-pill" data-filter="male">Hommes (3)</button>
-          <button class="filter-pill" data-filter="cosmos">Cosmos &amp; Planètes (4)</button>
-          <button class="filter-pill" data-filter="scenic">Décors (2)</button>
-          <button class="filter-pill" data-filter="pro">Perso</button>
+          <button class="filter-pill active" data-filter="all">Tous (23+)</button>
+          <button class="filter-pill" data-filter="female">Femmes (6)</button>
+          <button class="filter-pill" data-filter="male">Hommes (6)</button>
+          <button class="filter-pill" data-filter="cosmos">Cosmos &amp; Vaisseaux (8)</button>
+          <button class="filter-pill" data-filter="scenic">Paysages (3)</button>
+          <button class="filter-pill" data-filter="pro">Créer / Perso</button>
         </div>
 
         <div id="themesGrid"></div>
+
+        <!-- Full Custom Animated Template Creator -->
+        <div class="tpl-creator-card" id="tplCreatorCard">
+          <div class="tpl-head">
+            <div>
+              <h3>Studio de création de template</h3>
+              <p>Créez un vrai pack de thème STRYX (dossier + <code>theme.json</code> + clignement + son d'ambiance).</p>
+            </div>
+          </div>
+          <div class="tpl-grid">
+            <label class="tpl-field"><span>Nom du template</span><input id="tplName" type="text" placeholder="Ex: Valkyrie Éclipse"></label>
+            <label class="tpl-field"><span>Description courte</span><input id="tplDesc" type="text" placeholder="Cheveux argentés et ciel étoilé"></label>
+            <label class="tpl-field"><span>Catégorie</span>
+              <select class="select" id="tplMode">
+                <option value="character">Personnage (cheveux + clignement)</option>
+                <option value="cosmos">Cosmos / Vaisseau / Planète</option>
+                <option value="scenic">Paysage / Ville</option>
+                <option value="media">Vidéo / Image libre</option>
+              </select>
+            </label>
+            <div class="tpl-files">
+              <button type="button" class="btn" id="tplPickOpen">1. Image / Vidéo…</button>
+              <button type="button" class="btn" id="tplPickClosed">2. Yeux fermés (optionnel)</button>
+              <button type="button" class="btn" id="tplPickSound">3. Audio (optionnel)</button>
+            </div>
+            <div class="tpl-sliders">
+              <label><span>Vent cheveux</span><input type="range" id="tplAmp" min="0" max="100" value="48"></label>
+              <label><span>Vitesse</span><input type="range" id="tplSpeed" min="30" max="200" value="100"></label>
+              <label><span>Centre visage X</span><input type="range" id="tplFx" min="10" max="50" value="27"></label>
+              <label><span>Centre visage Y</span><input type="range" id="tplFy" min="15" max="60" value="35"></label>
+              <label><span>Dégradé droite</span><input type="range" id="tplFade" min="0" max="100" value="85"></label>
+            </div>
+            <div class="tpl-checks">
+              <label><input type="checkbox" id="tplHairSway" checked> Cheveux au vent WebGL2</label>
+              <label><input type="checkbox" id="tplStars" checked> Étoiles derrière</label>
+              <label><input type="checkbox" id="tplHalo" checked> Halo lumineux</label>
+            </div>
+          </div>
+          <small id="tplFilesInfo" style="color:#8b95a7;display:block;margin:6px 0 10px;">Aucun fichier sélectionné.</small>
+          <button type="button" class="btn btn-primary" id="tplCreateBtn">Créer &amp; Activer ce template</button>
+        </div>
       </section>
 
       <!-- SEARCH & UNIVERSAL DARK MODE -->
@@ -348,7 +394,10 @@
         <div class="group-title spaced"><span>Extensions actives dans STRYX</span></div>
         <div id="installedExtsBox" class="tabs-status-list"></div>
 
-        <div class="group-title spaced"><span>Extensions détectées sur votre PC (Chrome / Edge / Brave)</span></div>
+        <div class="group-title spaced" style="display:flex;align-items:center;justify-content:space-between;">
+          <span id="detectedExtsTitle">Extensions détectées sur votre PC (Chrome / Edge / Brave)</span>
+          <button class="btn" id="btnBulkImportExts" style="height:28px;font-size:12px;">Tout charger</button>
+        </div>
         <div id="detectedExtsBox" class="tabs-status-list"></div>
       </section>
 
@@ -357,25 +406,37 @@
         <div class="mgr-head">
           <div>
             <h2 class="sec-h">Favoris</h2>
-            <p class="sec-sub">Recherchez, ouvrez, ajoutez ou importez vos favoris.</p>
+            <p class="sec-sub">Recherchez, ouvrez, exportez ou importez vos favoris.</p>
           </div>
-          <button class="btn" id="bmImportShortcut">Importer d'un navigateur</button>
+          <div style="display:flex;gap:8px;">
+            <button class="btn" id="bmExportBtn">Exporter HTML</button>
+            <button class="btn" id="bmImportShortcut">Importer d'un navigateur</button>
+          </div>
         </div>
         <input class="mgr-search" id="bmSearch" type="search" placeholder="Filtrer les favoris…">
         <div id="bmFullList" class="tabs-status-list"></div>
       </section>
 
-      <!-- FULL HISTORY MANAGER -->
+      <!-- FULL HISTORY MANAGER (Edge-style dark obsidian) -->
       <section class="panel" id="panel-history">
         <div class="mgr-head">
           <div>
             <h2 class="sec-h">Historique</h2>
-            <p class="sec-sub">Consultez et filtrez l'ensemble des pages visitées.</p>
+            <p class="sec-sub">Pages visitées, recherches et onglets fermés récemment.</p>
           </div>
-          <button class="btn" id="histClearBtn">Effacer tout l'historique</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" id="histExportBtn">Exporter JSON</button>
+            <button class="btn" id="histClearBtn">Effacer les données</button>
+          </div>
         </div>
-        <input class="mgr-search" id="histSearch" type="search" placeholder="Rechercher dans l'historique…">
-        <div id="histFullList" class="tabs-status-list"></div>
+        <div class="hist-toolbar">
+          <div class="hist-tabs" id="histTabs">
+            <button class="filter-pill active" data-htab="all">Tout</button>
+            <button class="filter-pill" data-htab="closed">Fermés récemment</button>
+          </div>
+          <input class="mgr-search" id="histSearch" type="search" placeholder="Rechercher une page ou un mot-clé…" style="margin:0;">
+        </div>
+        <div id="histFullList" class="hist-groups"></div>
       </section>
 
       <!-- PERFORMANCE -->

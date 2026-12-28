@@ -33,15 +33,24 @@
     "anime-nyx",
     "anime-kira",
     "anime-lyra",
+    "anime-nova",
     "anime-ren",
     "anime-kage",
     "anime-raiden",
+    "anime-orion",
+    "anime-solaris",
+    "anime-kuro",
     "cosmos-blackhole",
     "cosmos-saturn",
     "cosmos-exoplanet",
     "cosmos-nebula",
+    "cosmos-iss",
+    "cosmos-starship",
+    "cosmos-jupiter",
+    "cosmos-earth",
     "scene-torii",
-    "scene-cybercity"
+    "scene-cybercity",
+    "scene-fuji"
   ];
 
   const soundToggle = document.getElementById("soundToggle");
@@ -533,6 +542,84 @@
     renderShortcuts();
     shortcutModal.classList.add("hidden");
     send("update_settings", { patch: { shortcuts: next } });
+  });
+
+  // Voice Search Mode (Web Speech API + animated waveform overlay)
+  const voiceBtn = document.getElementById("voiceBtn");
+  const voiceOverlay = document.getElementById("voiceOverlay");
+  const voiceStatus = document.getElementById("voiceStatus");
+  const voiceTranscript = document.getElementById("voiceTranscript");
+  const voiceCancelBtn = document.getElementById("voiceCancelBtn");
+  let activeRecog = null;
+
+  function stopVoice() {
+    if (activeRecog) {
+      try { activeRecog.stop(); } catch (_) {}
+      activeRecog = null;
+    }
+    voiceBtn.classList.remove("listening");
+    voiceOverlay.classList.add("hidden");
+  }
+
+  function startVoice() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    voiceOverlay.classList.remove("hidden");
+    voiceTranscript.textContent = "";
+    voiceBtn.classList.add("listening");
+
+    if (!SR) {
+      voiceStatus.textContent = "Reconnaissance vocale indisponible sur ce WebView2";
+      voiceTranscript.textContent = "Tapez votre recherche directement ou vérifiez l'accès microphone Windows.";
+      return;
+    }
+    try {
+      const recog = new SR();
+      activeRecog = recog;
+      recog.lang = settings.voice_lang || (settings.language === "en" ? "en-US" : "fr-FR");
+      recog.interimResults = true;
+      recog.maxAlternatives = 1;
+      voiceStatus.textContent = settings.language === "en" ? "Listening…" : "Écoute en cours… Parlez maintenant";
+
+      let finalText = "";
+      recog.onresult = (ev) => {
+        let interim = "";
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const chunk = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) finalText += chunk;
+          else interim += chunk;
+        }
+        const txt = (finalText || interim).trim();
+        voiceTranscript.textContent = txt;
+        searchInput.value = txt;
+      };
+      recog.onerror = (ev) => {
+        voiceStatus.textContent = ev.error === "not-allowed"
+          ? "Accès microphone refusé dans Windows"
+          : `Micro indisponible (${ev.error || "erreur"})`;
+        voiceBtn.classList.remove("listening");
+      };
+      recog.onend = () => {
+        const q = (finalText || voiceTranscript.textContent || "").trim();
+        if (activeRecog === recog) {
+          stopVoice();
+          if (q) send("navigate", { input: q });
+        }
+      };
+      recog.start();
+    } catch (_) {
+      voiceStatus.textContent = "Impossible de démarrer le microphone";
+      voiceBtn.classList.remove("listening");
+    }
+  }
+
+  voiceBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (activeRecog) stopVoice();
+    else startVoice();
+  });
+  voiceCancelBtn.addEventListener("click", stopVoice);
+  voiceOverlay.addEventListener("click", (e) => {
+    if (e.target === voiceOverlay) stopVoice();
   });
 
   send("internal_ready", { page: "newtab" });

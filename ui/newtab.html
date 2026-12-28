@@ -42,10 +42,31 @@
       </div>
       <span class="search-sep"></span>
       <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="Rechercher ou saisir une adresse">
+      <button type="button" class="search-mic" id="voiceBtn" title="Recherche vocale">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+      </button>
       <button type="submit" class="search-submit" aria-label="Rechercher">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </button>
     </form>
+
+    <!-- Animated Voice Search Overlay -->
+    <div class="voice-overlay hidden" id="voiceOverlay">
+      <div class="voice-orb-wrap">
+        <div class="voice-ring r1"></div>
+        <div class="voice-ring r2"></div>
+        <div class="voice-orb">
+          <div class="voice-bars" id="voiceBars">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+      </div>
+      <div class="voice-status" id="voiceStatus">Parlez maintenant…</div>
+      <div class="voice-transcript" id="voiceTranscript"></div>
+      <div class="voice-actions">
+        <button type="button" class="btn" id="voiceCancelBtn">Annuler</button>
+      </div>
+    </div>
 
     <section class="shortcuts" id="shortcutsGrid"></section>
   </main>

@@ -76,7 +76,17 @@ window.STRYX_BRAND = {
       en: { name: "Lyra — Neon Valkyrie", desc: "Sleek layered hair, futuristic earpiece & tailored coat", previewBtn: "Preview animation" },
       img: "/assets/themes/anime-lyra/open.jpg"
     },
-    // Personnages Masculins (3)
+    {
+      id: "anime-nova",
+      folder: "anime-nova",
+      group: "female",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Nova — Netrunner Cyber", desc: "Visière futuriste relevée, carré argenté au vent et veste tech", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Nova — Cyber Netrunner", desc: "Pushed-up visor, windswept silver bob & dark tech jacket", previewBtn: "Preview animation" },
+      img: "/assets/themes/anime-nova/open.jpg"
+    },
+    // Personnages Masculins (6)
     {
       id: "anime-ren",
       folder: "anime-ren",
@@ -107,7 +117,37 @@ window.STRYX_BRAND = {
       en: { name: "Raiden — Cyber-Noir", desc: "High-collar techwear coat, earpiece & silver windswept hair", previewBtn: "Preview animation" },
       img: "/assets/themes/anime-raiden/open.jpg"
     },
-    // Cosmos & Planètes (4 — illustrations réalistes WebGL2)
+    {
+      id: "anime-orion",
+      folder: "anime-orion",
+      group: "male",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Orion — Capitaine Spatial", desc: "Combinaison orbitale col haut, cheveux argentés et encre obsidienne", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Orion — Starship Captain", desc: "High-collar orbital suit, silver hair & obsidian ink", previewBtn: "Preview animation" },
+      img: "/assets/themes/anime-orion/open.jpg"
+    },
+    {
+      id: "anime-solaris",
+      folder: "anime-solaris",
+      group: "male",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Solaris — Agent Tactique", desc: "Manteau sombre, longue écharpe au vent et regard perçant", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Solaris — Tactical Operative", desc: "Obsidian coat, flowing scarf & sharp silver gaze", previewBtn: "Preview animation" },
+      img: "/assets/themes/anime-solaris/open.jpg"
+    },
+    {
+      id: "anime-kuro",
+      folder: "anime-kuro",
+      group: "male",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Kuro — Chevalier Nocturne", desc: "Armure gothique obsidienne, cape déchirée et chevelure argentée", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Kuro — Dark Knight", desc: "Gothic obsidian plate armor, billowing cloak & silver hair", previewBtn: "Preview animation" },
+      img: "/assets/themes/anime-kuro/open.jpg"
+    },
+    // Cosmos, Planètes & Vaisseaux (8 — illustrations réalistes & NASA)
     {
       id: "cosmos-blackhole",
       folder: "cosmos-blackhole",
@@ -144,7 +184,43 @@ window.STRYX_BRAND = {
       en: { name: "Obsidian Nebula", desc: "Silver ink cosmic filaments & glowing core in slow drift", previewBtn: "Shooting stars" },
       img: "/assets/themes/cosmos-nebula/open.jpg"
     },
-    // Décors monochromes animés (2 — illustrations sumi-e & cyberpunk)
+    {
+      id: "cosmos-iss",
+      folder: "cosmos-iss",
+      group: "cosmos",
+      isArt: true,
+      fr: { name: "ISS — Station Spatiale", desc: "Station spatiale internationale en orbite basse sur horizon terrestre", previewBtn: "Étoiles filantes" },
+      en: { name: "ISS — Space Station", desc: "International Space Station floating above Earth's glowing horizon", previewBtn: "Shooting stars" },
+      img: "/assets/themes/cosmos-iss/open.jpg"
+    },
+    {
+      id: "cosmos-starship",
+      folder: "cosmos-starship",
+      group: "cosmos",
+      isArt: true,
+      fr: { name: "Starship — Vaisseau Spatial", desc: "Vaisseau Starship HLS (NASA Artemis) dans le vide spatial", previewBtn: "Étoiles filantes" },
+      en: { name: "Starship — Spacecraft", desc: "NASA Artemis Starship HLS gliding through obsidian void", previewBtn: "Shooting stars" },
+      img: "/assets/themes/cosmos-starship/open.jpg"
+    },
+    {
+      id: "cosmos-jupiter",
+      folder: "cosmos-jupiter",
+      group: "cosmos",
+      isArt: true,
+      fr: { name: "Jupiter & Sonde Juno", desc: "Photo NASA monochrome : la sonde Juno survolant Jupiter", previewBtn: "Étoiles filantes" },
+      en: { name: "Jupiter & Juno Probe", desc: "NASA monochrome capture of Juno flying over Jupiter", previewBtn: "Shooting stars" },
+      img: "/assets/themes/cosmos-jupiter/open.jpg"
+    },
+    {
+      id: "cosmos-earth",
+      folder: "cosmos-earth",
+      group: "cosmos",
+      isArt: true,
+      fr: { name: "Terre — Aube Orbitale", desc: "Courbe argentée de l'atmosphère vue depuis l'orbite basse", previewBtn: "Étoiles filantes" },
+      en: { name: "Earth — Orbital Sunrise", desc: "Luminous silver atmospheric limb from low Earth orbit", previewBtn: "Shooting stars" },
+      img: "/assets/themes/cosmos-earth/open.jpg"
+    },
+    // Décors & Paysages monochromes (3)
     {
       id: "scene-torii",
       folder: "scene-torii",
@@ -162,6 +238,15 @@ window.STRYX_BRAND = {
       fr: { name: "Néo-Tokyo Noir", desc: "Toits cyberpunk monochromes sous la pluie argentée en direct", previewBtn: "Étoiles filantes" },
       en: { name: "Neo-Tokyo Noir", desc: "Monochrome rain-slicked cyberpunk skyline with live silver rain", previewBtn: "Shooting stars" },
       img: "/assets/themes/scene-cybercity/open.jpg"
+    },
+    {
+      id: "scene-fuji",
+      folder: "scene-fuji",
+      group: "scenic",
+      isArt: true,
+      fr: { name: "Mont Fuji — Lac Nocturne", desc: "Reflet miroir du Mont Fuji sous les étoiles et brume argentée", previewBtn: "Étoiles filantes" },
+      en: { name: "Mount Fuji — Moonlit Lake", desc: "Mirror reflection of Mount Fuji beneath stars and silver mist", previewBtn: "Shooting stars" },
+      img: "/assets/themes/scene-fuji/open.jpg"
     },
     // Fond personnalisé / import de dossier
     {

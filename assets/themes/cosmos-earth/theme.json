@@ -1,0 +1,15 @@
+﻿{
+    "mode":  "cosmos",
+    "closed_file":  null,
+    "id":  "cosmos-earth",
+    "desc":  "Cliché réel depuis l\u0027ISS : horizon courbé et lueurs nocturnes",
+    "has_blink":  false,
+    "category":  "cosmos",
+    "hair_sway":  false,
+    "face_center":  [
+                        0.25,
+                        0.48
+                    ],
+    "name":  "Terre — Aube Orbitale",
+    "open_file":  "open.jpg"
+}

@@ -34,9 +34,14 @@ use webview2_com::{
     TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
 };
 use windows::core::{Interface, HSTRING};
+use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+};
 use wry::dpi::{Position, Size};
 use wry::{
-    NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewExtWindows,
+    NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
+    WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
 pub const CHROME_HEIGHT: f64 = 86.0;
@@ -141,11 +146,15 @@ pub struct BrowserApp {
     pub side_panel: Option<WebView>,
     pub panel_mode: Option<String>,
     pub panel_anchor_x: Option<f64>,
+    pub panel_height: Option<f64>,
     pub panel_visible: bool,
     pub panel_seq: u64,
     pub context_data: Option<ContextMenuPayload>,
     pub last_import_report: Option<ImportReport>,
     pub last_status_msg: Option<String>,
+    pub draft_template_open: Option<String>,
+    pub draft_template_closed: Option<String>,
+    pub draft_template_sound: Option<String>,
     pub splash_active: bool,
     pub tabs: Vec<Tab>,
     pub active_tab_id: u64,
@@ -183,6 +192,7 @@ impl BrowserApp {
 
         let chrome = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_bounds(make_rect(0.0, 0.0, win_w, chrome_h))
+            .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(chrome_dir.clone(), req)
             })
@@ -208,11 +218,15 @@ impl BrowserApp {
             side_panel: None,
             panel_mode: None,
             panel_anchor_x: None,
+            panel_height: None,
             panel_visible: false,
             panel_seq: 0,
             context_data: None,
             last_import_report: None,
             last_status_msg: None,
+            draft_template_open: None,
+            draft_template_closed: None,
+            draft_template_sound: None,
             splash_active,
             tabs: Vec::new(),
             active_tab_id: 0,
@@ -301,6 +315,7 @@ impl BrowserApp {
                 (self.last_win_size.1 - CHROME_HEIGHT).max(100.0),
             ))
             .with_visible(false) // Zero white flash: revealed on PageLoaded (or 110ms fallback)
+            .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(data_dir.clone(), req)
             })
@@ -326,7 +341,13 @@ impl BrowserApp {
                 });
                 true
             })
-            .with_new_window_req_handler(move |target_url, _features| {
+            .with_new_window_req_handler(move |target_url, features| {
+                // CRITICAL FOR OAUTH (Google Sign-In on TikTok, Discord, Twitch, GitHub, Microsoft, etc.):
+                // Popups with explicit window size OR matching auth providers MUST stay connected via
+                // window.opener so postMessage() + window.close() complete the login redirect!
+                if is_oauth_or_popup(&target_url, features.size.is_some()) {
+                    return NewWindowResponse::Allow;
+                }
                 let _ = proxy_newwin.send_event(UserEvent::OpenUrlInNewTab {
                     url: target_url,
                     incognito,
@@ -419,6 +440,11 @@ impl BrowserApp {
 
                 let mut kind = COREWEBVIEW2_PERMISSION_KIND_CAMERA;
                 if args.PermissionKind(&mut kind).is_err() {
+                    return Ok(());
+                }
+                // Auto-allow microphone for STRYX internal voice search bar
+                if dom == "stryx.localhost" && kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
+                    let _ = args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW);
                     return Ok(());
                 }
                 let setting = perms.read().ok().and_then(|map| {
@@ -707,6 +733,7 @@ impl BrowserApp {
         };
         let removed = self.tabs.remove(idx);
         if !removed.incognito && !removed.url.is_empty() {
+            self.store.push_closed_history(removed.title.clone(), removed.url.clone());
             self.closed_tabs.push(removed.url);
             if self.closed_tabs.len() > 25 {
                 self.closed_tabs.remove(0);
@@ -827,6 +854,7 @@ impl BrowserApp {
         let sp = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_bounds(make_rect(self.last_win_size.0 - 360.0, CHROME_HEIGHT, 348.0, 420.0))
             .with_visible(false)
+            .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| protocol::serve(data_dir.clone(), req))
             .with_background_color((11, 15, 23, 255))
             .with_url(&format!("{INTERNAL_ORIGIN}/sidepanel"))
@@ -842,6 +870,10 @@ impl BrowserApp {
     }
 
     pub fn toggle_panel_at(&mut self, mode: &str, anchor_x: Option<f64>) {
+        // Guard against stale panel_mode if popover was hidden
+        if !self.panel_visible {
+            self.panel_mode = None;
+        }
         if self.panel_visible && self.panel_mode.as_deref() == Some(mode) {
             self.close_panel();
             return;
@@ -850,6 +882,7 @@ impl BrowserApp {
         self.context_data = None;
         self.panel_mode = Some(mode.to_string());
         self.panel_anchor_x = anchor_x;
+        self.panel_height = None;
         self.panel_visible = true;
         self.ensure_popover_webview();
         self.layout();
@@ -877,10 +910,20 @@ impl BrowserApp {
         });
         self.panel_mode = Some(if is_tab { "tab_context" } else { "context" }.into());
         self.panel_anchor_x = Some(x);
+        self.panel_height = None;
         self.panel_visible = true;
         self.ensure_popover_webview();
         self.layout();
         self.push_panel_state();
+    }
+
+    pub fn resize_popover(&mut self, height: f64) {
+        if !self.panel_visible || self.panel_mode.is_none() {
+            return;
+        }
+        let max_h = (self.last_win_size.1 - CHROME_HEIGHT - 14.0).max(120.0);
+        self.panel_height = Some(height.clamp(68.0, max_h));
+        self.layout();
     }
 
     pub fn close_panel(&mut self) {
@@ -911,39 +954,40 @@ impl BrowserApp {
         }
     }
 
-    fn compute_popover_rect(&self) -> Rect {
+    fn compute_popover_bounds(&self) -> (f64, f64, f64, f64, f64) {
         let (w, h) = self.last_win_size;
         let mode = self.panel_mode.as_deref().unwrap_or("menu");
 
         if mode == "context" || mode == "tab_context" {
-            let pw = 252.0;
-            let ph = if mode == "tab_context" { 318.0 } else { 356.0 };
+            let pw = 232.0;
+            let default_h = if mode == "tab_context" { 268.0 } else { 250.0 };
+            let ph = self.panel_height.unwrap_or(default_h).min((h - 46.0).max(120.0));
             let (cx, cy) = self
                 .context_data
                 .as_ref()
                 .map(|c| (c.x, c.y))
                 .unwrap_or((160.0, CHROME_HEIGHT));
             let x = cx.clamp(8.0, (w - pw - 8.0).max(8.0));
-            let y = cy.clamp(38.0, (h - ph - 8.0).max(38.0));
-            return make_rect(x, y, pw, ph);
+            let y = cy.clamp(40.0, (h - ph - 8.0).max(40.0));
+            return (x, y, pw, ph, 10.0);
         }
 
-        // Edge-style floating bubbles under toolbar buttons (never crushes the web page!)
-        let (pw, ph): (f64, f64) = match mode {
-            "menu" => (296.0, 468.0),
-            "siteinfo" => (340.0, 440.0),
-            "shield" => (334.0, 420.0),
-            "account" => (334.0, 436.0),
-            "bookmarks" => (348.0, 430.0),
-            "history" => (356.0, 446.0),
-            "downloads" => (344.0, 380.0),
-            "commands" => (460.0, 430.0),
-            "tabs" => (368.0, 470.0),
-            "notes" => (350.0, 440.0),
-            "reading" => (350.0, 430.0),
-            _ => (340.0, 420.0),
+        // Edge-style floating bubbles under toolbar buttons (tightly fitted & true rounded Win32 region!)
+        let (pw, default_h): (f64, f64) = match mode {
+            "menu" => (284.0, 468.0),
+            "siteinfo" => (336.0, 410.0),
+            "shield" => (328.0, 340.0),
+            "account" => (332.0, 420.0),
+            "bookmarks" => (348.0, 410.0),
+            "history" => (368.0, 470.0),
+            "downloads" => (344.0, 340.0),
+            "commands" => (460.0, 410.0),
+            "tabs" => (364.0, 430.0),
+            "notes" => (348.0, 420.0),
+            "reading" => (348.0, 390.0),
+            _ => (340.0, 380.0),
         };
-        let ph = ph.min((h - CHROME_HEIGHT - 16.0).max(200.0));
+        let ph = self.panel_height.unwrap_or(default_h).min((h - CHROME_HEIGHT - 16.0).max(160.0));
         let pw = pw.min((w - 20.0).max(220.0));
 
         let x = if mode == "commands" {
@@ -953,7 +997,7 @@ impl BrowserApp {
                 .unwrap_or(140.0)
                 .clamp(10.0, (w - pw - 10.0).max(10.0))
         } else if let Some(ax) = self.panel_anchor_x {
-            (ax - pw + 32.0).clamp(10.0, (w - pw - 10.0).max(10.0))
+            (ax - pw + 30.0).clamp(10.0, (w - pw - 10.0).max(10.0))
         } else {
             (w - pw - 12.0).max(10.0)
         };
@@ -962,7 +1006,7 @@ impl BrowserApp {
         } else {
             CHROME_HEIGHT + 6.0
         };
-        make_rect(x, y, pw, ph)
+        (x, y, pw, ph, 12.0)
     }
 
     pub fn layout(&self) {
@@ -970,6 +1014,7 @@ impl BrowserApp {
         if self.splash_active {
             let _ = self.chrome.set_bounds(make_rect(0.0, 0.0, w, h));
             let _ = self.chrome.set_visible(true);
+            bring_to_front(&self.chrome);
             for tab in &self.tabs {
                 if let Some(wv) = &tab.webview {
                     let _ = wv.set_visible(false);
@@ -1016,11 +1061,16 @@ impl BrowserApp {
             }
         }
 
-        // Overlay floating popover ABOVE active tabs (Edge-style bubble!)
+        // CRITICAL WIN32 Z-ORDER FIX: always force Chrome & Popover ABOVE newly created tab HWNDs!
+        bring_to_front(&self.chrome);
+
         if let Some(sp) = &self.side_panel {
             if self.panel_visible && self.panel_mode.is_some() {
-                let _ = sp.set_bounds(self.compute_popover_rect());
+                let (px, py, pw, ph, radius) = self.compute_popover_bounds();
+                let _ = sp.set_bounds(make_rect(px, py, pw, ph));
                 let _ = sp.set_visible(true);
+                apply_rounded_region(sp, pw, ph, radius, self.window.scale_factor());
+                bring_to_front(sp);
             } else if !self.panel_visible {
                 let _ = sp.set_visible(false);
             }
@@ -1120,6 +1170,7 @@ impl BrowserApp {
             "settings": self.store.settings,
             "bookmarks": self.store.bookmarks,
             "history": self.store.history,
+            "closedHistory": self.store.closed_history,
             "downloads": self.store.downloads,
             "readingList": self.store.reading_list,
             "tabs": tabs_summary,
@@ -1167,6 +1218,7 @@ impl BrowserApp {
             "tabs": tabs,
             "bookmarks": self.store.bookmarks,
             "history": self.store.history,
+            "closedHistory": self.store.closed_history,
             "groups": self.store.tab_groups,
             "perf": perf,
             "totalBlocked": total_blocked,
@@ -1176,6 +1228,11 @@ impl BrowserApp {
             "detectedExtensions": browser_import::scan_all_extensions(),
             "lastImportReport": self.last_import_report,
             "lastStatusMsg": self.last_status_msg,
+            "draftTemplate": {
+                "open": self.draft_template_open,
+                "closed": self.draft_template_closed,
+                "sound": self.draft_template_sound,
+            },
             "triggerPreview": trigger_preview,
         });
         let js = format!("window.__stryxApplyState && window.__stryxApplyState({payload});");
@@ -1870,6 +1927,195 @@ impl BrowserApp {
     pub fn open_command_palette(&mut self) {
         self.toggle_panel_at("commands", None);
     }
+
+    pub fn pick_template_file(&mut self, slot: &str) {
+        let picked = match slot {
+            "open" => rfd::FileDialog::new()
+                .set_title("Image ou vidéo principale du template")
+                .add_filter("Images & Vidéos", &["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm"])
+                .pick_file(),
+            "closed" => rfd::FileDialog::new()
+                .set_title("Image yeux fermés (clignement)")
+                .add_filter("Images", &["png", "jpg", "jpeg", "webp"])
+                .pick_file(),
+            "sound" => rfd::FileDialog::new()
+                .set_title("Son d'ambiance du template")
+                .add_filter("Audio", &["mp3", "wav", "ogg", "m4a", "flac", "webm"])
+                .pick_file(),
+            _ => None,
+        };
+        if let Some(p) = picked {
+            let s = p.to_string_lossy().to_string();
+            match slot {
+                "open" => self.draft_template_open = Some(s),
+                "closed" => self.draft_template_closed = Some(s),
+                "sound" => self.draft_template_sound = Some(s),
+                _ => {}
+            }
+            self.broadcast_internal_state(false);
+        }
+    }
+
+    pub fn create_template_pack_from_payload(&mut self, val: &serde_json::Value) {
+        let Some(open_str) = self
+            .draft_template_open
+            .clone()
+            .or_else(|| val.get("openPath").and_then(|v| v.as_str()).map(|s| s.to_string()))
+        else {
+            self.last_status_msg = Some("Sélectionnez d'abord une image ou vidéo principale.".into());
+            self.broadcast_internal_state(false);
+            return;
+        };
+        let name = val.get("name").and_then(|v| v.as_str()).unwrap_or("Mon Thème");
+        let desc = val.get("desc").and_then(|v| v.as_str()).unwrap_or("Template STRYX personnalisé");
+        let mode = val.get("mode").and_then(|v| v.as_str()).unwrap_or("character");
+        let hair_sway = val.get("hairSway").and_then(|v| v.as_bool()).unwrap_or(mode == "character");
+        let sway_amp = val.get("swayAmp").and_then(|v| v.as_f64()).unwrap_or(0.0048) as f32;
+        let sway_speed = val.get("swaySpeed").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+        let stars_behind = val.get("starsBehind").and_then(|v| v.as_bool()).unwrap_or(true);
+        let halo_enabled = val.get("haloEnabled").and_then(|v| v.as_bool()).unwrap_or(true);
+        let right_fade = val.get("rightFade").and_then(|v| v.as_f64()).unwrap_or(0.85) as f32;
+        let anchor_y = val.get("anchorY").and_then(|v| v.as_f64()).unwrap_or(0.34) as f32;
+        let fx = val.get("faceX").and_then(|v| v.as_f64()).unwrap_or(0.27) as f32;
+        let fy = val.get("faceY").and_then(|v| v.as_f64()).unwrap_or(0.35) as f32;
+        let accent = val.get("accent").and_then(|v| v.as_str()).map(|s| s.to_string());
+        let closed_pb = self.draft_template_closed.as_deref().map(PathBuf::from);
+        let sound_pb = self.draft_template_sound.as_deref().map(PathBuf::from);
+        match self.store.create_custom_theme_pack(
+            name,
+            desc,
+            mode,
+            Path::new(&open_str),
+            closed_pb.as_deref(),
+            sound_pb.as_deref(),
+            [fx, fy],
+            hair_sway,
+            sway_amp,
+            sway_speed,
+            stars_behind,
+            halo_enabled,
+            right_fade,
+            anchor_y,
+            accent,
+        ) {
+            Ok(pack) => {
+                self.store.settings.theme = pack.id;
+                self.store.save_settings();
+                self.draft_template_open = None;
+                self.draft_template_closed = None;
+                self.draft_template_sound = None;
+                self.last_status_msg = Some(format!("Template « {} » créé et activé !", pack.name));
+            }
+            Err(e) => {
+                self.last_status_msg = Some(e);
+            }
+        }
+        self.broadcast_internal_state(false);
+        self.push_panel_state();
+    }
+
+    pub fn bulk_import_detected_extensions(&mut self, paths: &[String]) {
+        let mut requested = 0usize;
+        for p in paths {
+            let pb = PathBuf::from(p);
+            if pb.join("manifest.json").is_file() {
+                self.add_browser_extension_from_path(&pb);
+                requested += 1;
+            }
+        }
+        self.last_status_msg = Some(format!(
+            "{requested} extension(s) soumise(s) à WebView2 (certaines extensions Store chiffrées peuvent nécessiter un téléchargement officiel)."
+        ));
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn export_bookmarks_html_dialog(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Exporter les favoris (HTML Chrome/Edge/Firefox)")
+            .set_file_name("stryx-favoris.html")
+            .add_filter("HTML", &["html"])
+            .save_file()
+        {
+            match browser_import::export_bookmarks_netscape_html(&self.store.bookmarks, &path) {
+                Ok(n) => self.last_status_msg = Some(format!("{n} favoris exportés en HTML compatible.")),
+                Err(e) => self.last_status_msg = Some(e),
+            }
+            self.broadcast_internal_state(false);
+        }
+    }
+
+    pub fn export_history_json_dialog(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Exporter l'historique (JSON)")
+            .set_file_name("stryx-historique.json")
+            .add_filter("JSON", &["json"])
+            .save_file()
+        {
+            match browser_import::export_history_json(&self.store.history, &path) {
+                Ok(n) => self.last_status_msg = Some(format!("{n} entrées d'historique exportées.")),
+                Err(e) => self.last_status_msg = Some(e),
+            }
+            self.broadcast_internal_state(false);
+        }
+    }
+}
+
+fn is_oauth_or_popup(url: &str, has_explicit_size: bool) -> bool {
+    if has_explicit_size {
+        return true;
+    }
+    let u = url.to_lowercase();
+    [
+        "accounts.google.com",
+        "accounts.youtube.com",
+        "oauth",
+        "login.live.com",
+        "login.microsoftonline.com",
+        "appleid.apple.com",
+        "tiktok.com/login",
+        "discord.com/api/oauth2",
+        "discord.com/oauth2",
+        "github.com/login/oauth",
+        "facebook.com/dialog",
+        "facebook.com/v",
+        "api.twitter.com/oauth",
+        "id.twitch.tv/oauth2",
+        "auth0.com",
+        "accounts.spotify.com",
+        "signin",
+        "sso.",
+    ]
+    .iter()
+    .any(|needle| u.contains(needle))
+}
+
+fn bring_to_front(wv: &WebView) {
+    let hwnd = wv.hwnd();
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOP),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
+
+fn apply_rounded_region(wv: &WebView, logical_w: f64, logical_h: f64, logical_r: f64, scale: f64) {
+    let s = scale.max(1.0);
+    let pw = (logical_w * s).round() as i32 + 1;
+    let ph = (logical_h * s).round() as i32 + 1;
+    let pr = (logical_r * s).round() as i32 * 2;
+    let hwnd = wv.hwnd();
+    unsafe {
+        let rgn = CreateRoundRectRgn(0, 0, pw, ph, pr, pr);
+        if !rgn.is_invalid() {
+            let _ = SetWindowRgn(hwnd, Some(rgn), true);
+        }
+    }
 }
 
 pub fn make_rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
@@ -1915,4 +2161,18 @@ pub fn run_updater_download(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_oauth_popups_and_normal_links() {
+        assert!(is_oauth_or_popup("https://accounts.google.com/o/oauth2/v2/auth?client_id=1", false));
+        assert!(is_oauth_or_popup("https://www.tiktok.com/login/phone-or-email", false));
+        assert!(is_oauth_or_popup("https://discord.com/oauth2/authorize", false));
+        assert!(is_oauth_or_popup("https://example.com/popup", true));
+        assert!(!is_oauth_or_popup("https://github.com/urnova/stryx", false));
+    }
 }

@@ -1,0 +1,15 @@
+﻿{
+    "mode":  "scenic",
+    "closed_file":  null,
+    "id":  "scene-fuji",
+    "desc":  "Reflet miroir du Mont Fuji sous les étoiles et brume d\u0027argent",
+    "has_blink":  false,
+    "category":  "scenic",
+    "hair_sway":  false,
+    "face_center":  [
+                        0.24,
+                        0.45
+                    ],
+    "name":  "Mont Fuji — Lac Nocturne",
+    "open_file":  "open.jpg"
+}

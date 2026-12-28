@@ -1,0 +1,15 @@
+﻿{
+    "mode":  "cosmos",
+    "closed_file":  null,
+    "id":  "cosmos-jupiter",
+    "desc":  "Photo officielle NASA : la sonde Juno survolant les tempêtes polaires",
+    "has_blink":  false,
+    "category":  "cosmos",
+    "hair_sway":  false,
+    "face_center":  [
+                        0.26,
+                        0.5
+                    ],
+    "name":  "Jupiter \u0026 Sonde Juno",
+    "open_file":  "open.jpg"
+}

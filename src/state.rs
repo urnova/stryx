@@ -15,14 +15,34 @@ pub struct UserThemePack {
     pub id: String,
     pub name: String,
     pub desc: String,
-    pub mode: String, // "character" | "media"
+    pub mode: String, // "character" | "cosmos" | "scenic" | "media"
     pub open_file: String,
     pub closed_file: Option<String>,
     pub sound_file: Option<String>,
     pub has_blink: bool,
     pub hair_sway: bool,
     pub face_center: [f32; 2],
+    #[serde(default = "default_sway_amp")]
+    pub sway_amp: f32,
+    #[serde(default = "default_sway_speed")]
+    pub sway_speed: f32,
+    #[serde(default = "default_true")]
+    pub stars_behind: bool,
+    #[serde(default = "default_true")]
+    pub halo_enabled: bool,
+    #[serde(default = "default_right_fade")]
+    pub right_fade: f32,
+    #[serde(default = "default_anchor_y")]
+    pub anchor_y: f32,
+    #[serde(default)]
+    pub accent_color: Option<String>,
 }
+
+fn default_sway_amp() -> f32 { 0.0048 }
+fn default_sway_speed() -> f32 { 1.0 }
+fn default_true() -> bool { true }
+fn default_right_fade() -> f32 { 0.85 }
+fn default_anchor_y() -> f32 { 0.34 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserSound {
@@ -92,6 +112,7 @@ pub struct Settings {
     pub extensions_enabled: bool,
     pub installed_extensions: Vec<ExtensionMeta>,
     pub site_permissions: std::collections::HashMap<String, SitePermissions>,
+    pub voice_lang: String,
     pub notes: String,
     pub shortcuts: Vec<QuickShortcut>,
 }
@@ -121,7 +142,7 @@ impl Default for Settings {
             update_channel: "stable".into(),
             onboarding_completed: false,
             ambient_sound_enabled: false,
-            ambient_sound_id: "cosmos-drift".into(),
+            ambient_sound_id: "midnight-rain".into(),
             ambient_volume: 0.30,
             custom_animated: false,
             custom_wallpaper_path: None,
@@ -134,6 +155,7 @@ impl Default for Settings {
             extensions_enabled: true,
             installed_extensions: Vec::new(),
             site_permissions: std::collections::HashMap::new(),
+            voice_lang: "fr-FR".into(),
             notes: String::new(),
             shortcuts: vec![
                 QuickShortcut {
@@ -265,6 +287,9 @@ impl Settings {
         if obj.contains_key("account_name") {
             self.account_name = obj.get("account_name").and_then(|v| v.as_str()).map(|s| s.to_string());
         }
+        if let Some(v) = obj.get("voice_lang").and_then(|v| v.as_str()) {
+            self.voice_lang = if v.starts_with("en") { "en-US".into() } else { "fr-FR".into() };
+        }
         if let Some(v) = obj.get("shortcuts") {
             if let Ok(list) = serde_json::from_value::<Vec<QuickShortcut>>(v.clone()) {
                 self.shortcuts = list;
@@ -335,6 +360,7 @@ pub struct AppStore {
     pub settings: Settings,
     pub bookmarks: Vec<Bookmark>,
     pub history: Vec<HistoryEntry>,
+    pub closed_history: Vec<HistoryEntry>,
     pub downloads: Vec<DownloadEntry>,
     pub reading_list: Vec<ReadingItem>,
     pub tab_groups: Vec<TabGroup>,
@@ -353,6 +379,7 @@ impl AppStore {
         settings.adblock_enabled = settings.tracker_level != "off";
         let bookmarks = load_json::<Vec<Bookmark>>(&data_dir.join("bookmarks.json")).unwrap_or_default();
         let history = load_json::<Vec<HistoryEntry>>(&data_dir.join("history.json")).unwrap_or_default();
+        let closed_history = load_json::<Vec<HistoryEntry>>(&data_dir.join("closed_history.json")).unwrap_or_default();
         let downloads = load_json::<Vec<DownloadEntry>>(&data_dir.join("downloads.json")).unwrap_or_default();
         let reading_list = load_json::<Vec<ReadingItem>>(&data_dir.join("reading_list.json")).unwrap_or_default();
         let tab_groups = load_json::<Vec<TabGroup>>(&data_dir.join("tab_groups.json")).unwrap_or_default();
@@ -363,6 +390,7 @@ impl AppStore {
             settings,
             bookmarks,
             history,
+            closed_history,
             downloads,
             reading_list,
             tab_groups,
@@ -391,6 +419,29 @@ impl AppStore {
 
     pub fn save_history(&self) {
         save_json(&self.data_dir.join("history.json"), &self.history);
+    }
+
+    pub fn save_closed_history(&self) {
+        save_json(&self.data_dir.join("closed_history.json"), &self.closed_history);
+    }
+
+    pub fn push_closed_history(&mut self, title: String, url: String) {
+        if url.is_empty() || url.starts_with("http://stryx.localhost") || url.starts_with("stryx://") {
+            return;
+        }
+        self.closed_history.retain(|x| x.url != url);
+        self.closed_history.insert(
+            0,
+            HistoryEntry {
+                title: if title.is_empty() { url.clone() } else { title },
+                url,
+                visited_at: chrono::Local::now().to_rfc3339(),
+            },
+        );
+        if self.closed_history.len() > 50 {
+            self.closed_history.truncate(50);
+        }
+        self.save_closed_history();
     }
 
     pub fn save_downloads(&self) {
@@ -656,6 +707,80 @@ impl AppStore {
             has_blink,
             hair_sway,
             face_center,
+            sway_amp: 0.0048,
+            sway_speed: 1.0,
+            stars_behind: true,
+            halo_enabled: true,
+            right_fade: 0.85,
+            anchor_y: 0.34,
+            accent_color: None,
+        };
+        save_json(&dest.join("theme.json"), &pack);
+        Ok(pack)
+    }
+
+    pub fn create_custom_theme_pack(
+        &self,
+        name: &str,
+        desc: &str,
+        mode: &str,
+        open_src: &Path,
+        closed_src: Option<&Path>,
+        sound_src: Option<&Path>,
+        face_center: [f32; 2],
+        hair_sway: bool,
+        sway_amp: f32,
+        sway_speed: f32,
+        stars_behind: bool,
+        halo_enabled: bool,
+        right_fade: f32,
+        anchor_y: f32,
+        accent_color: Option<String>,
+    ) -> Result<UserThemePack, String> {
+        if !open_src.is_file() {
+            return Err("Veuillez sélectionner une image ou vidéo principale.".into());
+        }
+        let base_slug = sanitize_slug(if name.trim().is_empty() { "mon-theme" } else { name });
+        let themes_root = self.user_themes_dir();
+        let _ = fs::create_dir_all(&themes_root);
+        let mut id = format!("user-{base_slug}");
+        let mut n = 2usize;
+        while themes_root.join(&id).exists() {
+            id = format!("user-{base_slug}-{n}");
+            n += 1;
+        }
+        let dest = themes_root.join(&id);
+        fs::create_dir_all(&dest).map_err(|e| format!("Création dossier échouée: {e}"))?;
+        let ext_of = |p: &Path| p.extension().and_then(|e| e.to_str()).unwrap_or("jpg").to_lowercase();
+        let open_name = format!("open.{}", ext_of(open_src));
+        fs::copy(open_src, dest.join(&open_name)).map_err(|e| format!("Copie média échouée: {e}"))?;
+        let closed_file = closed_src.filter(|p| p.is_file()).and_then(|cs| {
+            let nm = format!("closed.{}", ext_of(cs));
+            fs::copy(cs, dest.join(&nm)).ok().map(|_| nm)
+        });
+        let sound_file = sound_src.filter(|p| p.is_file()).and_then(|ss| {
+            let nm = format!("ambient.{}", ext_of(ss));
+            fs::copy(ss, dest.join(&nm)).ok().map(|_| nm)
+        });
+        let has_blink = closed_file.is_some();
+        let pack = UserThemePack {
+            id,
+            name: if name.trim().is_empty() { "Mon Thème STRYX".into() } else { name.trim().to_string() },
+            desc: if desc.trim().is_empty() { "Template personnalisé créé dans STRYX Studio".into() } else { desc.trim().to_string() },
+            mode: mode.to_string(),
+            open_file: open_name,
+            closed_file,
+            sound_file,
+            has_blink,
+            hair_sway,
+            face_center,
+            sway_amp: sway_amp.clamp(0.0, 0.012),
+            sway_speed: sway_speed.clamp(0.2, 2.5),
+            stars_behind,
+            halo_enabled,
+            right_fade: right_fade.clamp(0.0, 1.0),
+            anchor_y: anchor_y.clamp(0.15, 0.7),
+            accent_color,
         };
         save_json(&dest.join("theme.json"), &pack);
         Ok(pack)

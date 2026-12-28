@@ -26,19 +26,6 @@ use windows::Win32::Graphics::Gdi::CreateSolidBrush;
 use windows::Win32::UI::WindowsAndMessaging::{SetClassLongPtrW, GCLP_HBRBACKGROUND};
 
 fn main() {
-    // Enable WebView2 browser extension APIs before any WebContext initializes
-    unsafe {
-        let existing = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
-        if !existing.contains("msWebView2BrowserExtensions") {
-            let next = if existing.is_empty() {
-                "--enable-features=msWebView2BrowserExtensions".to_string()
-            } else {
-                format!("{existing} --enable-features=msWebView2BrowserExtensions")
-            };
-            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", next);
-        }
-    }
-
     let startup_urls: Vec<String> = std::env::args()
         .skip(1)
         .filter(|a| !a.starts_with("--"))
@@ -619,6 +606,45 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             app.store.save_history();
             app.push_panel_state();
             app.broadcast_internal_state(false);
+        }
+        "remove_history_entry" => {
+            if let Some(u) = val.get("url").and_then(|v| v.as_str()) {
+                app.store.history.retain(|h| h.url != u);
+                app.store.save_history();
+                app.push_panel_state();
+                app.broadcast_internal_state(false);
+            }
+        }
+        "clear_closed_history" => {
+            app.store.closed_history.clear();
+            app.store.save_closed_history();
+            app.push_panel_state();
+            app.broadcast_internal_state(false);
+        }
+        "resize_popover" => {
+            if let Some(h) = val.get("height").and_then(|v| v.as_f64()) {
+                app.resize_popover(h);
+            }
+        }
+        "pick_template_file" => {
+            if let Some(slot) = val.get("slot").and_then(|v| v.as_str()) {
+                app.pick_template_file(slot);
+            }
+        }
+        "create_custom_theme_pack" => {
+            app.create_template_pack_from_payload(&val);
+        }
+        "bulk_import_extensions" => {
+            if let Some(arr) = val.get("paths").and_then(|v| v.as_array()) {
+                let paths: Vec<String> = arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect();
+                app.bulk_import_detected_extensions(&paths);
+            }
+        }
+        "export_bookmarks_html" => {
+            app.export_bookmarks_html_dialog();
+        }
+        "export_history_json" => {
+            app.export_history_json_dialog();
         }
         "clear_downloads" => {
             app.store.downloads.clear();

@@ -1,0 +1,15 @@
+﻿{
+    "mode":  "cosmos",
+    "closed_file":  null,
+    "id":  "cosmos-iss",
+    "desc":  "Station spatiale internationale en orbite basse sur horizon terrestre",
+    "has_blink":  false,
+    "category":  "cosmos",
+    "hair_sway":  false,
+    "face_center":  [
+                        0.25,
+                        0.45
+                    ],
+    "name":  "ISS — Station Spatiale",
+    "open_file":  "open.jpg"
+}

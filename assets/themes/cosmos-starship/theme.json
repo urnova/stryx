@@ -1,0 +1,15 @@
+﻿{
+    "mode":  "cosmos",
+    "closed_file":  null,
+    "id":  "cosmos-starship",
+    "desc":  "Vaisseau Starship HLS (NASA Artemis) en approche dans le vide spatial",
+    "has_blink":  false,
+    "category":  "cosmos",
+    "hair_sway":  false,
+    "face_center":  [
+                        0.23,
+                        0.48
+                    ],
+    "name":  "Starship — Vaisseau Spatial",
+    "open_file":  "open.jpg"
+}

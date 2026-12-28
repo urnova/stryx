@@ -1,0 +1,15 @@
+﻿{
+    "mode":  "character",
+    "closed_file":  null,
+    "id":  "anime-solaris",
+    "desc":  "Manteau sombre, longue écharpe au vent et regard perçant",
+    "has_blink":  false,
+    "category":  "male",
+    "hair_sway":  true,
+    "face_center":  [
+                        0.25,
+                        0.31
+                    ],
+    "name":  "Solaris — Agent Tactique",
+    "open_file":  "open.jpg"
+}
