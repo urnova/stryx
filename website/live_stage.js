@@ -45,69 +45,64 @@
         baseUv.x = uv.x * scale;
       }
 
-      // Gentle camera parallax
-      baseUv += uMouse * vec2(0.006, 0.0035);
+      // Overscan margin (0.955 zoom) so parallax + hair wind NEVER hit texture border 0.0 / 1.0!
+      // Eliminates CLAMP_TO_EDGE horizontal barcode smearing 100% forever.
+      baseUv = (baseUv - vec2(0.5, 0.5)) * 0.955 + vec2(0.5, 0.5);
+      // Gentle camera parallax well inside overscan margin
+      baseUv += uMouse * vec2(0.0045, 0.0028);
 
       vec2 sampleUv = baseUv;
       float coreOpaque = 0.0;
 
       if (uMode < 0.5) {
-        // CHARACTER MODE: Razor-sharp linework!
-        // Lock face, neck, BOTH shoulders, dress/lace & chest 100% solid.
-        // Zero UV stretching at screen edges (prevents CLAMP_TO_EDGE border ripples!).
-        float headDist = length((baseUv - uFaceCenter) * vec2(1.45, 1.15));
-        float shouldersDist = length((baseUv - vec2(uFaceCenter.x - 0.04, 0.72)) * vec2(0.88, 1.15));
-        float lowerBodyLock = smoothstep(0.46, 0.62, baseUv.y) * smoothstep(0.48, 0.30, baseUv.x);
+        // CHARACTER MODE:
+        // - Face, eyes, neck, BOTH shoulders, bra strap, lace & chest stay 100% rock-solid!
+        // - Outer hair strands (far-left cascade, crown & right floating tips) sway visibly & smoothly.
+        float headDist = length((baseUv - uFaceCenter) * vec2(1.55, 1.18));
+        // Tight horizontal shoulder/chest shield: locks x ~ 0.14..0.41, y ~ 0.48..1.0
+        // while keeping the long left cascading hair (x < 0.13) free to flow!
+        float torsoDist = length((baseUv - vec2(uFaceCenter.x - 0.015, 0.72)) * vec2(1.38, 0.92));
 
         float bodySolid = max(
-          1.0 - smoothstep(0.11, 0.21, headDist),
-          max(1.0 - smoothstep(0.20, 0.33, shouldersDist), lowerBodyLock)
+          1.0 - smoothstep(0.105, 0.185, headDist),
+          1.0 - smoothstep(0.145, 0.235, torsoDist)
         );
         float outsideBody = 1.0 - bodySolid;
 
-        // Taper strictly to ZERO along screen borders so edges never smear/ripple
-        float borderSafe = smoothstep(0.0, 0.065, baseUv.x)
-                         * smoothstep(0.0, 0.045, baseUv.y)
-                         * smoothstep(1.0, 0.94, baseUv.y);
+        // Free flowing outer hair zones:
+        // 1) Left outer cascade (now safe at x=0 because overscan leaves real pixels past the edge!)
+        //    Fade out below y=0.58..0.74 so far-left shoulder, strap & lace sleeve stay 100% locked.
+        float leftCascade = smoothstep(0.22, 0.06, baseUv.x) * smoothstep(0.74, 0.56, baseUv.y) * outsideBody;
+        // 2) Right floating tips behind/beside face & shoulder
+        float rightTips = smoothstep(0.29, 0.46, baseUv.x) * smoothstep(0.12, 0.42, baseUv.y) * outsideBody;
+        // 3) Upper crown locks
+        float crown = smoothstep(0.20, 0.04, baseUv.y) * outsideBody;
+        float swayMask = clamp(leftCascade * 1.15 + rightTips * 1.05 + crown * 0.65, 0.0, 1.0);
 
-        // Gentle breeze strictly on upper/outer floating hair tips (never dress, never shoulder, never lace!)
-        float leftTips = smoothstep(0.26, 0.06, baseUv.x) * smoothstep(0.60, 0.24, baseUv.y);
-        float rightTips = smoothstep(0.28, 0.48, baseUv.x) * smoothstep(0.14, 0.48, baseUv.y) * smoothstep(0.72, 0.38, baseUv.y);
-        float crown = smoothstep(0.20, 0.05, baseUv.y);
-        float swayMask = clamp(leftTips + rightTips + crown * 0.45, 0.0, 1.0) * outsideBody * borderSafe;
-
+        // Only move bright/visible hair pixels, not pitch-black empty void
         vec3 peek = texture2D(uTexOpen, clamp(baseUv, 0.0, 1.0)).rgb;
         float peekLum = max(peek.r, max(peek.g, peek.b));
-        swayMask *= smoothstep(0.04, 0.24, peekLum);
+        swayMask *= smoothstep(0.03, 0.20, peekLum);
 
-        // Low-frequency, silky-smooth displacement (zero jagged high-freq wave lines!)
-        float w1 = sin(baseUv.y * 4.0 - uTime * 1.15 + baseUv.x * 2.2);
-        float w2 = sin(baseUv.y * 6.5 - uTime * 1.65) * 0.28;
-        float amp = 0.0019 * swayMask;
-        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.22), 0.0, 1.0);
+        // Silky anime-OP breeze: clearly visible yet ultra-smooth (zero jagged high-freq stripes)
+        float w1 = sin(baseUv.y * 5.0 - uTime * 1.45 + baseUv.x * 2.0);
+        float w2 = sin(baseUv.y * 8.2 - uTime * 2.15 + baseUv.x * 3.4) * 0.28;
+        float amp = 0.0056 * swayMask;
+        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.24), 0.0, 1.0);
 
-        // Protect full interior of dark dress/torso so stars never poke through lace or shoulders
-        float dressCore = (1.0 - smoothstep(0.16, 0.26, shouldersDist)) * smoothstep(0.45, 0.56, baseUv.y);
-        coreOpaque = max(
-          1.0 - smoothstep(0.09, 0.14, headDist),
-          dressCore
-        );
+        // Keep dark dress interior opaque so background stars never poke through lace or shoulders
+        float dressCore = (1.0 - smoothstep(0.13, 0.22, torsoDist)) * smoothstep(0.46, 0.56, baseUv.y);
+        coreOpaque = max(1.0 - smoothstep(0.09, 0.14, headDist), dressCore);
       } else if (uMode < 1.5) {
-        // COSMOS MODE: Living heat/plasma/nebula ripple & slow breathing zoom
-        float zoom = 1.0 - sin(uTime * 0.22) * 0.016;
+        // COSMOS MODE: Pure, distortion-free cinematic zoom & parallax (zero wave/ripple bending on rings or horizons!)
+        float zoom = 1.0 - sin(uTime * 0.20) * 0.006;
         vec2 centered = (baseUv - uFaceCenter) * zoom + uFaceCenter;
         float d = length(centered - uFaceCenter);
-        float ripple = sin(d * 18.0 - uTime * 1.35) * 0.0022 * smoothstep(0.05, 0.28, d) * (1.0 - smoothstep(0.28, 0.55, d));
-        float swirl = sin(centered.y * 11.0 + uTime * 0.7) * 0.0018 * smoothstep(0.02, 0.38, d);
-        sampleUv = clamp(centered + vec2(ripple + swirl, ripple * 0.5), 0.0, 1.0);
+        sampleUv = clamp(centered, 0.0, 1.0);
         coreOpaque = 1.0 - smoothstep(0.05, 0.24, d);
       } else {
-        // SCENIC MODE: Soft water reflection shimmer & wind-veiled mist
-        float waterMask = smoothstep(0.58, 0.90, baseUv.y);
-        float mistMask = smoothstep(0.20, 0.65, baseUv.y) * (1.0 - waterMask);
-        float waterWave = sin(baseUv.y * 42.0 - uTime * 2.2 + baseUv.x * 10.0) * 0.0026 * waterMask;
-        float mistDrift = sin(baseUv.x * 7.5 - uTime * 0.75 + baseUv.y * 4.0) * 0.0018 * mistMask;
-        sampleUv = clamp(baseUv + vec2(waterWave + mistDrift, 0.0), 0.0, 1.0);
+        // SCENIC MODE: Zero warping on architecture/torii/water — crisp parallax + petals/rain/stars FX layer
+        sampleUv = clamp(baseUv, 0.0, 1.0);
         coreOpaque = 0.0;
       }
 
@@ -127,13 +122,13 @@
       float sheen = 0.0;
       if (uMode < 0.5) {
         float sweep = sin(baseUv.x * 4.5 + baseUv.y * 2.6 - uTime * 0.95);
-        sheen = smoothstep(0.72, 1.0, sweep) * lum * 0.055;
+        sheen = smoothstep(0.68, 1.0, sweep) * lum * 0.07;
       }
       col += uAccent * (lum * (uMode < 0.5 ? 0.04 : 0.075) * smoothstep(0.14, 0.48, baseUv.x) + sheen);
 
       // Subtle living pulse for cosmos cores
       if (uMode > 0.5 && uMode < 1.5) {
-        float breath = 0.94 + 0.06 * sin(uTime * 0.9);
+        float breath = 0.965 + 0.035 * sin(uTime * 0.8);
         col *= breath;
       }
 
