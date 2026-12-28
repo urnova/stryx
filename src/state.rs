@@ -31,6 +31,29 @@ pub struct UserSound {
     pub filename: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SitePermissions {
+    #[serde(default)]
+    pub camera: String,        // "ask" | "allow" | "deny"
+    #[serde(default)]
+    pub mic: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub notifications: String,
+    #[serde(default)]
+    pub clipboard: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtensionMeta {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub path: String,
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -48,6 +71,7 @@ pub struct Settings {
     pub show_intro: bool,
     pub stryx_google_style: bool,
     pub universal_dark_mode: bool,
+    pub dark_mode_whitelist: Vec<String>,
     pub adblock_enabled: bool,
     pub tracker_level: String,
     pub adblock_whitelist: Vec<String>,
@@ -60,6 +84,14 @@ pub struct Settings {
     pub custom_animated: bool,
     pub custom_wallpaper_path: Option<String>,
     pub custom_wallpaper_closed_path: Option<String>,
+    pub account_provider: Option<String>,
+    pub account_email: Option<String>,
+    pub account_name: Option<String>,
+    pub sync_folder: Option<String>,
+    pub last_sync_at: Option<String>,
+    pub extensions_enabled: bool,
+    pub installed_extensions: Vec<ExtensionMeta>,
+    pub site_permissions: std::collections::HashMap<String, SitePermissions>,
     pub notes: String,
     pub shortcuts: Vec<QuickShortcut>,
 }
@@ -81,6 +113,7 @@ impl Default for Settings {
             show_intro: true,
             stryx_google_style: true,
             universal_dark_mode: false,
+            dark_mode_whitelist: Vec::new(),
             adblock_enabled: true,
             tracker_level: "balanced".into(),
             adblock_whitelist: Vec::new(),
@@ -93,6 +126,14 @@ impl Default for Settings {
             custom_animated: false,
             custom_wallpaper_path: None,
             custom_wallpaper_closed_path: None,
+            account_provider: None,
+            account_email: None,
+            account_name: None,
+            sync_folder: None,
+            last_sync_at: None,
+            extensions_enabled: true,
+            installed_extensions: Vec::new(),
+            site_permissions: std::collections::HashMap::new(),
             notes: String::new(),
             shortcuts: vec![
                 QuickShortcut {
@@ -206,6 +247,23 @@ impl Settings {
             if let Ok(list) = serde_json::from_value::<Vec<String>>(v.clone()) {
                 self.adblock_whitelist = list;
             }
+        }
+        if let Some(v) = obj.get("dark_mode_whitelist") {
+            if let Ok(list) = serde_json::from_value::<Vec<String>>(v.clone()) {
+                self.dark_mode_whitelist = list;
+            }
+        }
+        if let Some(v) = obj.get("extensions_enabled").and_then(|v| v.as_bool()) {
+            self.extensions_enabled = v;
+        }
+        if obj.contains_key("account_provider") {
+            self.account_provider = obj.get("account_provider").and_then(|v| v.as_str()).map(|s| s.to_string());
+        }
+        if obj.contains_key("account_email") {
+            self.account_email = obj.get("account_email").and_then(|v| v.as_str()).map(|s| s.to_string());
+        }
+        if obj.contains_key("account_name") {
+            self.account_name = obj.get("account_name").and_then(|v| v.as_str()).map(|s| s.to_string());
         }
         if let Some(v) = obj.get("shortcuts") {
             if let Ok(list) = serde_json::from_value::<Vec<QuickShortcut>>(v.clone()) {
@@ -687,6 +745,81 @@ impl AppStore {
         } else {
             false
         }
+    }
+
+    pub fn export_sync_bundle(&self, target_file: &Path) -> Result<usize, String> {
+        let bundle = serde_json::json!({
+            "format": "stryx-sync-v1",
+            "exported_at": chrono::Local::now().to_rfc3339(),
+            "version": APP_VERSION,
+            "account_provider": self.settings.account_provider,
+            "account_email": self.settings.account_email,
+            "settings": {
+                "language": self.settings.language,
+                "search_engine": self.settings.search_engine,
+                "theme": self.settings.theme,
+                "accent_color": self.settings.accent_color,
+                "shooting_stars": self.settings.shooting_stars,
+                "home_blink": self.settings.home_blink,
+                "cursor_sparkles": self.settings.cursor_sparkles,
+                "stryx_google_style": self.settings.stryx_google_style,
+                "universal_dark_mode": self.settings.universal_dark_mode,
+                "tracker_level": self.settings.tracker_level,
+                "dark_mode_whitelist": self.settings.dark_mode_whitelist,
+                "adblock_whitelist": self.settings.adblock_whitelist,
+                "shortcuts": self.settings.shortcuts,
+                "notes": self.settings.notes,
+            },
+            "bookmarks": self.bookmarks,
+            "history": self.history.iter().take(400).cloned().collect::<Vec<_>>(),
+            "reading_list": self.reading_list,
+        });
+        let text = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+        fs::write(target_file, text).map_err(|e| format!("Écriture échouée: {e}"))?;
+        Ok(self.bookmarks.len() + self.history.len().min(400))
+    }
+
+    pub fn import_sync_bundle(&mut self, src_file: &Path) -> Result<(usize, usize), String> {
+        let raw = fs::read_to_string(src_file).map_err(|e| format!("Lecture échouée: {e}"))?;
+        let val: serde_json::Value = serde_json::from_str(&raw).map_err(|e| format!("JSON invalide: {e}"))?;
+        if let Some(s) = val.get("settings") {
+            self.settings.apply_patch(s);
+            self.save_settings();
+        }
+        let mut bm_added = 0usize;
+        if let Some(arr) = val.get("bookmarks").and_then(|v| serde_json::from_value::<Vec<Bookmark>>(v.clone()).ok()) {
+            for b in arr {
+                if !self.bookmarks.iter().any(|x| x.url == b.url) {
+                    self.bookmarks.push(b);
+                    bm_added += 1;
+                }
+            }
+            self.save_bookmarks();
+        }
+        let mut h_added = 0usize;
+        if let Some(arr) = val.get("history").and_then(|v| serde_json::from_value::<Vec<HistoryEntry>>(v.clone()).ok()) {
+            for h in arr {
+                if !self.history.iter().any(|x| x.url == h.url) {
+                    self.history.push(h);
+                    h_added += 1;
+                }
+            }
+            if self.history.len() > 600 {
+                self.history.truncate(600);
+            }
+            self.save_history();
+        }
+        if let Some(arr) = val.get("reading_list").and_then(|v| serde_json::from_value::<Vec<ReadingItem>>(v.clone()).ok()) {
+            for r in arr {
+                if !self.reading_list.iter().any(|x| x.url == r.url) {
+                    self.reading_list.push(r);
+                }
+            }
+            self.save_reading_list();
+        }
+        self.settings.last_sync_at = Some(chrono::Local::now().to_rfc3339());
+        self.save_settings();
+        Ok((bm_added, h_added))
     }
 }
 

@@ -342,6 +342,20 @@ html, body {
   box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.12);
 }
 
+.omni-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  transition: background 0.15s var(--ease);
+}
+.omni-icon-btn:hover,
+.omni-icon-btn.active {
+  background: rgba(255, 255, 255, 0.1);
+}
 .omni-icon {
   width: 15px;
   height: 15px;

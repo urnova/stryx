@@ -4,384 +4,413 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Paramètres — STRYX</title>
+  <style>html,body{margin:0;background:#06090f!important;color:#f3f5f8;}</style>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="/settings.css">
 </head>
 <body>
-  <div class="page">
-    <header class="page-head">
-      <div class="head-row">
-        <h1 id="pageTitle">Paramètres</h1>
-        <button class="btn" id="homeBtn">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
-          <span data-i18n="home">Page d'accueil</span>
-        </button>
+  <div class="settings-shell">
+    <!-- Fixed Left Sidebar (Edge-style professional navigation) -->
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <img src="/assets/logo.svg" alt="STRYX" width="22" height="22">
+        <span id="pageTitle">Paramètres</span>
       </div>
-      <nav class="subnav" id="subnav">
-        <button class="subtab active" data-tab="general" data-i18n="tabGeneral">Général</button>
-        <button class="subtab" data-tab="themes" data-i18n="tabThemes">Thèmes</button>
-        <button class="subtab" data-tab="perf" data-i18n="tabPerf">Performances</button>
-        <button class="subtab" data-tab="privacy" data-i18n="tabPrivacy">Confidentialité</button>
-        <button class="subtab" data-tab="google" data-i18n="tabGoogle">Compte Google</button>
-        <button class="subtab" data-tab="updates" data-i18n="tabUpdates">Mises à jour</button>
+      <div class="sb-search-wrap">
+        <input id="settingsSearch" type="search" placeholder="Rechercher un réglage…">
+      </div>
+      <nav class="sb-nav" id="subnav">
+        <button class="sb-item" data-tab="account"><span class="sb-ic">👤</span><span>Profil &amp; Compte</span></button>
+        <button class="sb-item active" data-tab="general"><span class="sb-ic">⚙</span><span>Général &amp; Démarrage</span></button>
+        <button class="sb-item" data-tab="themes"><span class="sb-ic">✦</span><span>Apparence &amp; Thèmes</span></button>
+        <button class="sb-item" data-tab="search"><span class="sb-ic">☾</span><span>Recherche &amp; Sombre</span></button>
+        <button class="sb-item" data-tab="privacy"><span class="sb-ic">🛡</span><span>Confidentialité</span></button>
+        <button class="sb-item" data-tab="extensions"><span class="sb-ic">🧩</span><span>Extensions</span></button>
+        <div class="sb-sep"></div>
+        <button class="sb-item" data-tab="bookmarks"><span class="sb-ic">★</span><span>Favoris</span></button>
+        <button class="sb-item" data-tab="history"><span class="sb-ic">◷</span><span>Historique</span></button>
+        <button class="sb-item" data-tab="perf"><span class="sb-ic">⚡</span><span>Performances</span></button>
+        <div class="sb-sep"></div>
+        <button class="sb-item" data-tab="updates"><span class="sb-ic">↻</span><span>Mises à jour</span></button>
       </nav>
-    </header>
-
-    <!-- GENERAL -->
-    <section class="panel active" id="panel-general">
-      <div class="two-col">
-        <div class="col">
-          <div class="group-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>
-            <span data-i18n="navigation">Navigation</span>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong data-i18n="language">Langue</strong></div>
-            <select class="select" id="optLanguage">
-              <option value="fr">Français</option>
-              <option value="en">English</option>
-            </select>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong data-i18n="searchEngine">Moteur de recherche</strong></div>
-            <select class="select" id="optEngine">
-              <option value="google">Google</option>
-              <option value="duckduckgo">DuckDuckGo</option>
-              <option value="bing">Bing</option>
-              <option value="brave">Brave Search</option>
-              <option value="ecosia">Ecosia</option>
-              <option value="startpage">Startpage</option>
-            </select>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong data-i18n="restoreTabs">Rouvrir les onglets précédents</strong>
-              <small data-i18n="restoreTabsDesc">Ils se chargent au clic, le démarrage reste rapide.</small>
-            </div>
-            <button class="toggle" role="switch" data-key="restore_tabs"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong data-i18n="savePasswords">Proposer d'enregistrer les mots de passe</strong>
-              <small data-i18n="savePasswordsDesc">WebView2 les garde dans votre profil STRYX, protégés par Windows.</small>
-            </div>
-            <button class="toggle" role="switch" data-key="offer_save_passwords"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong data-i18n="defaultBrowser">Navigateur par défaut</strong>
-              <small data-i18n="defaultBrowserDesc">Windows vous demande de confirmer dans ses propres paramètres.</small>
-            </div>
-            <button class="btn" id="defaultBrowserBtn" data-i18n="windowsSettings">Paramètres Windows</button>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong>Assistant de premier démarrage</strong>
-              <small>Choisir votre thème, ambiance sonore et options sur l'accueil.</small>
-            </div>
-            <button class="btn" id="relaunchWizardBtn">Relancer</button>
-          </div>
-
-          <div class="group-title spaced">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
-            <span data-i18n="inactiveTabs">Onglets inactifs</span>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong data-i18n="sleepAfter">Mettre en veille après</strong>
-              <small data-i18n="sleepAfterDesc">Met la page en pause. Elle se réveille aussitôt.</small>
-            </div>
-            <select class="select" id="optSleep">
-              <option value="1">1 minute</option>
-              <option value="5">5 minutes</option>
-              <option value="15">15 minutes</option>
-              <option value="30">30 minutes</option>
-              <option value="0">Jamais</option>
-            </select>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong data-i18n="unloadAfter">Décharger après</strong>
-              <small data-i18n="unloadAfterDesc">Libère sa mémoire. Se recharge au clic.</small>
-            </div>
-            <select class="select" id="optUnload">
-              <option value="15">15 minutes</option>
-              <option value="30">30 minutes</option>
-              <option value="60">1 heure</option>
-              <option value="0">Jamais</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="col">
-          <div class="group-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></svg>
-            <span data-i18n="appearance">Apparence et animations</span>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong data-i18n="accentColor">Couleur d'accent</strong></div>
-            <div class="swatches" id="accentSwatches"></div>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong data-i18n="shootingStars">Étoiles filantes</strong></div>
-            <button class="toggle" role="switch" data-key="shooting_stars"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong data-i18n="homeBlink">Animation sur l'accueil</strong></div>
-            <button class="toggle" role="switch" data-key="home_blink"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong data-i18n="cursorSparkles">Étincelles derrière le curseur</strong></div>
-            <button class="toggle" role="switch" data-key="cursor_sparkles"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong data-i18n="showIntro">Afficher l'intro au démarrage</strong></div>
-            <button class="toggle" role="switch" data-key="show_intro"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong data-i18n="stryxGoogle">Style STRYX pour les résultats Google</strong>
-              <small data-i18n="stryxGoogleDesc">Google trouve les résultats avec le thème et le logo STRYX.</small>
-            </div>
-            <button class="toggle" role="switch" data-key="stryx_google_style"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong data-i18n="universalDark">Mode sombre universel</strong>
-              <small data-i18n="universalDarkDesc">Assombrit les sites web encore clairs.</small>
-            </div>
-            <button class="toggle" role="switch" data-key="universal_dark_mode"></button>
-          </div>
-
-          <div class="group-title spaced">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m7 17 5-5-5-5M13 17h4"/></svg>
-            <span data-i18n="keyboard">Clavier</span>
-          </div>
-          <div class="kbd-card">
-            <div class="kbd-row"><span data-i18n="kbNewTab">Nouvel onglet</span><kbd>Ctrl+T</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbPrivate">Onglet privé</span><kbd>Ctrl+Shift+N</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbCloseTab">Fermer l'onglet</span><kbd>Ctrl+W</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbReopen">Rouvrir l'onglet</span><kbd>Ctrl+Shift+T</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbAddress">Barre d'adresse</span><kbd>Ctrl+L</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbReload">Recharger</span><kbd>Ctrl+R</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbBookmark">Favori</span><kbd>Ctrl+D</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbHistory">Historique</span><kbd>Ctrl+H</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbDownloads">Téléchargements</span><kbd>Ctrl+J</kbd></div>
-            <div class="kbd-row"><span data-i18n="kbDevtools">DevTools</span><kbd>F12</kbd></div>
-          </div>
+      <div class="sb-foot">
+        <button class="btn" id="homeBtn" style="width:100%;">← Page d'accueil</button>
+        <div class="sb-credit">
+          <span>Fait par</span>
+          <img src="/assets/astral-logo.svg" alt="Astral" style="height:12px;filter:brightness(0) invert(1);opacity:0.85;">
         </div>
       </div>
-    </section>
+    </aside>
 
-    <!-- THEMES (LIVE PREVIEW STUDIO) -->
-    <section class="panel" id="panel-themes">
-      <div class="studio-card">
-        <div class="studio-preview" id="studioPreview" title="Cliquer pour tester le clignement">
-          <canvas id="studioSky" class="studio-layer"></canvas>
-          <canvas id="studioGl" class="studio-layer"></canvas>
-          <div class="studio-fade"></div>
-          <canvas id="studioFx" class="studio-layer"></canvas>
-          <div class="studio-clock">
-            <strong id="studioTime">00:30</strong>
-            <span>lundi 28 décembre</span>
-          </div>
-          <div class="studio-hero">
-            <div class="studio-wordmark" id="studioWordmark"></div>
-            <div class="studio-search">
-              <span>Rechercher ou saisir une adresse</span>
-              <span class="studio-arrow">→</span>
+    <!-- Main Scrollable Content -->
+    <main class="settings-main">
+      <div class="status-toast hidden" id="statusToast"></div>
+
+      <!-- PROFILE, ACCOUNT & BROWSER IMPORT -->
+      <section class="panel" id="panel-account">
+        <h2 class="sec-h">Profil, Compte &amp; Import de navigateur</h2>
+        <p class="sec-sub">Connectez Google ou Microsoft Outlook, synchronisez vos données STRYX ou importez vos favoris, historique et extensions depuis Chrome, Edge ou Firefox.</p>
+
+        <div class="two-col">
+          <div class="col">
+            <div class="group-title"><span>Compte connecté</span></div>
+            <div class="setting-card column-card" id="accountCardBox">
+              <strong id="accTitle">Aucun compte lié</strong>
+              <small id="accSub" style="color:#8b95a7;">Connectez-vous pour garder votre session active partout.</small>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <button class="btn btn-primary" id="btnSignGoogle">Connexion Google</button>
+                <button class="btn" id="btnSignOutlook">Connexion Outlook</button>
+                <button class="btn hidden" id="btnSignOut">Se déconnecter</button>
+              </div>
+            </div>
+            <div class="info-card">
+              <h4>À propos de Google Sync</h4>
+              <p>Google réserve l'API propriétaire Chrome Sync uniquement à Google Chrome. STRYX maintient votre session Google/Outlook active sur tout le navigateur et propose une vraie synchronisation locale ou cloud (dossier OneDrive, Google Drive ou export JSON).</p>
             </div>
           </div>
-          <span class="studio-badge" id="studioThemeName">Sélène</span>
-        </div>
 
-        <div class="studio-controls">
-          <div class="studio-ctrl-title">Studio de personnalisation</div>
-          <div class="studio-ctrl-sub" style="display:flex;align-items:center;gap:6px;">
-            <span>Fait par</span>
-            <img src="/assets/astral-logo.svg" alt="Astral" style="height:13px;filter:brightness(0) invert(1);opacity:0.88;">
-          </div>
-
-          <div class="studio-label" data-i18n="accentColor">Couleur d'accent</div>
-          <div class="swatches" id="studioSwatches"></div>
-
-          <div class="studio-toggles">
-            <div class="studio-toggle-row"><span data-i18n="shootingStars">Étoiles filantes</span><button class="toggle" role="switch" data-key="shooting_stars"></button></div>
-            <div class="studio-toggle-row"><span data-i18n="homeBlink">Animation / Clignement</span><button class="toggle" role="switch" data-key="home_blink"></button></div>
-            <div class="studio-toggle-row"><span data-i18n="cursorSparkles">Étincelles curseur</span><button class="toggle" role="switch" data-key="cursor_sparkles"></button></div>
-            <div class="studio-toggle-row"><span data-i18n="showIntro">Intro au démarrage</span><button class="toggle" role="switch" data-key="show_intro"></button></div>
-          </div>
-
-          <div style="display:flex;flex-direction:column;gap:8px;margin-top:auto;">
-            <button class="btn btn-primary" id="studioPickMedia" style="width:100%;">Importer image / vidéo…</button>
-            <button class="btn" id="studioImportFolder" style="width:100%;">Importer un dossier de thème…</button>
+          <div class="col">
+            <div class="group-title"><span>Synchronisation STRYX (JSON / Cloud)</span></div>
+            <div class="setting-card column-card">
+              <strong id="syncFolderLabel">Aucun dossier de sync choisi</strong>
+              <small id="lastSyncLabel" style="color:#8b95a7;">Choisissez un dossier OneDrive, Google Drive ou local.</small>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <button class="btn btn-primary" id="btnSyncFolder">Choisir dossier…</button>
+                <button class="btn" id="btnSyncNow">Synchroniser</button>
+                <button class="btn" id="btnExportJson">Exporter JSON</button>
+                <button class="btn" id="btnImportJson">Importer JSON</button>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Ambient Sound Library (compact & collapsible — OFF by default) -->
-      <details class="sound-studio-card" style="cursor:default;">
-        <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">
+        <div class="group-title spaced"><span>Importer depuis un autre navigateur</span></div>
+        <div class="setting-card column-card">
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="impBookmarks" checked> Favoris</label>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="impHistory" checked> Historique</label>
+          </div>
+          <div id="detectedBrowsersGrid" class="google-services-grid"></div>
+          <small id="importReportBox" style="color:#9aa3b2;margin-top:8px;"></small>
+        </div>
+
+        <div class="group-title spaced"><span>Services rapides Google &amp; Outlook</span></div>
+        <div class="google-services-grid" id="googleServicesGrid"></div>
+      </section>
+
+      <!-- GENERAL -->
+      <section class="panel active" id="panel-general">
+        <h2 class="sec-h">Général &amp; Démarrage</h2>
+        <p class="sec-sub">Langue, restauration de session, onglets inactifs et raccourcis clavier.</p>
+        <div class="two-col">
+          <div class="col">
+            <div class="group-title"><span>Navigation</span></div>
+            <div class="setting-card">
+              <div class="meta"><strong>Langue</strong></div>
+              <select class="select" id="optLanguage">
+                <option value="fr">Français</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+            <div class="setting-card">
+              <div class="meta"><strong>Moteur de recherche</strong></div>
+              <select class="select" id="optEngine">
+                <option value="google">Google</option>
+                <option value="duckduckgo">DuckDuckGo</option>
+                <option value="bing">Bing</option>
+                <option value="brave">Brave Search</option>
+                <option value="ecosia">Ecosia</option>
+                <option value="startpage">Startpage</option>
+              </select>
+            </div>
+            <div class="setting-card">
+              <div class="meta"><strong>Rouvrir les onglets précédents</strong><small>Ils se chargent au clic, le démarrage reste rapide.</small></div>
+              <button class="toggle" role="switch" data-key="restore_tabs"></button>
+            </div>
+            <div class="setting-card">
+              <div class="meta"><strong>Proposer d'enregistrer les mots de passe</strong><small>Protégés par Windows dans votre profil WebView2.</small></div>
+              <button class="toggle" role="switch" data-key="offer_save_passwords"></button>
+            </div>
+            <div class="setting-card">
+              <div class="meta"><strong>Navigateur par défaut</strong><small>Ouvre les paramètres Windows.</small></div>
+              <button class="btn" id="defaultBrowserBtn">Paramètres Windows</button>
+            </div>
+            <div class="setting-card">
+              <div class="meta"><strong>Assistant de configuration</strong><small>Relance le choix de thème, son, recherche et import.</small></div>
+              <button class="btn" id="relaunchWizardBtn">Relancer</button>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="group-title"><span>Onglets inactifs</span></div>
+            <div class="setting-card">
+              <div class="meta"><strong>Mettre en veille après</strong><small>Met la page en pause. Réveil instantané.</small></div>
+              <select class="select" id="optSleep">
+                <option value="1">1 minute</option>
+                <option value="5">5 minutes</option>
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="0">Jamais</option>
+              </select>
+            </div>
+            <div class="setting-card">
+              <div class="meta"><strong>Décharger après</strong><small>Libère toute la RAM de l'onglet.</small></div>
+              <select class="select" id="optUnload">
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="60">1 heure</option>
+                <option value="0">Jamais</option>
+              </select>
+            </div>
+
+            <div class="group-title spaced"><span>Raccourcis clavier</span></div>
+            <div class="kbd-card">
+              <div class="kbd-row"><span>Nouvel onglet</span><kbd>Ctrl+T</kbd></div>
+              <div class="kbd-row"><span>Onglet privé</span><kbd>Ctrl+Shift+N</kbd></div>
+              <div class="kbd-row"><span>Commande rapide</span><kbd>Ctrl+K</kbd></div>
+              <div class="kbd-row"><span>Fermer l'onglet</span><kbd>Ctrl+W</kbd></div>
+              <div class="kbd-row"><span>Rouvrir l'onglet</span><kbd>Ctrl+Shift+T</kbd></div>
+              <div class="kbd-row"><span>Barre d'adresse</span><kbd>Ctrl+L</kbd></div>
+              <div class="kbd-row"><span>Favori / Historique / Téléch.</span><kbd>Ctrl+D / H / J</kbd></div>
+              <div class="kbd-row"><span>DevTools</span><kbd>F12</kbd></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- THEMES STUDIO -->
+      <section class="panel" id="panel-themes">
+        <h2 class="sec-h">Apparence &amp; Thèmes</h2>
+        <p class="sec-sub">Studio en direct — 14 univers inclus + import de vos propres dossiers animés.</p>
+        <div class="studio-card">
+          <div class="studio-preview" id="studioPreview" title="Cliquer pour tester le clignement">
+            <canvas id="studioSky" class="studio-layer"></canvas>
+            <canvas id="studioGl" class="studio-layer"></canvas>
+            <div class="studio-fade"></div>
+            <canvas id="studioFx" class="studio-layer"></canvas>
+            <div class="studio-clock">
+              <strong id="studioTime">00:30</strong>
+              <span>lundi 28 décembre</span>
+            </div>
+            <div class="studio-hero">
+              <div class="studio-wordmark" id="studioWordmark"></div>
+              <div class="studio-search">
+                <span>Rechercher ou saisir une adresse</span>
+                <span class="studio-arrow">→</span>
+              </div>
+            </div>
+            <span class="studio-badge" id="studioThemeName">Sélène</span>
+          </div>
+
+          <div class="studio-controls">
+            <div class="studio-ctrl-title">Studio de personnalisation</div>
+            <div class="studio-label">Couleur d'accent</div>
+            <div class="swatches" id="studioSwatches"></div>
+            <div class="studio-toggles">
+              <div class="studio-toggle-row"><span>Étoiles filantes</span><button class="toggle" role="switch" data-key="shooting_stars"></button></div>
+              <div class="studio-toggle-row"><span>Animation / Clignement</span><button class="toggle" role="switch" data-key="home_blink"></button></div>
+              <div class="studio-toggle-row"><span>Étincelles curseur</span><button class="toggle" role="switch" data-key="cursor_sparkles"></button></div>
+              <div class="studio-toggle-row"><span>Intro au démarrage</span><button class="toggle" role="switch" data-key="show_intro"></button></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:auto;">
+              <button class="btn btn-primary" id="studioPickMedia" style="width:100%;">Importer image / vidéo…</button>
+              <button class="btn" id="studioImportFolder" style="width:100%;">Importer un dossier de thème…</button>
+            </div>
+          </div>
+        </div>
+
+        <details class="sound-studio-card" style="cursor:default;">
+          <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <strong>Ambiance sonore (désactivée par défaut)</strong>
+              <small style="display:block;color:#8b95a7;font-size:12px;">Cliquez pour afficher les ambiances ou importer un fichier audio.</small>
+            </div>
+            <span style="font-size:12px;color:#9aa3b2;">Afficher / Masquer ▾</span>
+          </summary>
+          <div class="sound-head" style="margin-top:12px;">
+            <span style="font-size:12.5px;color:#cbd5e1;">Activer le son d'arrière-plan</span>
+            <button class="toggle" role="switch" data-key="ambient_sound_enabled"></button>
+          </div>
+          <div class="sound-grid" id="soundGrid"></div>
+          <div class="sound-foot">
+            <label class="sound-vol-wrap">
+              <span>Volume</span>
+              <input type="range" id="ambientVolSlider" min="0" max="100" value="30">
+              <span id="ambientVolLabel">30%</span>
+            </label>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn" id="testSoundBtn">Tester</button>
+              <button type="button" class="btn btn-primary" id="addSoundBtn">Ajouter un son…</button>
+            </div>
+          </div>
+        </details>
+
+        <div class="filter-bar" id="themeFilters" style="margin-top:18px;">
+          <button class="filter-pill active" data-filter="all">Tous (14+)</button>
+          <button class="filter-pill" data-filter="female">Femmes (5)</button>
+          <button class="filter-pill" data-filter="male">Hommes (3)</button>
+          <button class="filter-pill" data-filter="cosmos">Cosmos &amp; Planètes (4)</button>
+          <button class="filter-pill" data-filter="scenic">Décors (2)</button>
+          <button class="filter-pill" data-filter="pro">Perso</button>
+        </div>
+
+        <div id="themesGrid"></div>
+      </section>
+
+      <!-- SEARCH & UNIVERSAL DARK MODE -->
+      <section class="panel" id="panel-search">
+        <h2 class="sec-h">Recherche &amp; Mode sombre</h2>
+        <p class="sec-sub">Mode sombre natif WebView2 (<code>PreferredColorScheme: DARK</code>) + filtre intelligent sur les sites restants clairs.</p>
+        <div class="two-col">
+          <div class="col">
+            <div class="setting-card">
+              <div class="meta"><strong>Style STRYX sur les moteurs</strong><small>Google, DuckDuckGo, Bing, Brave, Ecosia et Startpage en mode sombre natif avec logo STRYX.</small></div>
+              <button class="toggle" role="switch" data-key="stryx_google_style"></button>
+            </div>
+            <div class="setting-card">
+              <div class="meta"><strong>Mode sombre universel intelligent</strong><small>Active le dark mode natif sur tout le web, et assombrit uniquement les sites encore clairs sans inverser les images ni les sites déjà sombres.</small></div>
+              <button class="toggle" role="switch" data-key="universal_dark_mode"></button>
+            </div>
+          </div>
+          <div class="col">
+            <div class="setting-card column-card">
+              <strong>Sites exclus du mode sombre</strong>
+              <small style="color:#8b95a7;">Ajoutez ou retirez des sites aussi depuis le cadenas 🔒 de la barre d'adresse.</small>
+              <div id="darkWhitelistBox" class="whitelist-box" style="margin-top:8px;"></div>
+              <button class="btn" id="clearDarkWlBtn" style="margin-top:8px;">Vider les exclusions</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PRIVACY & PERMISSIONS -->
+      <section class="panel" id="panel-privacy">
+        <h2 class="sec-h">Confidentialité &amp; Sécurité</h2>
+        <p class="sec-sub">Bouclier antipub natif à 4 niveaux, permissions par site et purge sélective.</p>
+        <div class="two-col">
+          <div class="col">
+            <div class="group-title"><span>Protection contre le pistage</span></div>
+            <div class="setting-card">
+              <div class="meta"><strong>Bloquer les traqueurs</strong><small>Le mode strict peut casser certains boutons tiers.</small></div>
+              <select class="select" id="optTrackerLevel">
+                <option value="strict">Strict</option>
+                <option value="balanced">Équilibré</option>
+                <option value="basic">Basique</option>
+                <option value="off">Désactivé</option>
+              </select>
+            </div>
+            <div class="setting-card">
+              <div class="meta"><strong>HTTPS prioritaire</strong><small id="totalBlockedText">0 requête bloquée au total</small></div>
+              <button class="toggle" role="switch" data-key="https_only"></button>
+            </div>
+
+            <div class="group-title spaced"><span>Effacer les données</span></div>
+            <div class="setting-card"><div class="meta"><strong>Historique</strong></div><button class="toggle" id="clrOptHistory"></button></div>
+            <div class="setting-card"><div class="meta"><strong>Cookies &amp; sessions</strong></div><button class="toggle" id="clrOptCookies"></button></div>
+            <div class="setting-card"><div class="meta"><strong>Fichiers en cache</strong></div><button class="toggle" id="clrOptCache"></button></div>
+            <div style="display:flex;gap:8px;margin-top:4px;">
+              <button class="btn btn-primary" id="clearSelectedBtn">Effacer maintenant</button>
+              <button class="btn" id="clearWhitelistBtn">Vider la liste blanche</button>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="group-title"><span>Sites autorisés (antipub)</span></div>
+            <div class="setting-card column-card">
+              <div id="whitelistBox" class="whitelist-box"></div>
+            </div>
+            <div class="group-title spaced"><span>Permissions par site</span></div>
+            <div class="setting-card column-card">
+              <small style="color:#8b95a7;">Gérez caméra, micro, localisation et notifications depuis le cadenas 🔒 d'un site.</small>
+              <div id="sitePermsBox" class="whitelist-box" style="margin-top:6px;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- EXTENSIONS (WEBVIEW2 NATIVE + CHROME & EDGE STORES) -->
+      <section class="panel" id="panel-extensions">
+        <h2 class="sec-h">Extensions (Chrome &amp; Edge)</h2>
+        <p class="sec-sub">Chargez vos extensions Chromium / Manifest V3 directement via le moteur natif WebView2.</p>
+
+        <div class="setting-card wide-card">
+          <div class="meta">
+            <strong>Installer une extension locale (dossier manifest.json)</strong>
+            <small>WebView2 supporte nativement les extensions décompressées. L'installation silencieuse .crx du Chrome Store est restreinte par Google hors Chrome.</small>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="btnInstallExtFolder">Charger un dossier…</button>
+            <button class="btn" id="btnOpenChromeStore">Chrome Web Store ↗</button>
+            <button class="btn" id="btnOpenEdgeStore">Edge Add-ons ↗</button>
+          </div>
+        </div>
+
+        <div class="group-title spaced"><span>Extensions actives dans STRYX</span></div>
+        <div id="installedExtsBox" class="tabs-status-list"></div>
+
+        <div class="group-title spaced"><span>Extensions détectées sur votre PC (Chrome / Edge / Brave)</span></div>
+        <div id="detectedExtsBox" class="tabs-status-list"></div>
+      </section>
+
+      <!-- FULL BOOKMARKS MANAGER -->
+      <section class="panel" id="panel-bookmarks">
+        <div class="mgr-head">
           <div>
-            <strong>Ambiance sonore (optionnelle — désactivée par défaut)</strong>
-            <small style="display:block;color:#8b95a7;font-size:12px;">Cliquez pour déployer les ambiances ou importer votre propre fichier audio.</small>
+            <h2 class="sec-h">Favoris</h2>
+            <p class="sec-sub">Recherchez, ouvrez, ajoutez ou importez vos favoris.</p>
           </div>
-          <span style="font-size:12px;color:#9aa3b2;">Afficher / Masquer ▾</span>
-        </summary>
-        <div class="sound-head" style="margin-top:12px;">
-          <span style="font-size:12.5px;color:#cbd5e1;">Activer le son d'arrière-plan</span>
-          <button class="toggle" role="switch" data-key="ambient_sound_enabled"></button>
+          <button class="btn" id="bmImportShortcut">Importer d'un navigateur</button>
         </div>
-        <div class="sound-grid" id="soundGrid"></div>
-        <div class="sound-foot">
-          <label class="sound-vol-wrap">
-            <span>Volume</span>
-            <input type="range" id="ambientVolSlider" min="0" max="100" value="30">
-            <span id="ambientVolLabel">30%</span>
-          </label>
-          <div style="display:flex;gap:8px;">
-            <button type="button" class="btn" id="testSoundBtn">Tester</button>
-            <button type="button" class="btn btn-primary" id="addSoundBtn">Ajouter un son…</button>
+        <input class="mgr-search" id="bmSearch" type="search" placeholder="Filtrer les favoris…">
+        <div id="bmFullList" class="tabs-status-list"></div>
+      </section>
+
+      <!-- FULL HISTORY MANAGER -->
+      <section class="panel" id="panel-history">
+        <div class="mgr-head">
+          <div>
+            <h2 class="sec-h">Historique</h2>
+            <p class="sec-sub">Consultez et filtrez l'ensemble des pages visitées.</p>
           </div>
+          <button class="btn" id="histClearBtn">Effacer tout l'historique</button>
         </div>
-      </details>
+        <input class="mgr-search" id="histSearch" type="search" placeholder="Rechercher dans l'historique…">
+        <div id="histFullList" class="tabs-status-list"></div>
+      </section>
 
-      <div class="filter-bar" id="themeFilters" style="margin-top:18px;">
-        <button class="filter-pill active" data-filter="all">Tous (14+)</button>
-        <button class="filter-pill" data-filter="female">Femmes (5)</button>
-        <button class="filter-pill" data-filter="male">Hommes (3)</button>
-        <button class="filter-pill" data-filter="cosmos">Cosmos &amp; Planètes (4)</button>
-        <button class="filter-pill" data-filter="scenic">Décors (2)</button>
-        <button class="filter-pill" data-filter="pro">Perso</button>
-      </div>
-
-      <div id="themesGrid"></div>
-    </section>
-
-    <!-- PERFORMANCE (ARKION-grade live Windows telemetry) -->
-    <section class="panel" id="panel-perf">
-      <div class="perf-head-actions">
-        <button class="btn btn-primary" id="sleepNowBtn" data-i18n="sleepNow">Mettre en veille les onglets inactifs</button>
-        <button class="btn" id="unloadNowBtn" data-i18n="unloadNow">Décharger les onglets inactifs</button>
-      </div>
-
-      <div class="perf-grid-4">
-        <div class="perf-card"><span class="perf-lbl">Onglets ouverts</span><strong id="perfOpen">0</strong><small id="perfOpenSub">0 page STRYX</small></div>
-        <div class="perf-card"><span class="perf-lbl">En cours</span><strong id="perfRunning">0</strong><small>chargés et en marche</small></div>
-        <div class="perf-card"><span class="perf-lbl">En veille</span><strong id="perfSleeping">0</strong><small>en pause en mémoire</small></div>
-        <div class="perf-card"><span class="perf-lbl">Hors mémoire</span><strong id="perfUnloaded">0</strong><small>aucune mémoire utilisée</small></div>
-      </div>
-
-      <div class="perf-grid-3">
-        <div class="perf-card"><span class="perf-lbl">STRYX lui-même (Rust)</span><strong id="perfBrowserMem">0 MB</strong><small>Objectif : moins de 100 MB</small></div>
-        <div class="perf-card"><span class="perf-lbl">Interface STRYX</span><strong id="perfUiMem">0 MB</strong><small>Objectif : moins de 50 MB</small></div>
-        <div class="perf-card"><span class="perf-lbl">Moteur WebView2</span><strong id="perfEngineMem">0 MB</strong><small id="perfEngineSub">0 processus partagés</small></div>
-      </div>
-
-      <div class="perf-grid-3">
-        <div class="perf-card"><span class="perf-lbl">Sites web</span><strong id="perfSitesMem">0 KB</strong><small id="perfSitesSub">0 processus</small></div>
-        <div class="perf-card"><span class="perf-lbl">Total</span><strong id="perfTotalMem">0 MB</strong><small id="perfTotalSub">0 processus</small></div>
-        <div class="perf-card"><span class="perf-lbl">CPU, total</span><strong id="perfTotalCpu">0.0%</strong><small id="perfCpuSub">STRYX lui-même : 0.0%</small></div>
-      </div>
-
-      <p class="perf-note">La mémoire affichée est la plage de travail privée, identique au Gestionnaire des tâches Windows. Le moteur WebView2 et les sites web tournent dans des processus isolés de Microsoft, pas dans le cœur Rust de STRYX.</p>
-      <p class="perf-startup" id="perfStartup">Démarré en 0.00 s cette fois.</p>
-
-      <div class="perf-table">
-        <div class="perf-table-head"><span>Processus</span><span>Mémoire</span><span>CPU</span></div>
-        <div id="perfProcRows"></div>
-      </div>
-
-      <div class="group-title spaced" style="margin-top:22px;"><span>Onglets actifs</span></div>
-      <div class="tabs-status-list" id="tabsStatusList"></div>
-    </section>
-
-    <!-- PRIVACY (ARKION-grade 4-tier protection + selective clear) -->
-    <section class="panel" id="panel-privacy">
-      <div class="two-col">
-        <div class="col">
-          <div class="group-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3 4 6.5v5.3c0 5 3.4 8.8 8 10.2 4.6-1.4 8-5.2 8-10.2V6.5L12 3Z"/><path d="m9.2 12.2 2 2 3.8-4"/></svg>
-            <span>Protection contre le pistage</span>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong>Bloquer les traqueurs</strong>
-              <small>Le mode strict peut casser des boutons de connexion et des contenus intégrés.</small>
-            </div>
-            <select class="select" id="optTrackerLevel">
-              <option value="strict">Strict</option>
-              <option value="balanced">Équilibré</option>
-              <option value="basic">Basique</option>
-              <option value="off">Désactivé</option>
-            </select>
-          </div>
-          <div class="setting-card">
-            <div class="meta">
-              <strong data-i18n="httpsOnlyTitle">HTTPS prioritaire</strong>
-              <small id="totalBlockedText">0 requête bloquée au total</small>
-            </div>
-            <button class="toggle" role="switch" data-key="https_only"></button>
-          </div>
-
-          <div class="group-title spaced">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
-            <span>Effacer les données de navigation</span>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong>Historique de navigation</strong><small>Pages visitées et leurs titres</small></div>
-            <button class="toggle" id="clrOptHistory"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong>Cookies et données de sites</strong><small>Vous déconnecte de la plupart des sites</small></div>
-            <button class="toggle" id="clrOptCookies"></button>
-          </div>
-          <div class="setting-card">
-            <div class="meta"><strong>Fichiers en cache</strong><small>Images et scripts gardés pour charger plus vite</small></div>
-            <button class="toggle" id="clrOptCache"></button>
-          </div>
-          <div style="display:flex;gap:8px;margin-top:4px;">
-            <button class="btn btn-primary" id="clearSelectedBtn">Effacer maintenant</button>
-            <button class="btn" id="clearWhitelistBtn" data-i18n="clearWhitelist">Vider la liste blanche</button>
-          </div>
+      <!-- PERFORMANCE -->
+      <section class="panel" id="panel-perf">
+        <h2 class="sec-h">Performances &amp; Mémoire</h2>
+        <p class="sec-sub">Suivi Windows en direct par processus (cœur Rust, interface, WebView2, sites).</p>
+        <div class="perf-head-actions">
+          <button class="btn btn-primary" id="sleepNowBtn">Mettre en veille les onglets inactifs</button>
+          <button class="btn" id="unloadNowBtn">Décharger les onglets inactifs</button>
         </div>
-
-        <div class="col">
-          <div class="group-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
-            <span>Ce que STRYX conserve</span>
-          </div>
-          <div class="info-card">
-            <h4>Uniquement sur ce PC</h4>
-            <p>L'historique, les favoris, les notes, la liste de lecture et les paramètres sont stockés dans un fichier de votre profil Windows (<code>%LOCALAPPDATA%\STRYX</code>). STRYX n'a ni compte obligatoire ni télémétrie et n'envoie rien sur vous.</p>
-          </div>
-          <div class="info-card">
-            <h4>Ce que voit Microsoft</h4>
-            <p>Les pages sont affichées par Microsoft Edge WebView2. Son filtre SmartScreen compare les adresses et téléchargements à la liste de sites dangereux de Microsoft, selon vos paramètres de confidentialité Windows.</p>
-          </div>
-          <div class="info-card">
-            <h4>Onglets privés</h4>
-            <p>Rien n'est inscrit dans l'historique, et les cookies sont supprimés à la fermeture du dernier onglet privé. Les fichiers téléchargés restent sur votre PC.</p>
-          </div>
-          <div class="setting-card column-card" style="margin-top:6px;">
-            <strong>Sites autorisés (liste blanche antipub)</strong>
-            <div id="whitelistBox" class="whitelist-box"></div>
-          </div>
+        <div class="perf-grid-4">
+          <div class="perf-card"><span class="perf-lbl">Onglets ouverts</span><strong id="perfOpen">0</strong><small id="perfOpenSub">0 page STRYX</small></div>
+          <div class="perf-card"><span class="perf-lbl">En cours</span><strong id="perfRunning">0</strong><small>chargés et en marche</small></div>
+          <div class="perf-card"><span class="perf-lbl">En veille</span><strong id="perfSleeping">0</strong><small>en pause en mémoire</small></div>
+          <div class="perf-card"><span class="perf-lbl">Hors mémoire</span><strong id="perfUnloaded">0</strong><small>aucune mémoire utilisée</small></div>
         </div>
-      </div>
-    </section>
-
-    <!-- GOOGLE ACCOUNT & SERVICES -->
-    <section class="panel" id="panel-google">
-      <div class="setting-card wide-card">
-        <div class="meta">
-          <strong>Espace Compte Google</strong>
-          <small>Connectez-vous une seule fois : WebView2 conserve votre session Google chiffrée localement par Windows pour tous vos services (Gmail, Drive, YouTube, Docs, Gemini…).</small>
+        <div class="perf-grid-3">
+          <div class="perf-card"><span class="perf-lbl">STRYX lui-même (Rust)</span><strong id="perfBrowserMem">0 MB</strong><small>Objectif : moins de 100 MB</small></div>
+          <div class="perf-card"><span class="perf-lbl">Interface STRYX</span><strong id="perfUiMem">0 MB</strong><small>Objectif : moins de 50 MB</small></div>
+          <div class="perf-card"><span class="perf-lbl">Moteur WebView2</span><strong id="perfEngineMem">0 MB</strong><small id="perfEngineSub">0 processus partagés</small></div>
         </div>
-        <button class="btn btn-primary" id="googleSignInBtn">Ouvrir mon compte Google</button>
-      </div>
-      <div class="google-services-grid" id="googleServicesGrid"></div>
-    </section>
+        <div class="perf-grid-3">
+          <div class="perf-card"><span class="perf-lbl">Sites web</span><strong id="perfSitesMem">0 KB</strong><small id="perfSitesSub">0 processus</small></div>
+          <div class="perf-card"><span class="perf-lbl">Total</span><strong id="perfTotalMem">0 MB</strong><small id="perfTotalSub">0 processus</small></div>
+          <div class="perf-card"><span class="perf-lbl">CPU, total</span><strong id="perfTotalCpu">0.0%</strong><small id="perfCpuSub">STRYX lui-même : 0.0%</small></div>
+        </div>
+        <p class="perf-startup" id="perfStartup">Démarré en 0.00 s cette fois.</p>
+        <div class="perf-table">
+          <div class="perf-table-head"><span>Processus</span><span>Mémoire</span><span>CPU</span></div>
+          <div id="perfProcRows"></div>
+        </div>
+        <div class="group-title spaced"><span>Onglets actifs</span></div>
+        <div class="tabs-status-list" id="tabsStatusList"></div>
+      </section>
+    </main>
   </div>
 
   <script src="/shared/brand.js"></script>
@@ -390,4 +419,3 @@
   <script src="/settings.js"></script>
 </body>
 </html>
-

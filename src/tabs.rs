@@ -1,29 +1,45 @@
 use crate::adblock;
+use crate::browser_import::{self, ImportReport};
 use crate::perf::PerfMonitor;
 use crate::protocol::{self, INTERNAL_ORIGIN};
-use crate::state::{self, AppStore, DownloadEntry, ReadingItem, SavedSession, TabGroup, APP_VERSION};
+use crate::state::{
+    self, AppStore, DownloadEntry, ExtensionMeta, ReadingItem, SavedSession, SitePermissions,
+    TabGroup, APP_VERSION,
+};
 use crate::updater::UpdaterState;
 use serde::Serialize;
 use serde_json::json;
+use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event_loop::EventLoopProxy;
 use tao::window::Window;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Environment, ICoreWebView2_3, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+    ICoreWebView2Environment, ICoreWebView2Profile7, ICoreWebView2_11, ICoreWebView2_13,
+    ICoreWebView2_3, COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ,
+    COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+    COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+    COREWEBVIEW2_PERMISSION_STATE_DEFAULT, COREWEBVIEW2_PERMISSION_STATE_DENY,
+    COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
 };
-use webview2_com::{TrySuspendCompletedHandler, WebResourceRequestedEventHandler};
+use webview2_com::{
+    BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
+    ContextMenuRequestedEventHandler, PermissionRequestedEventHandler,
+    ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
+    TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
+};
 use windows::core::{Interface, HSTRING};
-use wry::dpi::Position;
-use wry::dpi::Size;
-use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewExtWindows};
+use wry::dpi::{Position, Size};
+use wry::{
+    NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewExtWindows,
+};
 
 pub const CHROME_HEIGHT: f64 = 86.0;
-pub const PANEL_WIDTH: f64 = 360.0;
 
 #[derive(Debug, Clone)]
 pub enum UserEvent {
@@ -31,6 +47,17 @@ pub enum UserEvent {
     TitleChanged { tab_id: u64, title: String },
     Navigated { tab_id: u64, url: String },
     PageLoaded { tab_id: u64 },
+    RevealTab { tab_id: u64 },
+    HidePanel { seq: u64 },
+    OpenContextMenu {
+        x: f64,
+        y: f64,
+        link_url: Option<String>,
+        is_tab: bool,
+        tab_id: Option<u64>,
+        is_newtab: bool,
+    },
+    ExtensionChanged,
     OpenUrlInNewTab { url: String, incognito: bool },
     DownloadStarted { url: String, path: String },
     DownloadCompleted { url: String, path: String, success: bool },
@@ -63,6 +90,7 @@ pub struct Tab {
     pub sleeping: bool,
     pub unloaded: bool,
     pub pinned: bool,
+    pub ready_to_show: bool,
     pub group_id: Option<String>,
     pub last_active: Instant,
     pub blocked_count: Arc<AtomicU64>,
@@ -87,16 +115,37 @@ struct TabSummary {
     blocked_count: u64,
 }
 
+#[derive(Clone, Serialize)]
+pub struct ContextMenuPayload {
+    pub x: f64,
+    pub y: f64,
+    #[serde(rename = "linkUrl")]
+    pub link_url: Option<String>,
+    #[serde(rename = "isTab")]
+    pub is_tab: bool,
+    #[serde(rename = "tabId")]
+    pub tab_id: Option<u64>,
+    #[serde(rename = "isNewtab")]
+    pub is_newtab: bool,
+}
+
 pub struct BrowserApp {
     pub window: Window,
     pub proxy: EventLoopProxy<UserEvent>,
     pub store: AppStore,
     pub adblock: Arc<AdblockShared>,
+    pub permissions_shared: Arc<RwLock<HashMap<String, SitePermissions>>>,
     pub perf: PerfMonitor,
     pub web_context: WebContext,
     pub chrome: WebView,
     pub side_panel: Option<WebView>,
     pub panel_mode: Option<String>,
+    pub panel_anchor_x: Option<f64>,
+    pub panel_visible: bool,
+    pub panel_seq: u64,
+    pub context_data: Option<ContextMenuPayload>,
+    pub last_import_report: Option<ImportReport>,
+    pub last_status_msg: Option<String>,
     pub splash_active: bool,
     pub tabs: Vec<Tab>,
     pub active_tab_id: u64,
@@ -122,12 +171,12 @@ impl BrowserApp {
             store.settings.tracker_level.clone(),
             store.settings.adblock_whitelist.clone(),
         ));
+        let permissions_shared = Arc::new(RwLock::new(store.settings.site_permissions.clone()));
         let perf = PerfMonitor::new(Instant::now());
 
         let mut web_context = WebContext::new(Some(store.profile_dir.clone()));
-        let data_dir = store.data_dir.clone();
         let chrome_proxy = proxy.clone();
-        let chrome_dir = data_dir.clone();
+        let chrome_dir = store.data_dir.clone();
 
         let splash_active = store.settings.show_intro;
         let chrome_h = if splash_active { win_h } else { CHROME_HEIGHT };
@@ -137,7 +186,7 @@ impl BrowserApp {
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(chrome_dir.clone(), req)
             })
-            .with_background_color((10, 13, 20, 255))
+            .with_background_color((7, 9, 13, 255))
             .with_url(&format!("{INTERNAL_ORIGIN}/chrome"))
             .with_ipc_handler(move |req| {
                 let _ = chrome_proxy.send_event(UserEvent::Ipc {
@@ -152,11 +201,18 @@ impl BrowserApp {
             proxy,
             store,
             adblock,
+            permissions_shared,
             perf,
             web_context,
             chrome,
             side_panel: None,
             panel_mode: None,
+            panel_anchor_x: None,
+            panel_visible: false,
+            panel_seq: 0,
+            context_data: None,
+            last_import_report: None,
+            last_status_msg: None,
             splash_active,
             tabs: Vec::new(),
             active_tab_id: 0,
@@ -167,7 +223,9 @@ impl BrowserApp {
             last_win_size: (win_w, win_h),
         };
 
-        // Determine initial tabs
+        // Apply native WebView2 dark color scheme right away
+        app.apply_preferred_color_scheme_to(&app.chrome);
+
         let initial_urls: Vec<String> = if !startup_urls.is_empty() {
             startup_urls
                 .into_iter()
@@ -196,6 +254,15 @@ impl BrowserApp {
         app
     }
 
+    fn build_tab_cfg_json(&self) -> serde_json::Value {
+        json!({
+            "stryxGoogleStyle": self.store.settings.stryx_google_style,
+            "universalDarkMode": self.store.settings.universal_dark_mode,
+            "darkModeWhitelist": self.store.settings.dark_mode_whitelist,
+            "accent": self.store.settings.accent_color,
+        })
+    }
+
     pub fn build_tab_webview(
         &mut self,
         tab_id: u64,
@@ -205,11 +272,7 @@ impl BrowserApp {
         page_domain: Arc<RwLock<String>>,
     ) -> WebView {
         let data_dir = self.store.data_dir.clone();
-        let cfg_json = json!({
-            "stryxGoogleStyle": self.store.settings.stryx_google_style,
-            "universalDarkMode": self.store.settings.universal_dark_mode,
-            "accent": self.store.settings.accent_color,
-        });
+        let cfg_json = self.build_tab_cfg_json();
         let init_js = format!(
             "window.__STRYX_CFG = {cfg_json};\n{}",
             protocol::SEARCH_THEME_JS
@@ -231,11 +294,17 @@ impl BrowserApp {
         };
 
         let wv = builder
-            .with_bounds(make_rect(0.0, CHROME_HEIGHT, self.last_win_size.0, (self.last_win_size.1 - CHROME_HEIGHT).max(100.0)))
+            .with_bounds(make_rect(
+                0.0,
+                CHROME_HEIGHT,
+                self.last_win_size.0,
+                (self.last_win_size.1 - CHROME_HEIGHT).max(100.0),
+            ))
+            .with_visible(false) // Zero white flash: revealed on PageLoaded (or 110ms fallback)
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(data_dir.clone(), req)
             })
-            .with_background_color((0, 0, 0, 255))
+            .with_background_color((7, 9, 13, 255))
             .with_initialization_script(&init_js)
             .with_url(url)
             .with_ipc_handler(move |req| {
@@ -290,10 +359,139 @@ impl BrowserApp {
             .build_as_child(&self.window)
             .expect("Failed to create tab WebView");
 
-        // Attach native WebView2 ad & tracker blocker filter
-        self.attach_adblock(&wv, blocked_count, page_domain);
+        self.apply_preferred_color_scheme_to(&wv);
+        self.attach_adblock(&wv, blocked_count, page_domain.clone());
+        self.attach_permissions(&wv);
+        self.attach_context_menu(&wv, tab_id, page_domain);
+
+        // Fallback timer so slow external sites still display smoothly after 110ms on dark obsidian bg
+        let rev_proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(110));
+            let _ = rev_proxy.send_event(UserEvent::RevealTab { tab_id });
+        });
 
         wv
+    }
+
+    pub fn apply_preferred_color_scheme_to(&self, wv: &WebView) {
+        let want_dark = self.store.settings.universal_dark_mode || self.store.settings.stryx_google_style;
+        unsafe {
+            if let Ok(wv13) = wv.webview().cast::<ICoreWebView2_13>() {
+                if let Ok(profile) = wv13.Profile() {
+                    let scheme = if want_dark {
+                        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
+                    } else {
+                        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO
+                    };
+                    let _ = profile.SetPreferredColorScheme(scheme);
+                }
+            }
+        }
+    }
+
+    pub fn apply_preferred_color_scheme_all(&self) {
+        self.apply_preferred_color_scheme_to(&self.chrome);
+        if let Some(sp) = &self.side_panel {
+            self.apply_preferred_color_scheme_to(sp);
+        }
+        for tab in &self.tabs {
+            if let Some(wv) = &tab.webview {
+                self.apply_preferred_color_scheme_to(wv);
+            }
+        }
+    }
+
+    fn attach_permissions(&self, wv: &WebView) {
+        let core = wv.webview();
+        let perms = self.permissions_shared.clone();
+        unsafe {
+            let mut token = 0i64;
+            let handler = PermissionRequestedEventHandler::create(Box::new(move |_sender, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut uri_ptr = windows::core::PWSTR::null();
+                if args.Uri(&mut uri_ptr).is_err() || uri_ptr.is_null() {
+                    return Ok(());
+                }
+                let uri = uri_ptr.to_string().unwrap_or_default();
+                windows::Win32::System::Com::CoTaskMemFree(Some(uri_ptr.0 as *const _));
+                let dom = protocol::extract_domain(&uri);
+
+                let mut kind = COREWEBVIEW2_PERMISSION_KIND_CAMERA;
+                if args.PermissionKind(&mut kind).is_err() {
+                    return Ok(());
+                }
+                let setting = perms.read().ok().and_then(|map| {
+                    let sp = map.get(&dom)?;
+                    let val = if kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA {
+                        &sp.camera
+                    } else if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
+                        &sp.mic
+                    } else if kind == COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION {
+                        &sp.location
+                    } else if kind == COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS {
+                        &sp.notifications
+                    } else if kind == COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ {
+                        &sp.clipboard
+                    } else {
+                        return None;
+                    };
+                    Some(val.clone())
+                });
+                let state = match setting.as_deref() {
+                    Some("allow") => COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+                    Some("deny") => COREWEBVIEW2_PERMISSION_STATE_DENY,
+                    _ => COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+                };
+                let _ = args.SetState(state);
+                Ok(())
+            }));
+            let _ = core.add_PermissionRequested(&handler, &mut token);
+        }
+    }
+
+    fn attach_context_menu(&self, wv: &WebView, tab_id: u64, page_domain: Arc<RwLock<String>>) {
+        let proxy = self.proxy.clone();
+        let scale = self.window.scale_factor();
+        unsafe {
+            if let Ok(wv11) = wv.webview().cast::<ICoreWebView2_11>() {
+                let mut token = 0i64;
+                let handler =
+                    ContextMenuRequestedEventHandler::create(Box::new(move |_sender, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let _ = args.SetHandled(true);
+
+                        let mut pt = windows::Win32::Foundation::POINT::default();
+                        let _ = args.Location(&mut pt);
+                        let lx = (pt.x as f64) / scale.max(1.0);
+                        let ly = (pt.y as f64) / scale.max(1.0) + CHROME_HEIGHT;
+
+                        let mut link_url = None;
+                        if let Ok(target) = args.ContextMenuTarget() {
+                            let mut has_link = windows_core::BOOL(0);
+                            if target.HasLinkUri(&mut has_link).is_ok() && has_link.as_bool() {
+                                let mut ptr = windows::core::PWSTR::null();
+                                if target.LinkUri(&mut ptr).is_ok() && !ptr.is_null() {
+                                    link_url = Some(ptr.to_string().unwrap_or_default());
+                                    windows::Win32::System::Com::CoTaskMemFree(Some(ptr.0 as *const _));
+                                }
+                            }
+                        }
+                        let dom = page_domain.read().map(|d| d.clone()).unwrap_or_default();
+                        let is_newtab = dom == "stryx.localhost";
+                        let _ = proxy.send_event(UserEvent::OpenContextMenu {
+                            x: lx,
+                            y: ly,
+                            link_url,
+                            is_tab: false,
+                            tab_id: Some(tab_id),
+                            is_newtab,
+                        });
+                        Ok(())
+                    }));
+                let _ = wv11.add_ContextMenuRequested(&handler, &mut token);
+            }
+        }
     }
 
     fn attach_adblock(
@@ -350,6 +548,15 @@ impl BrowserApp {
         }
     }
 
+    pub fn reveal_tab(&mut self, tab_id: u64) {
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
+            if !tab.ready_to_show {
+                tab.ready_to_show = true;
+                self.layout();
+            }
+        }
+    }
+
     pub fn create_tab(&mut self, url: String, incognito: bool, make_active: bool) -> u64 {
         let id = self.next_tab_id;
         self.next_tab_id += 1;
@@ -363,14 +570,20 @@ impl BrowserApp {
         let page_domain = Arc::new(RwLock::new(protocol::extract_domain(&resolved)));
 
         let wv = if make_active {
-            Some(self.build_tab_webview(id, &resolved, incognito, blocked_count.clone(), page_domain.clone()))
+            Some(self.build_tab_webview(
+                id,
+                &resolved,
+                incognito,
+                blocked_count.clone(),
+                page_domain.clone(),
+            ))
         } else {
             None
         };
 
-        let title = if resolved.ends_with("/settings") || resolved.contains("/settings#") {
+        let title = if resolved.contains("/settings") {
             "Paramètres".into()
-        } else if resolved.ends_with("/updates") {
+        } else if resolved.contains("/updates") {
             "Mises à jour".into()
         } else if incognito {
             "Onglet privé".into()
@@ -387,6 +600,7 @@ impl BrowserApp {
             sleeping: false,
             unloaded,
             pinned: false,
+            ready_to_show: false,
             group_id: None,
             last_active: Instant::now(),
             blocked_count,
@@ -418,6 +632,45 @@ impl BrowserApp {
         self.persist_session();
     }
 
+    pub fn duplicate_tab(&mut self, tab_id: u64) {
+        self.close_panel();
+        if let Some(t) = self.tabs.iter().find(|t| t.id == tab_id) {
+            let url = t.url.clone();
+            let incog = t.incognito;
+            self.create_tab(url, incog, true);
+        }
+    }
+
+    pub fn close_other_tabs(&mut self, keep_id: u64) {
+        self.close_panel();
+        self.tabs.retain(|t| t.id == keep_id || t.pinned);
+        self.active_tab_id = keep_id;
+        self.ensure_tab_loaded(keep_id);
+        self.layout();
+        self.push_chrome_state();
+        self.persist_session();
+    }
+
+    pub fn close_tabs_right(&mut self, pivot_id: u64) {
+        self.close_panel();
+        if let Some(pos) = self.tabs.iter().position(|t| t.id == pivot_id) {
+            let mut i = self.tabs.len();
+            while i > pos + 1 {
+                i -= 1;
+                if !self.tabs[i].pinned {
+                    self.tabs.remove(i);
+                }
+            }
+            if !self.tabs.iter().any(|t| t.id == self.active_tab_id) {
+                self.active_tab_id = pivot_id;
+                self.ensure_tab_loaded(pivot_id);
+            }
+            self.layout();
+            self.push_chrome_state();
+            self.persist_session();
+        }
+    }
+
     pub fn ensure_tab_loaded(&mut self, tab_id: u64) {
         let Some(idx) = self.tabs.iter().position(|t| t.id == tab_id) else {
             return;
@@ -433,6 +686,7 @@ impl BrowserApp {
                 }
                 self.tabs[idx].sleeping = false;
             }
+            self.tabs[idx].ready_to_show = true;
             self.tabs[idx].last_active = Instant::now();
             return;
         }
@@ -486,7 +740,11 @@ impl BrowserApp {
         if self.tabs.len() < 2 {
             return;
         }
-        let cur = self.tabs.iter().position(|t| t.id == self.active_tab_id).unwrap_or(0);
+        let cur = self
+            .tabs
+            .iter()
+            .position(|t| t.id == self.active_tab_id)
+            .unwrap_or(0);
         let next = if reverse {
             if cur == 0 { self.tabs.len() - 1 } else { cur - 1 }
         } else {
@@ -515,10 +773,30 @@ impl BrowserApp {
     }
 
     pub fn new_or_focus_internal(&mut self, stryx_url: &str) {
-        let target = protocol::display_to_internal_url(stryx_url).unwrap_or_else(|| format!("{INTERNAL_ORIGIN}/newtab"));
-        if let Some(tab) = self.tabs.iter().find(|t| t.url == target) {
-            let id = tab.id;
+        let target = protocol::display_to_internal_url(stryx_url)
+            .unwrap_or_else(|| format!("{INTERNAL_ORIGIN}/newtab"));
+        let (target_base, target_hash) = match target.split_once('#') {
+            Some((b, h)) => (b, Some(h)),
+            None => (target.as_str(), None),
+        };
+        // Avoid duplicate Settings / Updates tabs even when #hash differs!
+        let existing_id = self
+            .tabs
+            .iter()
+            .find(|t| t.url.split('#').next().unwrap_or(&t.url) == target_base)
+            .map(|t| t.id);
+        if let Some(id) = existing_id {
             self.switch_tab(id);
+            if let Some(h) = target_hash {
+                if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) {
+                    tab.url = target.clone();
+                    if let Some(wv) = &tab.webview {
+                        let js = format!("location.hash = '{h}'; window.__stryxSelectSection && window.__stryxSelectSection('{h}');");
+                        let _ = wv.evaluate_script(&js);
+                    }
+                }
+            }
+            self.push_chrome_state();
             return;
         }
         self.create_tab(target, false, true);
@@ -540,41 +818,151 @@ impl BrowserApp {
         self.push_chrome_state();
     }
 
-    pub fn toggle_panel(&mut self, mode: &str) {
-        if self.panel_mode.as_deref() == Some(mode) {
+    fn ensure_popover_webview(&mut self) {
+        if self.side_panel.is_some() {
+            return;
+        }
+        let data_dir = self.store.data_dir.clone();
+        let proxy = self.proxy.clone();
+        let sp = WebViewBuilder::new_with_web_context(&mut self.web_context)
+            .with_bounds(make_rect(self.last_win_size.0 - 360.0, CHROME_HEIGHT, 348.0, 420.0))
+            .with_visible(false)
+            .with_custom_protocol("stryx".into(), move |_id, req| protocol::serve(data_dir.clone(), req))
+            .with_background_color((11, 15, 23, 255))
+            .with_url(&format!("{INTERNAL_ORIGIN}/sidepanel"))
+            .with_ipc_handler(move |req| {
+                let _ = proxy.send_event(UserEvent::Ipc {
+                    raw: req.body().to_string(),
+                });
+            })
+            .build_as_child(&self.window)
+            .expect("Failed to create popover WebView");
+        self.apply_preferred_color_scheme_to(&sp);
+        self.side_panel = Some(sp);
+    }
+
+    pub fn toggle_panel_at(&mut self, mode: &str, anchor_x: Option<f64>) {
+        if self.panel_visible && self.panel_mode.as_deref() == Some(mode) {
             self.close_panel();
             return;
         }
+        self.panel_seq += 1;
+        self.context_data = None;
         self.panel_mode = Some(mode.to_string());
-        if self.side_panel.is_none() {
-            let data_dir = self.store.data_dir.clone();
-            let proxy = self.proxy.clone();
-            let sp = WebViewBuilder::new_with_web_context(&mut self.web_context)
-                .with_bounds(make_rect(self.last_win_size.0 - PANEL_WIDTH, CHROME_HEIGHT, PANEL_WIDTH, (self.last_win_size.1 - CHROME_HEIGHT).max(100.0)))
-                .with_custom_protocol("stryx".into(), move |_id, req| protocol::serve(data_dir.clone(), req))
-                .with_background_color((10, 13, 20, 255))
-                .with_url(&format!("{INTERNAL_ORIGIN}/sidepanel"))
-                .with_ipc_handler(move |req| {
-                    let _ = proxy.send_event(UserEvent::Ipc {
-                        raw: req.body().to_string(),
-                    });
-                })
-                .build_as_child(&self.window)
-                .expect("Failed to create side panel WebView");
-            self.side_panel = Some(sp);
-        }
+        self.panel_anchor_x = anchor_x;
+        self.panel_visible = true;
+        self.ensure_popover_webview();
         self.layout();
         self.push_panel_state();
         self.push_chrome_state();
     }
 
+    pub fn open_context_menu(
+        &mut self,
+        x: f64,
+        y: f64,
+        link_url: Option<String>,
+        is_tab: bool,
+        tab_id: Option<u64>,
+        is_newtab: bool,
+    ) {
+        self.panel_seq += 1;
+        self.context_data = Some(ContextMenuPayload {
+            x,
+            y,
+            link_url,
+            is_tab,
+            tab_id,
+            is_newtab,
+        });
+        self.panel_mode = Some(if is_tab { "tab_context" } else { "context" }.into());
+        self.panel_anchor_x = Some(x);
+        self.panel_visible = true;
+        self.ensure_popover_webview();
+        self.layout();
+        self.push_panel_state();
+    }
+
     pub fn close_panel(&mut self) {
+        if !self.panel_visible && self.panel_mode.is_none() {
+            return;
+        }
+        self.panel_seq += 1;
+        let seq = self.panel_seq;
         self.panel_mode = None;
+        self.push_chrome_state();
+        if let Some(sp) = &self.side_panel {
+            let _ = sp.evaluate_script("window.__stryxPanelClosing && window.__stryxPanelClosing();");
+        }
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(145));
+            let _ = proxy.send_event(UserEvent::HidePanel { seq });
+        });
+    }
+
+    pub fn finish_hide_panel(&mut self, seq: u64) {
+        if seq != self.panel_seq || self.panel_mode.is_some() {
+            return;
+        }
+        self.panel_visible = false;
         if let Some(sp) = &self.side_panel {
             let _ = sp.set_visible(false);
         }
-        self.layout();
-        self.push_chrome_state();
+    }
+
+    fn compute_popover_rect(&self) -> Rect {
+        let (w, h) = self.last_win_size;
+        let mode = self.panel_mode.as_deref().unwrap_or("menu");
+
+        if mode == "context" || mode == "tab_context" {
+            let pw = 252.0;
+            let ph = if mode == "tab_context" { 318.0 } else { 356.0 };
+            let (cx, cy) = self
+                .context_data
+                .as_ref()
+                .map(|c| (c.x, c.y))
+                .unwrap_or((160.0, CHROME_HEIGHT));
+            let x = cx.clamp(8.0, (w - pw - 8.0).max(8.0));
+            let y = cy.clamp(38.0, (h - ph - 8.0).max(38.0));
+            return make_rect(x, y, pw, ph);
+        }
+
+        // Edge-style floating bubbles under toolbar buttons (never crushes the web page!)
+        let (pw, ph): (f64, f64) = match mode {
+            "menu" => (296.0, 468.0),
+            "siteinfo" => (340.0, 440.0),
+            "shield" => (334.0, 420.0),
+            "account" => (334.0, 436.0),
+            "bookmarks" => (348.0, 430.0),
+            "history" => (356.0, 446.0),
+            "downloads" => (344.0, 380.0),
+            "commands" => (460.0, 430.0),
+            "tabs" => (368.0, 470.0),
+            "notes" => (350.0, 440.0),
+            "reading" => (350.0, 430.0),
+            _ => (340.0, 420.0),
+        };
+        let ph = ph.min((h - CHROME_HEIGHT - 16.0).max(200.0));
+        let pw = pw.min((w - 20.0).max(220.0));
+
+        let x = if mode == "commands" {
+            ((w - pw) / 2.0).max(10.0)
+        } else if mode == "siteinfo" {
+            self.panel_anchor_x
+                .unwrap_or(140.0)
+                .clamp(10.0, (w - pw - 10.0).max(10.0))
+        } else if let Some(ax) = self.panel_anchor_x {
+            (ax - pw + 32.0).clamp(10.0, (w - pw - 10.0).max(10.0))
+        } else {
+            (w - pw - 12.0).max(10.0)
+        };
+        let y = if mode == "commands" {
+            CHROME_HEIGHT + 28.0
+        } else {
+            CHROME_HEIGHT + 6.0
+        };
+        make_rect(x, y, pw, ph)
     }
 
     pub fn layout(&self) {
@@ -597,21 +985,15 @@ impl BrowserApp {
         let _ = self.chrome.set_visible(true);
 
         let content_h = (h - CHROME_HEIGHT).max(50.0);
-        let panel_w = if self.panel_mode.is_some() { PANEL_WIDTH.min(w * 0.48) } else { 0.0 };
-        let content_w = (w - panel_w).max(100.0);
-
-        if let Some(sp) = &self.side_panel {
-            if self.panel_mode.is_some() {
-                let _ = sp.set_bounds(make_rect(content_w, CHROME_HEIGHT, panel_w, content_h));
-                let _ = sp.set_visible(true);
-            } else {
-                let _ = sp.set_visible(false);
-            }
-        }
+        let content_w = w.max(100.0);
 
         let split_id = self.split_tab_id.filter(|id| *id != self.active_tab_id);
         for tab in &self.tabs {
             let Some(wv) = &tab.webview else { continue };
+            if !tab.ready_to_show {
+                let _ = wv.set_visible(false);
+                continue;
+            }
             if tab.id == self.active_tab_id {
                 if split_id.is_some() {
                     let half = (content_w / 2.0).floor();
@@ -622,10 +1004,25 @@ impl BrowserApp {
                 let _ = wv.set_visible(true);
             } else if split_id == Some(tab.id) {
                 let half = (content_w / 2.0).floor();
-                let _ = wv.set_bounds(make_rect(half + 1.0, CHROME_HEIGHT, content_w - half - 1.0, content_h));
+                let _ = wv.set_bounds(make_rect(
+                    half + 1.0,
+                    CHROME_HEIGHT,
+                    content_w - half - 1.0,
+                    content_h,
+                ));
                 let _ = wv.set_visible(true);
             } else {
                 let _ = wv.set_visible(false);
+            }
+        }
+
+        // Overlay floating popover ABOVE active tabs (Edge-style bubble!)
+        if let Some(sp) = &self.side_panel {
+            if self.panel_visible && self.panel_mode.is_some() {
+                let _ = sp.set_bounds(self.compute_popover_rect());
+                let _ = sp.set_visible(true);
+            } else if !self.panel_visible {
+                let _ = sp.set_visible(false);
             }
         }
     }
@@ -678,6 +1075,8 @@ impl BrowserApp {
             "updateAvailable": update_available,
             "latestVersion": latest_version,
             "panelMode": self.panel_mode,
+            "accountProvider": self.store.settings.account_provider,
+            "accountEmail": self.store.settings.account_email,
             "accent": self.store.settings.accent_color,
             "lang": self.store.settings.language,
             "canGoBack": true,
@@ -690,6 +1089,7 @@ impl BrowserApp {
     pub fn push_panel_state(&self) {
         let Some(sp) = &self.side_panel else { return };
         let active = self.tabs.iter().find(|t| t.id == self.active_tab_id);
+        let active_url = active.map(|t| t.url.clone()).unwrap_or_default();
         let active_domain = active
             .and_then(|t| t.page_domain.read().ok().map(|d| d.clone()))
             .unwrap_or_default();
@@ -725,9 +1125,11 @@ impl BrowserApp {
             "tabs": tabs_summary,
             "groups": self.store.tab_groups,
             "activeTabId": self.active_tab_id,
+            "activeUrl": active_url,
             "activeDomain": active_domain,
             "activeBlocked": active_blocked,
             "totalBlocked": total_blocked,
+            "contextData": self.context_data,
             "version": APP_VERSION,
         });
         let js = format!("window.__stryxPanelState && window.__stryxPanelState({payload});");
@@ -763,11 +1165,17 @@ impl BrowserApp {
             "version": APP_VERSION,
             "updater": self.updater_state,
             "tabs": tabs,
+            "bookmarks": self.store.bookmarks,
+            "history": self.store.history,
             "groups": self.store.tab_groups,
             "perf": perf,
             "totalBlocked": total_blocked,
             "userThemes": self.store.list_user_themes(),
             "userSounds": self.store.list_user_sounds(),
+            "detectedBrowsers": browser_import::detect_browsers(),
+            "detectedExtensions": browser_import::scan_all_extensions(),
+            "lastImportReport": self.last_import_report,
+            "lastStatusMsg": self.last_status_msg,
             "triggerPreview": trigger_preview,
         });
         let js = format!("window.__stryxApplyState && window.__stryxApplyState({payload});");
@@ -784,7 +1192,9 @@ impl BrowserApp {
         let payload = serde_json::to_string(&self.updater_state).unwrap_or_else(|_| "{}".into());
         let js = format!("window.__stryxUpdaterEvent && window.__stryxUpdaterEvent({payload});");
         for tab in &self.tabs {
-            if tab.url.starts_with(&format!("{INTERNAL_ORIGIN}/updates")) {
+            if tab.url.starts_with(&format!("{INTERNAL_ORIGIN}/updates"))
+                || tab.url.starts_with(&format!("{INTERNAL_ORIGIN}/settings"))
+            {
                 if let Some(wv) = &tab.webview {
                     let _ = wv.evaluate_script(&js);
                 }
@@ -794,11 +1204,7 @@ impl BrowserApp {
     }
 
     pub fn sync_web_tab_config(&self, target_tab_id: Option<u64>) {
-        let cfg_json = json!({
-            "stryxGoogleStyle": self.store.settings.stryx_google_style,
-            "universalDarkMode": self.store.settings.universal_dark_mode,
-            "accent": self.store.settings.accent_color,
-        });
+        let cfg_json = self.build_tab_cfg_json();
         let js = format!("window.__stryxApplyConfig && window.__stryxApplyConfig({cfg_json});");
         for tab in &self.tabs {
             if tab.url.starts_with(INTERNAL_ORIGIN) {
@@ -811,6 +1217,346 @@ impl BrowserApp {
                 let _ = wv.evaluate_script(&js);
             }
         }
+    }
+
+    pub fn sync_permissions_shared(&self) {
+        if let Ok(mut map) = self.permissions_shared.write() {
+            *map = self.store.settings.site_permissions.clone();
+        }
+    }
+
+    pub fn detect_account_from_active(&mut self) {
+        // Lightweight passive detection when user visits Google/Microsoft account dashboard
+        let Some(tab) = self.tabs.iter().find(|t| t.id == self.active_tab_id) else {
+            return;
+        };
+        let url_lc = tab.url.to_lowercase();
+        if url_lc.contains("myaccount.google.com") && self.store.settings.account_provider.is_none() {
+            self.store.settings.account_provider = Some("google".into());
+            self.store.save_settings();
+            self.push_chrome_state();
+        } else if (url_lc.contains("account.microsoft.com") || url_lc.contains("outlook.live.com"))
+            && self.store.settings.account_provider.is_none()
+        {
+            self.store.settings.account_provider = Some("outlook".into());
+            self.store.save_settings();
+            self.push_chrome_state();
+        }
+    }
+
+    pub fn run_browser_import(&mut self, browser_id: &str, want_bm: bool, want_hist: bool) {
+        match browser_import::import_from_browser(
+            browser_id,
+            want_bm,
+            want_hist,
+            &mut self.store.bookmarks,
+            &mut self.store.history,
+        ) {
+            Ok(report) => {
+                self.store.save_bookmarks();
+                self.store.save_history();
+                self.last_status_msg = Some(format!(
+                    "Import {} terminé : {} favoris, {} entrées d'historique, {} extensions détectées.",
+                    report.browser,
+                    report.bookmarks_added,
+                    report.history_added,
+                    report.extensions_found.len()
+                ));
+                self.last_import_report = Some(report);
+            }
+            Err(e) => {
+                self.last_status_msg = Some(e);
+            }
+        }
+        self.push_panel_state();
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn export_sync_bundle_dialog(&mut self) {
+        let default_name = format!("stryx-sync-{}.json", chrono::Local::now().format("%Y%m%d"));
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Exporter la sauvegarde STRYX")
+            .set_file_name(&default_name)
+            .add_filter("JSON", &["json"])
+            .save_file()
+        {
+            match self.store.export_sync_bundle(&path) {
+                Ok(n) => {
+                    self.store.settings.last_sync_at = Some(chrono::Local::now().to_rfc3339());
+                    self.store.save_settings();
+                    self.last_status_msg = Some(format!("Sauvegarde exportée ({n} éléments)."));
+                }
+                Err(e) => self.last_status_msg = Some(e),
+            }
+            self.broadcast_internal_state(false);
+        }
+    }
+
+    pub fn import_sync_bundle_dialog(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Importer une sauvegarde STRYX")
+            .add_filter("JSON", &["json"])
+            .pick_file()
+        {
+            match self.store.import_sync_bundle(&path) {
+                Ok((bm, hist)) => {
+                    self.last_status_msg = Some(format!(
+                        "Sauvegarde restaurée : +{bm} favoris, +{hist} entrées d'historique."
+                    ));
+                    self.apply_preferred_color_scheme_all();
+                    self.sync_web_tab_config(None);
+                }
+                Err(e) => self.last_status_msg = Some(e),
+            }
+            self.push_chrome_state();
+            self.push_panel_state();
+            self.broadcast_internal_state(false);
+        }
+    }
+
+    pub fn pick_sync_folder(&mut self) {
+        if let Some(dir) = rfd::FileDialog::new()
+            .set_title("Choisir un dossier de synchronisation (OneDrive, Google Drive ou local)")
+            .pick_folder()
+        {
+            self.store.settings.sync_folder = Some(dir.to_string_lossy().to_string());
+            self.store.save_settings();
+            self.sync_with_folder();
+        }
+    }
+
+    pub fn sync_with_folder(&mut self) {
+        let Some(folder) = self.store.settings.sync_folder.clone() else {
+            self.pick_sync_folder();
+            return;
+        };
+        let file = PathBuf::from(folder).join("stryx-sync.json");
+        if file.is_file() {
+            let _ = self.store.import_sync_bundle(&file);
+        }
+        match self.store.export_sync_bundle(&file) {
+            Ok(n) => {
+                self.store.settings.last_sync_at = Some(chrono::Local::now().to_rfc3339());
+                self.store.save_settings();
+                self.last_status_msg = Some(format!("Synchronisé avec le dossier ({n} éléments)."));
+            }
+            Err(e) => self.last_status_msg = Some(e),
+        }
+        self.push_chrome_state();
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn install_extension_folder(&mut self) {
+        let Some(dir) = rfd::FileDialog::new()
+            .set_title("Sélectionner un dossier d'extension (contenant manifest.json)")
+            .pick_folder()
+        else {
+            return;
+        };
+        self.add_browser_extension_from_path(&dir);
+    }
+
+    pub fn add_browser_extension_from_path(&mut self, dir: &Path) {
+        let manifest_path = dir.join("manifest.json");
+        if !manifest_path.is_file() {
+            self.last_status_msg = Some("Ce dossier ne contient pas de manifest.json.".into());
+            self.broadcast_internal_state(false);
+            return;
+        }
+        let raw = fs::read_to_string(&manifest_path).unwrap_or_default();
+        let val: serde_json::Value = serde_json::from_str(&raw).unwrap_or_default();
+        let name = val
+            .get("name")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.starts_with("__MSG_"))
+            .unwrap_or_else(|| dir.file_name().and_then(|n| n.to_str()).unwrap_or("Extension"))
+            .to_string();
+        let version = val
+            .get("version")
+            .and_then(|v| v.as_str())
+            .unwrap_or("1.0")
+            .to_string();
+        let path_str = dir.to_string_lossy().to_string();
+        let fallback_id = format!("ext-{}", chrono::Utc::now().timestamp_millis());
+
+        let proxy = self.proxy.clone();
+        unsafe {
+            let Ok(wv13) = self.chrome.webview().cast::<ICoreWebView2_13>() else {
+                self.last_status_msg = Some("WebView2 ne supporte pas l'API extensions ici.".into());
+                self.broadcast_internal_state(false);
+                return;
+            };
+            let Ok(profile) = wv13.Profile() else { return };
+            let Ok(profile7) = profile.cast::<ICoreWebView2Profile7>() else {
+                self.last_status_msg = Some("Mettez à jour Microsoft Edge WebView2 Runtime pour charger des extensions.".into());
+                self.broadcast_internal_state(false);
+                return;
+            };
+            let hpath = HSTRING::from(path_str.clone());
+            let handler =
+                ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |hr, _ext| {
+                    let _ = hr;
+                    let _ = proxy.send_event(UserEvent::ExtensionChanged);
+                    Ok(())
+                }));
+            match profile7.AddBrowserExtension(&hpath, &handler) {
+                Ok(_) => {
+                    if !self
+                        .store
+                        .settings
+                        .installed_extensions
+                        .iter()
+                        .any(|e| e.path == path_str)
+                    {
+                        self.store.settings.installed_extensions.push(ExtensionMeta {
+                            id: fallback_id,
+                            name: name.clone(),
+                            version,
+                            path: path_str,
+                            enabled: true,
+                        });
+                        self.store.save_settings();
+                    }
+                    self.last_status_msg = Some(format!("Extension « {name} » chargée via WebView2."));
+                }
+                Err(e) => {
+                    self.last_status_msg = Some(format!("Échec chargement extension : {e}"));
+                }
+            }
+        }
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn refresh_extensions_list(&mut self) {
+        let mut live: Vec<ExtensionMeta> = Vec::new();
+        let path_map: HashMap<String, String> = self
+            .store
+            .settings
+            .installed_extensions
+            .iter()
+            .map(|e| (e.name.clone(), e.path.clone()))
+            .collect();
+        unsafe {
+            if let Ok(wv13) = self.chrome.webview().cast::<ICoreWebView2_13>() {
+                if let Ok(profile) = wv13.Profile() {
+                    if let Ok(profile7) = profile.cast::<ICoreWebView2Profile7>() {
+                        let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(
+                            move |_hr, _list| Ok(()),
+                        ));
+                        let _ = profile7.GetBrowserExtensions(&handler);
+                    }
+                }
+            }
+        }
+        // Keep tracked extensions consistent
+        for e in &self.store.settings.installed_extensions {
+            let mut copy = e.clone();
+            if let Some(p) = path_map.get(&e.name) {
+                copy.path = p.clone();
+            }
+            live.push(copy);
+        }
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn toggle_extension(&mut self, id: &str, enabled: bool) {
+        if let Some(ext) = self
+            .store
+            .settings
+            .installed_extensions
+            .iter_mut()
+            .find(|e| e.id == id)
+        {
+            ext.enabled = enabled;
+            let target_name = ext.name.clone();
+            self.store.save_settings();
+            unsafe {
+                if let Ok(wv13) = self.chrome.webview().cast::<ICoreWebView2_13>() {
+                    if let Ok(profile) = wv13.Profile() {
+                        if let Ok(profile7) = profile.cast::<ICoreWebView2Profile7>() {
+                            let handler = ProfileGetBrowserExtensionsCompletedHandler::create(
+                                Box::new(move |_hr, list| {
+                                    let Some(list) = list else { return Ok(()) };
+                                    let mut count = 0u32;
+                                    let _ = list.Count(&mut count);
+                                    for i in 0..count {
+                                        if let Ok(item) = list.GetValueAtIndex(i) {
+                                            let mut ptr = windows::core::PWSTR::null();
+                                            if item.Name(&mut ptr).is_ok() && !ptr.is_null() {
+                                                let nm = ptr.to_string().unwrap_or_default();
+                                                windows::Win32::System::Com::CoTaskMemFree(Some(
+                                                    ptr.0 as *const _,
+                                                ));
+                                                if nm.eq_ignore_ascii_case(&target_name) {
+                                                    let cb = BrowserExtensionEnableCompletedHandler::create(
+                                                        Box::new(|_| Ok(())),
+                                                    );
+                                                    let _ = item.Enable(enabled, &cb);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Ok(())
+                                }),
+                            );
+                            let _ = profile7.GetBrowserExtensions(&handler);
+                        }
+                    }
+                }
+            }
+        }
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn remove_extension(&mut self, id: &str) {
+        let mut target_name = None;
+        if let Some(pos) = self
+            .store
+            .settings
+            .installed_extensions
+            .iter()
+            .position(|e| e.id == id)
+        {
+            target_name = Some(self.store.settings.installed_extensions.remove(pos).name);
+            self.store.save_settings();
+        }
+        if let Some(name) = target_name {
+            unsafe {
+                if let Ok(wv13) = self.chrome.webview().cast::<ICoreWebView2_13>() {
+                    if let Ok(profile) = wv13.Profile() {
+                        if let Ok(profile7) = profile.cast::<ICoreWebView2Profile7>() {
+                            let handler = ProfileGetBrowserExtensionsCompletedHandler::create(
+                                Box::new(move |_hr, list| {
+                                    let Some(list) = list else { return Ok(()) };
+                                    let mut count = 0u32;
+                                    let _ = list.Count(&mut count);
+                                    for i in 0..count {
+                                        if let Ok(item) = list.GetValueAtIndex(i) {
+                                            let mut ptr = windows::core::PWSTR::null();
+                                            if item.Name(&mut ptr).is_ok() && !ptr.is_null() {
+                                                let nm = ptr.to_string().unwrap_or_default();
+                                                windows::Win32::System::Com::CoTaskMemFree(Some(
+                                                    ptr.0 as *const _,
+                                                ));
+                                                if nm.eq_ignore_ascii_case(&name) {
+                                                    let cb = BrowserExtensionRemoveCompletedHandler::create(
+                                                        Box::new(|_| Ok(())),
+                                                    );
+                                                    let _ = item.Remove(&cb);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Ok(())
+                                }),
+                            );
+                            let _ = profile7.GetBrowserExtensions(&handler);
+                        }
+                    }
+                }
+            }
+        }
+        self.broadcast_internal_state(false);
     }
 
     pub fn sleep_inactive_tabs(&mut self, force: bool) {
@@ -828,7 +1574,8 @@ impl BrowserApp {
                 continue;
             }
             let elapsed_mins = tab.last_active.elapsed().as_secs() / 60;
-            if !force && unload_mins > 0 && elapsed_mins >= unload_mins as u64 && tab.webview.is_some() {
+            if !force && unload_mins > 0 && elapsed_mins >= unload_mins as u64 && tab.webview.is_some()
+            {
                 tab.webview = None;
                 tab.unloaded = true;
                 tab.sleeping = false;
@@ -1042,7 +1789,12 @@ impl BrowserApp {
             self.store.save_history();
         }
         if cookies {
-            let eb_net = self.store.profile_dir.join("EBWebView").join("Default").join("Network");
+            let eb_net = self
+                .store
+                .profile_dir
+                .join("EBWebView")
+                .join("Default")
+                .join("Network");
             let _ = fs::remove_file(eb_net.join("Cookies"));
             let _ = fs::remove_file(eb_net.join("Cookies-journal"));
         }
@@ -1057,7 +1809,9 @@ impl BrowserApp {
     }
 
     pub fn add_active_to_reading_list(&mut self) {
-        let Some(t) = self.tabs.iter().find(|t| t.id == self.active_tab_id) else { return };
+        let Some(t) = self.tabs.iter().find(|t| t.id == self.active_tab_id) else {
+            return;
+        };
         if t.url.starts_with(INTERNAL_ORIGIN) {
             return;
         }
@@ -1114,7 +1868,7 @@ impl BrowserApp {
     }
 
     pub fn open_command_palette(&mut self) {
-        self.toggle_panel("commands");
+        self.toggle_panel_at("commands", None);
     }
 }
 
@@ -1133,7 +1887,12 @@ pub fn run_updater_check(proxy: EventLoopProxy<UserEvent>, channel: String) {
     });
 }
 
-pub fn run_updater_download(proxy: EventLoopProxy<UserEvent>, url: String, asset: String, version: String) {
+pub fn run_updater_download(
+    proxy: EventLoopProxy<UserEvent>,
+    url: String,
+    asset: String,
+    version: String,
+) {
     let updates_dir = state::app_data_dir().join("updates");
     let p_clone = proxy.clone();
     let v_clone = version.clone();

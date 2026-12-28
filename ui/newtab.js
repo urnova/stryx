@@ -465,12 +465,18 @@
     send("update_settings", { patch: { ambient_sound_enabled: settings.ambient_sound_enabled } });
   });
 
-  // Click character on left half to trigger blink
+  // Click character on left half to trigger blink, always close floating popover on click
   document.addEventListener("click", (e) => {
+    send("close_panel");
     if (e.target.closest(".hero, .bottom-bar, .anim-toggle, .modal-backdrop, .engine-menu")) return;
     if (e.clientX < window.innerWidth * 0.48 && settings.theme && settings.theme.startsWith("anime-")) {
       stage.triggerBlink(false);
     }
+  });
+  document.addEventListener("contextmenu", (e) => {
+    if (e.target.closest("input, textarea")) return;
+    e.preventDefault();
+    send("open_newtab_context_menu", { x: e.clientX, y: e.clientY });
   });
 
   // Search form
@@ -500,9 +506,9 @@
     }
   });
 
-  // Open clean Settings Theme Studio instead of cramped side panel!
+  // Open clean Settings Theme Studio (never opens duplicate tabs!)
   document.getElementById("openBookmarksBtn").addEventListener("click", () => send("toggle_panel", { mode: "bookmarks" }));
-  document.getElementById("customizeBtn").addEventListener("click", () => send("navigate", { input: "stryx://settings#themes" }));
+  document.getElementById("customizeBtn").addEventListener("click", () => send("new_or_focus_internal", { url: "stryx://settings#themes" }));
   document.getElementById("cycleThemeBtn").addEventListener("click", () => {
     const nextIdx = (THEME_CYCLE.indexOf(settings.theme) + 1) % THEME_CYCLE.length;
     const nextTheme = THEME_CYCLE[nextIdx];

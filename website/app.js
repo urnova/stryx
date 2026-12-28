@@ -80,7 +80,8 @@
       const setup = assets.find((a) => a.name.toLowerCase().endsWith(".exe"));
       if (!setup) return;
 
-      document.getElementById("heroVersionText").textContent = `v${ver} — Fait par Astral`;
+      const hv = document.getElementById("heroVersionText");
+      if (hv) hv.textContent = `v${ver} — Fait par Astral`;
       document.getElementById("mockVersionPill").textContent = `✦ ${ver}`;
       document.getElementById("dlVersion").textContent = `v${ver}`;
       document.getElementById("dlFileName").innerHTML = `${setup.name} <span id="setupSize">${fmtSize(setup.size)}</span>`;

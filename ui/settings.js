@@ -1,14 +1,23 @@
 (function () {
   const send = window.STRYX_BRAND.send;
   let settings = {};
-  let meta = { tabs: [], totalBlocked: 0, perf: null };
+  let meta = {
+    tabs: [],
+    bookmarks: [],
+    history: [],
+    totalBlocked: 0,
+    perf: null,
+    detectedBrowsers: [],
+    detectedExtensions: [],
+    lastImportReport: null,
+    lastStatusMsg: null
+  };
   let userThemes = [];
   let userSounds = [];
   const ambientAudio = new window.StryxAmbientAudio();
   const clearOpts = { history: true, cookies: false, cache: false };
   let perfTimer = null;
 
-  const swatchesBox = document.getElementById("accentSwatches");
   const studioSwatches = document.getElementById("studioSwatches");
   const themesGrid = document.getElementById("themesGrid");
   const tabsStatusList = document.getElementById("tabsStatusList");
@@ -20,10 +29,7 @@
   let studioStage = null;
 
   function ensureStudio() {
-    if (studioStage) {
-      studioStage.resize();
-      return;
-    }
+    if (studioStage) { studioStage.resize(); return; }
     studioStage = new window.StryxLiveStage({
       skyCanvas: document.getElementById("studioSky"),
       glCanvas: document.getElementById("studioGl"),
@@ -46,34 +52,20 @@
         const closedUrl = pack.closed_file
           ? `/assets/user-themes/${encodeURIComponent(pack.id)}/${encodeURIComponent(pack.closed_file)}`
           : openUrl;
-        studioStage.registerCustomTheme(pack.id, {
-          openUrl,
-          closedUrl,
-          face: pack.face_center || [0.27, 0.35],
-          hasBlink: !!pack.has_blink
-        });
+        studioStage.registerCustomTheme(pack.id, { openUrl, closedUrl, face: pack.face_center || [0.27, 0.35], hasBlink: !!pack.has_blink });
       }
     }
     if (settings.custom_animated && settings.custom_wallpaper_path) {
       const bust = encodeURIComponent(settings.custom_wallpaper_path + "|" + (settings.custom_wallpaper_closed_path || ""));
       const openUrl = `/assets/custom-wallpaper?v=${bust}`;
-      const closedUrl = settings.custom_wallpaper_closed_path
-        ? `/assets/custom-wallpaper-closed?v=${bust}`
-        : openUrl;
-      studioStage.registerCustomTheme("custom", {
-        openUrl,
-        closedUrl,
-        face: [0.27, 0.35],
-        hasBlink: !!settings.custom_wallpaper_closed_path
-      });
-    } else if (studioStage.charConfigs && studioStage.charConfigs.custom) {
-      delete studioStage.charConfigs.custom;
+      const closedUrl = settings.custom_wallpaper_closed_path ? `/assets/custom-wallpaper-closed?v=${bust}` : openUrl;
+      studioStage.registerCustomTheme("custom", { openUrl, closedUrl, face: [0.27, 0.35], hasBlink: !!settings.custom_wallpaper_closed_path });
     }
   }
 
   function updateStudio() {
     const panel = document.getElementById("panel-themes");
-    if (!panel.classList.contains("active")) return;
+    if (!panel || !panel.classList.contains("active")) return;
     ensureStudio();
     registerPacksOnStudio();
     const theme = settings.theme || "anime-selene";
@@ -112,10 +104,12 @@
 
   function setActiveTab(tabId) {
     if (tabId === "updates") {
-      send("navigate", { input: "stryx://updates" });
+      send("new_or_focus_internal", { url: "stryx://updates" });
       return;
     }
-    document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
+    if (tabId === "google") tabId = "account";
+    if (!document.getElementById(`panel-${tabId}`)) tabId = "general";
+    document.querySelectorAll(".sb-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
     document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabId}`));
     if (tabId === "themes") setTimeout(updateStudio, 20);
     if (tabId === "perf") {
@@ -129,19 +123,30 @@
       clearInterval(perfTimer);
     }
   }
+  window.__stryxSelectSection = setActiveTab;
 
-  document.querySelectorAll(".subtab").forEach((btn) => {
+  document.querySelectorAll(".sb-item").forEach((btn) => {
     btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
   });
 
-  if (location.hash === "#themes") setActiveTab("themes");
-  else if (location.hash === "#perf") setActiveTab("perf");
-  else if (location.hash === "#privacy") setActiveTab("privacy");
-  else if (location.hash === "#google") setActiveTab("google");
+  // Live sidebar settings search
+  document.getElementById("settingsSearch").addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll(".sb-item").forEach((item) => {
+      item.style.display = !q || item.textContent.toLowerCase().includes(q) ? "flex" : "none";
+    });
+    if (q) {
+      const firstMatch = Array.from(document.querySelectorAll(".panel")).find((p) => p.textContent.toLowerCase().includes(q));
+      if (firstMatch) setActiveTab(firstMatch.id.replace("panel-", ""));
+    }
+  });
 
-  function renderSwatchesInto(container) {
-    if (!container) return;
-    container.innerHTML = "";
+  const initialHash = (location.hash || "").replace("#", "");
+  if (initialHash) setActiveTab(initialHash);
+
+  function renderSwatches() {
+    if (!studioSwatches) return;
+    studioSwatches.innerHTML = "";
     for (const preset of window.STRYX_BRAND.accentPresets) {
       const b = document.createElement("button");
       b.type = "button";
@@ -155,13 +160,8 @@
         updateStudio();
         send("update_settings", { patch: { accent_color: preset.hex } });
       });
-      container.appendChild(b);
+      studioSwatches.appendChild(b);
     }
-  }
-
-  function renderSwatches() {
-    renderSwatchesInto(swatchesBox);
-    renderSwatchesInto(studioSwatches);
   }
 
   function renderSounds() {
@@ -169,10 +169,9 @@
     if (!grid) return;
     const lang = settings.language || "fr";
     grid.innerHTML = "";
-    const volPct = Math.round((typeof settings.ambient_volume === "number" ? settings.ambient_volume : 0.35) * 100);
+    const volPct = Math.round((typeof settings.ambient_volume === "number" ? settings.ambient_volume : 0.30) * 100);
     document.getElementById("ambientVolSlider").value = String(volPct);
     document.getElementById("ambientVolLabel").textContent = `${volPct}%`;
-
     const all = [
       ...window.STRYX_AMBIENT_SOUNDS.map((s) => ({ id: s.id, name: lang === "en" ? s.en : s.fr, desc: lang === "en" ? s.descEn : s.descFr, custom: false })),
       ...userSounds.map((s) => ({ id: s.id, filename: s.filename, name: s.name, desc: "Fichier audio importé", custom: true }))
@@ -190,12 +189,7 @@
         send("update_settings", { patch: { ambient_sound_id: s.id } });
       });
       const del = tile.querySelector(".sound-del-btn");
-      if (del) {
-        del.addEventListener("click", (e) => {
-          e.stopPropagation();
-          send("delete_user_sound", { filename: s.filename });
-        });
-      }
+      if (del) del.addEventListener("click", (e) => { e.stopPropagation(); send("delete_user_sound", { filename: s.filename }); });
       grid.appendChild(tile);
     }
   }
@@ -204,15 +198,13 @@
     const lang = settings.language || "fr";
     themesGrid.innerHTML = "";
     themesGrid.style.display = "block";
-
     const groups = [
-      { id: "female", title: lang === "en" ? "Female Characters (WebGL2 Hair Sway & Blink)" : "Personnages féminins (WebGL2 — cheveux & clignement)" },
-      { id: "male", title: lang === "en" ? "Male Characters (Ronin, Shinobi & Cyber)" : "Personnages masculins (Ronin, Shinobi & Cyber)" },
-      { id: "cosmos", title: lang === "en" ? "Real Cosmos & Planets (WebGL2 Shimmer)" : "Cosmos & Planètes (illustrations réalistes WebGL2)" },
-      { id: "scenic", title: lang === "en" ? "Monochrome Scenes (Sumi-e & Cyberpunk)" : "Décors monochromes (Torii & Néo-Tokyo)" },
-      { id: "pro", title: lang === "en" ? "Custom & Imported Folder Packs" : "Personnalisé & Packs importés (dossiers)" }
+      { id: "female", title: "Personnages féminins (WebGL2 — cheveux & clignement)" },
+      { id: "male", title: "Personnages masculins (Ronin, Shinobi & Cyber)" },
+      { id: "cosmos", title: "Cosmos & Planètes (illustrations réalistes WebGL2)" },
+      { id: "scenic", title: "Décors monochromes (Torii & Néo-Tokyo)" },
+      { id: "pro", title: "Personnalisé & Packs importés (dossiers)" }
     ];
-
     for (const grp of groups) {
       if (activeFilter !== "all" && activeFilter !== grp.id) continue;
       const items = window.STRYX_BRAND.themes.filter((x) => x.group === grp.id);
@@ -226,127 +218,201 @@
 
       const grid = document.createElement("div");
       grid.className = "themes-grid";
-
       for (const th of items) {
         const copy = th[lang] || th.fr;
         const isActive = (settings.theme || "anime-selene") === th.id;
         const card = document.createElement("div");
         card.className = `theme-card${isActive ? " active" : ""}`;
-
-        let previewCls = "theme-preview";
-        if (th.id === "cyber-minimal") previewCls += " cyber";
-        else if (th.id === "cosmos-blackhole") previewCls += " cosmos-bh";
-        else if (th.id === "cosmos-quasar") previewCls += " cosmos-quasar";
-        else if (th.id === "cosmos-saturn") previewCls += " cosmos-sat";
-        else if (th.id === "cosmos-exoplanet" || th.id === "cosmos-iceplanet") previewCls += " cosmos-exo";
-        else if (th.id === "cosmos-eclipse" || th.id === "cosmos-binary") previewCls += " cosmos-ecl";
-        else if (th.id === "cosmos-nebula" || th.id === "cosmos-wormhole") previewCls += " cosmos-neb";
-        else if (th.id.startsWith("scene-")) previewCls += " cyber";
-
         const imgSrc = th.id === "custom" ? `/assets/custom-wallpaper?v=${Date.now()}` : th.img;
         const imgHtml = th.img ? `<img src="${imgSrc}" alt="" onerror="this.style.display='none'">` : "";
-        const liveTag = th.isCharacter
-          ? `<span class="theme-live-pill">${th.hasBlink ? "WebGL2 • Blink" : "WebGL2 • Cheveux"}</span>`
-          : th.isArt
-            ? `<span class="theme-live-pill">WebGL2 • Art</span>`
-            : "";
-
+        const liveTag = th.isCharacter ? `<span class="theme-live-pill">${th.hasBlink ? "WebGL2 • Blink" : "WebGL2 • Cheveux"}</span>` : th.isArt ? `<span class="theme-live-pill">WebGL2 • Art</span>` : "";
         const customActions = th.id === "custom"
           ? `<div class="theme-actions">
                <button type="button" class="btn btn-primary pick-wp">Image / Vidéo</button>
                <button type="button" class="btn pick-closed">Clignement…</button>
                <button type="button" class="btn import-folder">Dossier…</button>
-               ${settings.custom_wallpaper_path ? `<button type="button" class="btn reset-wp">${window.t("removeWallpaper", lang)}</button>` : ""}
-             </div>
-             <div class="theme-mini-toggle">
-               <span>Animation WebGL2 (cheveux &amp; étoiles)</span>
-               <button type="button" class="toggle${settings.custom_animated ? " on" : ""} toggle-custom-anim"></button>
+               ${settings.custom_wallpaper_path ? `<button type="button" class="btn reset-wp">Retirer</button>` : ""}
              </div>`
           : "";
-
-        card.innerHTML = `
-          <div class="${previewCls}">
-            ${imgHtml}
-            ${liveTag}
-            <span class="theme-preview-badge">${lang === "en" ? "Active" : "Actif"}</span>
-          </div>
-          <div class="theme-body">
-            <strong>${copy.name}</strong>
-            <small>${copy.desc}</small>
-            ${customActions}
-          </div>
-        `;
-
+        card.innerHTML = `<div class="theme-preview">${imgHtml}${liveTag}<span class="theme-preview-badge">Actif</span></div><div class="theme-body"><strong>${copy.name}</strong><small>${copy.desc}</small>${customActions}</div>`;
         card.addEventListener("click", (e) => {
-          if (e.target.closest(".pick-wp, .pick-closed, .import-folder, .reset-wp, .toggle-custom-anim")) return;
-          if (th.id === "custom" && !settings.custom_wallpaper_path) {
-            send("pick_custom_wallpaper");
-            return;
-          }
+          if (e.target.closest(".pick-wp, .pick-closed, .import-folder, .reset-wp")) return;
+          if (th.id === "custom" && !settings.custom_wallpaper_path) { send("pick_custom_wallpaper"); return; }
           settings.theme = th.id;
           renderThemes();
           updateStudio();
           send("update_settings", { patch: { theme: th.id } });
         });
-
-        const pick = card.querySelector(".pick-wp");
-        if (pick) pick.addEventListener("click", (e) => { e.stopPropagation(); send("pick_custom_wallpaper"); });
-        const pickClosed = card.querySelector(".pick-closed");
-        if (pickClosed) pickClosed.addEventListener("click", (e) => { e.stopPropagation(); send("pick_custom_closed"); });
-        const importDir = card.querySelector(".import-folder");
-        if (importDir) importDir.addEventListener("click", (e) => { e.stopPropagation(); send("import_theme_folder"); });
-        const reset = card.querySelector(".reset-wp");
-        if (reset) reset.addEventListener("click", (e) => { e.stopPropagation(); send("clear_custom_wallpaper"); });
-        const animBtn = card.querySelector(".toggle-custom-anim");
-        if (animBtn) animBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          settings.custom_animated = !settings.custom_animated;
-          renderThemes();
-          updateStudio();
-          send("update_settings", { patch: { custom_animated: settings.custom_animated } });
-        });
-
+        const pick = card.querySelector(".pick-wp"); if (pick) pick.addEventListener("click", (e) => { e.stopPropagation(); send("pick_custom_wallpaper"); });
+        const pc = card.querySelector(".pick-closed"); if (pc) pc.addEventListener("click", (e) => { e.stopPropagation(); send("pick_custom_closed"); });
+        const imp = card.querySelector(".import-folder"); if (imp) imp.addEventListener("click", (e) => { e.stopPropagation(); send("import_theme_folder"); });
+        const rs = card.querySelector(".reset-wp"); if (rs) rs.addEventListener("click", (e) => { e.stopPropagation(); send("clear_custom_wallpaper"); });
         grid.appendChild(card);
       }
-
-      // Render imported user theme packs
       for (const pack of packItems) {
         const isActive = settings.theme === pack.id;
         const card = document.createElement("div");
         card.className = `theme-card${isActive ? " active" : ""}`;
         card.style.position = "relative";
         const thumbUrl = `/assets/user-themes/${encodeURIComponent(pack.id)}/${encodeURIComponent(pack.open_file)}`;
-        const isVid = pack.open_file.endsWith(".mp4") || pack.open_file.endsWith(".webm");
-        const pill = pack.has_blink ? "Pack • Blink" : pack.mode === "character" ? "Pack • WebGL2" : "Pack • Média";
-        card.innerHTML = `
-          <button type="button" class="theme-card-del" title="Supprimer ce pack">×</button>
-          <div class="theme-preview">
-            ${isVid ? "" : `<img src="${thumbUrl}" alt="" onerror="this.style.display='none'">`}
-            <span class="theme-live-pill">${pill}</span>
-            <span class="theme-preview-badge">Actif</span>
-          </div>
-          <div class="theme-body">
-            <strong></strong>
-            <small></small>
-          </div>
-        `;
+        card.innerHTML = `<button type="button" class="theme-card-del" title="Supprimer">×</button><div class="theme-preview"><img src="${thumbUrl}" alt="" onerror="this.style.display='none'"><span class="theme-live-pill">Pack</span><span class="theme-preview-badge">Actif</span></div><div class="theme-body"><strong></strong><small></small></div>`;
         card.querySelector("strong").textContent = pack.name;
         card.querySelector("small").textContent = pack.desc;
         card.addEventListener("click", (e) => {
           if (e.target.closest(".theme-card-del")) return;
-          settings.theme = pack.id;
-          renderThemes();
-          updateStudio();
+          settings.theme = pack.id; renderThemes(); updateStudio();
           send("update_settings", { patch: { theme: pack.id } });
         });
-        card.querySelector(".theme-card-del").addEventListener("click", (e) => {
-          e.stopPropagation();
-          send("delete_user_theme", { id: pack.id });
-        });
+        card.querySelector(".theme-card-del").addEventListener("click", (e) => { e.stopPropagation(); send("delete_user_theme", { id: pack.id }); });
         grid.appendChild(card);
       }
-
       themesGrid.appendChild(grid);
+    }
+  }
+
+  function renderAccountAndImport() {
+    const accTitle = document.getElementById("accTitle");
+    const accSub = document.getElementById("accSub");
+    const btnOut = document.getElementById("btnSignOut");
+    if (settings.account_provider) {
+      accTitle.textContent = settings.account_provider === "outlook" ? "Compte Microsoft Outlook connecté" : "Compte Google connecté";
+      accSub.textContent = settings.account_email || "Session active dans le moteur WebView2.";
+      btnOut.classList.remove("hidden");
+    } else {
+      accTitle.textContent = "Aucun compte lié";
+      accSub.textContent = "Connectez Google ou Outlook en un clic pour garder vos sessions actives.";
+      btnOut.classList.add("hidden");
+    }
+    document.getElementById("syncFolderLabel").textContent = settings.sync_folder || "Aucun dossier de sync choisi";
+    document.getElementById("lastSyncLabel").textContent = settings.last_sync_at
+      ? `Dernière synchronisation : ${new Date(settings.last_sync_at).toLocaleString("fr-FR")}`
+      : "Choisissez un dossier OneDrive, Google Drive ou local.";
+
+    const bGrid = document.getElementById("detectedBrowsersGrid");
+    bGrid.innerHTML = "";
+    const browsers = meta.detectedBrowsers || [];
+    if (!browsers.length) {
+      bGrid.innerHTML = `<small style="color:#8b95a7;">Aucun profil Chrome/Edge/Brave/Firefox détecté sur ce PC.</small>`;
+    } else {
+      for (const br of browsers) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "google-service-card";
+        b.innerHTML = `<span class="google-service-ic">⇪</span><div><strong>Importer ${br.name}</strong><small>${br.has_bookmarks ? "Favoris • " : ""}${br.has_history ? "Historique • " : ""}${br.extension_count} ext.</small></div>`;
+        b.addEventListener("click", () => {
+          send("import_browser", {
+            browserId: br.id,
+            bookmarks: document.getElementById("impBookmarks").checked,
+            history: document.getElementById("impHistory").checked
+          });
+        });
+        bGrid.appendChild(b);
+      }
+    }
+    const rep = document.getElementById("importReportBox");
+    if (meta.lastImportReport) {
+      const r = meta.lastImportReport;
+      rep.textContent = `✓ ${r.browser} : +${r.bookmarks_added} favoris, +${r.history_added} pages d'historique, ${r.extensions_found.length} extensions détectées. ${r.note}`;
+    } else {
+      rep.textContent = "";
+    }
+
+    const gGrid = document.getElementById("googleServicesGrid");
+    gGrid.innerHTML = "";
+    for (const s of window.STRYX_BRAND.googleServices || []) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "google-service-card";
+      b.innerHTML = `<span class="google-service-ic">${s.icon}</span><div><strong>${s.name}</strong><small>${s.desc}</small></div>`;
+      b.onclick = () => send("new_tab", { url: s.url });
+      gGrid.appendChild(b);
+    }
+  }
+
+  function renderExtensions() {
+    const instBox = document.getElementById("installedExtsBox");
+    instBox.innerHTML = "";
+    const installed = settings.installed_extensions || [];
+    if (!installed.length) {
+      instBox.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Aucune extension chargée dans STRYX</strong><small>Cliquez sur « Charger un dossier… » ou importez une extension détectée ci-dessous.</small></div></div>`;
+    } else {
+      for (const ext of installed) {
+        const row = document.createElement("div");
+        row.className = "tab-status-row";
+        row.innerHTML = `<div class="info"><strong></strong><small></small></div><div style="display:flex;gap:6px;"><button class="btn tog-ext" style="height:28px;font-size:12px;">${ext.enabled ? "Désactiver" : "Activer"}</button><button class="btn del-ext" style="height:28px;font-size:12px;">Retirer</button></div>`;
+        row.querySelector("strong").textContent = `${ext.name} (v${ext.version})`;
+        row.querySelector("small").textContent = ext.path;
+        row.querySelector(".tog-ext").addEventListener("click", () => send("toggle_extension", { id: ext.id, enabled: !ext.enabled }));
+        row.querySelector(".del-ext").addEventListener("click", () => send("remove_extension", { id: ext.id }));
+        instBox.appendChild(row);
+      }
+    }
+
+    const detBox = document.getElementById("detectedExtsBox");
+    detBox.innerHTML = "";
+    const det = meta.detectedExtensions || [];
+    if (!det.length) {
+      detBox.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Aucune extension Chromium détectée</strong></div></div>`;
+    } else {
+      for (const ext of det.slice(0, 20)) {
+        const row = document.createElement("div");
+        row.className = "tab-status-row";
+        row.innerHTML = `<div class="info"><strong></strong><small></small></div><div style="display:flex;gap:6px;"><button class="btn try-ext" style="height:28px;font-size:12px;">Charger</button><button class="btn store-ext" style="height:28px;font-size:12px;">Store ↗</button></div>`;
+        row.querySelector("strong").textContent = `${ext.name} (${ext.browser} • v${ext.version})`;
+        row.querySelector("small").textContent = ext.id;
+        row.querySelector(".try-ext").addEventListener("click", () => send("install_detected_extension", { path: ext.path }));
+        row.querySelector(".store-ext").addEventListener("click", () => send("new_tab", { url: ext.store_url }));
+        detBox.appendChild(row);
+      }
+    }
+  }
+
+  function renderBookmarksManager() {
+    const q = (document.getElementById("bmSearch").value || "").trim().toLowerCase();
+    const box = document.getElementById("bmFullList");
+    box.innerHTML = "";
+    const list = (meta.bookmarks || []).filter((b) => !q || (b.title + " " + b.url).toLowerCase().includes(q));
+    if (!list.length) {
+      box.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Aucun favori trouvé</strong></div></div>`;
+      return;
+    }
+    for (const b of list) {
+      const row = document.createElement("div");
+      row.className = "tab-status-row";
+      row.style.cursor = "pointer";
+      row.innerHTML = `<div class="info"><strong></strong><small></small></div><button class="btn" style="height:28px;font-size:12px;">Supprimer</button>`;
+      row.querySelector("strong").textContent = b.title || b.url;
+      row.querySelector("small").textContent = b.url;
+      row.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
+        send("new_tab", { url: b.url });
+      });
+      row.querySelector("button").addEventListener("click", (e) => {
+        e.stopPropagation();
+        send("remove_bookmark", { url: b.url });
+      });
+      box.appendChild(row);
+    }
+  }
+
+  function renderHistoryManager() {
+    const q = (document.getElementById("histSearch").value || "").trim().toLowerCase();
+    const box = document.getElementById("histFullList");
+    box.innerHTML = "";
+    const list = (meta.history || []).filter((h) => !q || (h.title + " " + h.url).toLowerCase().includes(q));
+    if (!list.length) {
+      box.innerHTML = `<div class="tab-status-row"><div class="info"><strong>Historique vide</strong></div></div>`;
+      return;
+    }
+    for (const h of list.slice(0, 150)) {
+      const row = document.createElement("div");
+      row.className = "tab-status-row";
+      row.style.cursor = "pointer";
+      row.innerHTML = `<div class="info"><strong></strong><small></small></div><span class="pill-state">${(h.visited_at || "").slice(0, 10)}</span>`;
+      row.querySelector("strong").textContent = h.title || h.url;
+      row.querySelector("small").textContent = h.url;
+      row.addEventListener("click", () => send("new_tab", { url: h.url }));
+      box.appendChild(row);
     }
   }
 
@@ -357,19 +423,16 @@
   }
 
   function renderPerf() {
-    const lang = settings.language || "fr";
     const tabs = meta.tabs || [];
     const internalCount = tabs.filter((t) => (t.displayUrl || "").startsWith("stryx://")).length;
     const sleepingCount = tabs.filter((t) => t.sleeping).length;
     const unloadedCount = tabs.filter((t) => t.unloaded).length;
     const runningCount = Math.max(0, tabs.length - sleepingCount - unloadedCount - internalCount);
-
     document.getElementById("perfOpen").textContent = String(tabs.length);
     document.getElementById("perfOpenSub").textContent = `${internalCount} page${internalCount > 1 ? "s" : ""} STRYX`;
     document.getElementById("perfRunning").textContent = String(runningCount);
     document.getElementById("perfSleeping").textContent = String(sleepingCount);
     document.getElementById("perfUnloaded").textContent = String(unloadedCount);
-
     if (meta.perf) {
       const pf = meta.perf;
       document.getElementById("perfBrowserMem").textContent = fmtBytes(pf.browser_bytes);
@@ -383,7 +446,6 @@
       document.getElementById("perfTotalCpu").textContent = `${(pf.total_cpu_pct || 0).toFixed(1)}%`;
       document.getElementById("perfCpuSub").textContent = `STRYX lui-même : ${(pf.browser_cpu_pct || 0).toFixed(1)}%`;
       document.getElementById("perfStartup").textContent = `Démarré en ${(pf.startup_secs || 0).toFixed(2)} s cette fois.`;
-
       const rows = document.getElementById("perfProcRows");
       rows.innerHTML = "";
       for (const proc of pf.processes || []) {
@@ -394,92 +456,85 @@
         rows.appendChild(r);
       }
     }
-
     tabsStatusList.innerHTML = "";
     for (const tab of tabs) {
       const row = document.createElement("div");
       row.className = "tab-status-row";
       const cls = tab.unloaded ? "unloaded" : tab.sleeping ? "sleeping" : "";
-      const label = tab.unloaded ? window.t("unloaded", lang) : tab.sleeping ? window.t("sleeping", lang) : window.t("active", lang);
+      const label = tab.unloaded ? "Déchargé" : tab.sleeping ? "En veille" : "Actif";
       row.innerHTML = `<div class="info"><strong></strong><small></small></div><span class="pill-state ${cls}">${label}</span>`;
-      row.querySelector("strong").textContent = tab.title || window.t("newTab", lang);
+      row.querySelector("strong").textContent = tab.title || "Onglet";
       row.querySelector("small").textContent = tab.displayUrl || tab.url || "";
       tabsStatusList.appendChild(row);
     }
   }
 
-  function renderGoogleServices() {
-    const grid = document.getElementById("googleServicesGrid");
-    if (!grid) return;
-    grid.innerHTML = "";
-    for (const s of window.STRYX_BRAND.googleServices || []) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "google-service-card";
-      b.innerHTML = `<span class="google-service-ic">${s.icon}</span><div><strong>${s.name}</strong><small>${s.desc}</small></div>`;
-      b.onclick = () => send("new_tab", { url: s.url });
-      grid.appendChild(b);
-    }
-  }
-
-  function renderPrivacy() {
-    const count = meta.totalBlocked || 0;
-    document.getElementById("totalBlockedText").textContent = settings.language === "en"
-      ? `${count} request(s) blocked in total`
-      : `${count} requête(s) bloquée(s) au total`;
-
+  function renderPrivacyAndDark() {
+    document.getElementById("totalBlockedText").textContent = `${meta.totalBlocked || 0} requête(s) bloquée(s) au total`;
     const wl = settings.adblock_whitelist || [];
-    if (wl.length === 0) {
-      whitelistBox.textContent = settings.language === "en" ? "No whitelisted domains." : "Aucun domaine autorisé.";
-      return;
-    }
-    whitelistBox.innerHTML = "";
+    whitelistBox.innerHTML = wl.length ? "" : "Aucun domaine autorisé.";
     for (const domain of wl) {
       const item = document.createElement("div");
       item.className = "wl-item";
       item.innerHTML = `<span></span><button class="btn" style="height:26px;padding:0 10px;font-size:12px;">×</button>`;
       item.querySelector("span").textContent = domain;
-      item.querySelector("button").addEventListener("click", () => {
-        send("toggle_adblock_whitelist", { domain });
-      });
+      item.querySelector("button").addEventListener("click", () => send("toggle_adblock_whitelist", { domain }));
       whitelistBox.appendChild(item);
     }
-  }
-
-  function applyI18n() {
-    const lang = settings.language || "fr";
-    window.__STRYX_LANG = lang;
-    document.getElementById("pageTitle").textContent = window.t("settings", lang);
-    document.querySelectorAll("[data-i18n]").forEach((el) => {
-      el.textContent = window.t(el.dataset.i18n, lang);
-    });
+    const dwl = settings.dark_mode_whitelist || [];
+    const dbox = document.getElementById("darkWhitelistBox");
+    dbox.innerHTML = dwl.length ? "" : "Aucune exclusion.";
+    for (const domain of dwl) {
+      const item = document.createElement("div");
+      item.className = "wl-item";
+      item.innerHTML = `<span></span><button class="btn" style="height:26px;padding:0 10px;font-size:12px;">×</button>`;
+      item.querySelector("span").textContent = domain;
+      item.querySelector("button").addEventListener("click", () => send("toggle_dark_whitelist", { domain }));
+      dbox.appendChild(item);
+    }
+    const spBox = document.getElementById("sitePermsBox");
+    const entries = Object.entries(settings.site_permissions || {});
+    spBox.innerHTML = entries.length ? "" : "Aucune permission personnalisée enregistrée.";
+    for (const [dom, p] of entries) {
+      const item = document.createElement("div");
+      item.className = "wl-item";
+      const summary = Object.entries(p).filter(([, v]) => v && v !== "ask").map(([k, v]) => `${k}:${v}`).join(", ") || "Défaut";
+      item.textContent = `${dom} — ${summary}`;
+      spBox.appendChild(item);
+    }
   }
 
   function syncUi() {
     window.STRYX_BRAND.applyAccent(settings.accent_color || "#ffffff");
-    applyI18n();
     document.getElementById("optLanguage").value = settings.language || "fr";
     document.getElementById("optEngine").value = settings.search_engine || "google";
     document.getElementById("optSleep").value = String(settings.sleep_after_minutes ?? 5);
     document.getElementById("optUnload").value = String(settings.unload_after_minutes ?? 30);
-    const tl = document.getElementById("optTrackerLevel");
-    if (tl) tl.value = settings.tracker_level || "balanced";
+    document.getElementById("optTrackerLevel").value = settings.tracker_level || "balanced";
     document.getElementById("clrOptHistory").classList.toggle("on", !!clearOpts.history);
     document.getElementById("clrOptCookies").classList.toggle("on", !!clearOpts.cookies);
     document.getElementById("clrOptCache").classList.toggle("on", !!clearOpts.cache);
-
     document.querySelectorAll(".toggle[data-key]").forEach((btn) => {
       const val = !!settings[btn.dataset.key];
       btn.setAttribute("aria-checked", String(val));
       btn.classList.toggle("on", val);
     });
-
+    const toast = document.getElementById("statusToast");
+    if (meta.lastStatusMsg) {
+      toast.textContent = meta.lastStatusMsg;
+      toast.classList.remove("hidden");
+    } else {
+      toast.classList.add("hidden");
+    }
     renderSwatches();
     renderSounds();
     renderThemes();
+    renderAccountAndImport();
+    renderExtensions();
+    renderBookmarksManager();
+    renderHistoryManager();
     renderPerf();
-    renderPrivacy();
-    renderGoogleServices();
+    renderPrivacyAndDark();
     updateStudio();
   }
 
@@ -489,57 +544,58 @@
     if (Array.isArray(data.userSounds)) userSounds = data.userSounds;
     if (data.settings) settings = data.settings;
     if (data.tabs) meta.tabs = data.tabs;
+    if (Array.isArray(data.bookmarks)) meta.bookmarks = data.bookmarks;
+    if (Array.isArray(data.history)) meta.history = data.history;
     if (data.perf) meta.perf = data.perf;
     if (typeof data.totalBlocked === "number") meta.totalBlocked = data.totalBlocked;
+    if (Array.isArray(data.detectedBrowsers)) meta.detectedBrowsers = data.detectedBrowsers;
+    if (Array.isArray(data.detectedExtensions)) meta.detectedExtensions = data.detectedExtensions;
+    if (data.lastImportReport !== undefined) meta.lastImportReport = data.lastImportReport;
+    if (data.lastStatusMsg !== undefined) meta.lastStatusMsg = data.lastStatusMsg;
     syncUi();
   };
 
-  // Wire controls
+  // Wire buttons
   document.getElementById("homeBtn").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
-  document.getElementById("optLanguage").addEventListener("change", (e) => {
-    settings.language = e.target.value;
-    syncUi();
-    send("update_settings", { patch: { language: e.target.value } });
-  });
-  document.getElementById("optEngine").addEventListener("change", (e) => {
-    send("update_settings", { patch: { search_engine: e.target.value } });
-  });
-  document.getElementById("optSleep").addEventListener("change", (e) => {
-    send("update_settings", { patch: { sleep_after_minutes: parseInt(e.target.value, 10) } });
-  });
-  document.getElementById("optUnload").addEventListener("change", (e) => {
-    send("update_settings", { patch: { unload_after_minutes: parseInt(e.target.value, 10) } });
-  });
+  document.getElementById("optLanguage").addEventListener("change", (e) => { settings.language = e.target.value; syncUi(); send("update_settings", { patch: { language: e.target.value } }); });
+  document.getElementById("optEngine").addEventListener("change", (e) => send("update_settings", { patch: { search_engine: e.target.value } }));
+  document.getElementById("optSleep").addEventListener("change", (e) => send("update_settings", { patch: { sleep_after_minutes: parseInt(e.target.value, 10) } }));
+  document.getElementById("optUnload").addEventListener("change", (e) => send("update_settings", { patch: { unload_after_minutes: parseInt(e.target.value, 10) } }));
   document.getElementById("defaultBrowserBtn").addEventListener("click", () => send("open_default_browser_settings"));
-  document.getElementById("relaunchWizardBtn").addEventListener("click", () => {
-    send("relaunch_onboarding");
-  });
-  document.getElementById("googleSignInBtn").addEventListener("click", () => {
-    send("new_tab", { url: "https://accounts.google.com" });
-  });
-  document.getElementById("optTrackerLevel").addEventListener("change", (e) => {
-    settings.tracker_level = e.target.value;
-    send("update_settings", { patch: { tracker_level: e.target.value } });
-  });
+  document.getElementById("relaunchWizardBtn").addEventListener("click", () => send("relaunch_onboarding"));
+  document.getElementById("optTrackerLevel").addEventListener("change", (e) => { settings.tracker_level = e.target.value; send("update_settings", { patch: { tracker_level: e.target.value } }); });
   document.getElementById("unloadNowBtn").addEventListener("click", () => send("unload_inactive_tabs"));
+  document.getElementById("sleepNowBtn").addEventListener("click", () => send("sleep_inactive_tabs"));
   document.getElementById("clrOptHistory").addEventListener("click", (e) => { clearOpts.history = !clearOpts.history; e.currentTarget.classList.toggle("on", clearOpts.history); });
   document.getElementById("clrOptCookies").addEventListener("click", (e) => { clearOpts.cookies = !clearOpts.cookies; e.currentTarget.classList.toggle("on", clearOpts.cookies); });
   document.getElementById("clrOptCache").addEventListener("click", (e) => { clearOpts.cache = !clearOpts.cache; e.currentTarget.classList.toggle("on", clearOpts.cache); });
-  document.getElementById("clearSelectedBtn").addEventListener("click", () => {
-    send("clear_browsing_data", { history: clearOpts.history, cookies: clearOpts.cookies, cache: clearOpts.cache });
-  });
+  document.getElementById("clearSelectedBtn").addEventListener("click", () => send("clear_browsing_data", { history: clearOpts.history, cookies: clearOpts.cookies, cache: clearOpts.cache }));
+  document.getElementById("clearWhitelistBtn").addEventListener("click", () => send("update_settings", { patch: { adblock_whitelist: [] } }));
+  document.getElementById("clearDarkWlBtn").addEventListener("click", () => send("update_settings", { patch: { dark_mode_whitelist: [] } }));
   document.getElementById("addSoundBtn").addEventListener("click", () => send("pick_custom_sound"));
-  document.getElementById("testSoundBtn").addEventListener("click", () => {
-    ambientAudio.preview(settings.ambient_sound_id || "cosmos-drift", typeof settings.ambient_volume === "number" ? settings.ambient_volume : 0.35, 4000);
-  });
+  document.getElementById("testSoundBtn").addEventListener("click", () => ambientAudio.preview(settings.ambient_sound_id || "cosmos-drift", typeof settings.ambient_volume === "number" ? settings.ambient_volume : 0.30, 4000));
   document.getElementById("ambientVolSlider").addEventListener("input", (e) => {
     const v = Number(e.target.value) / 100;
     settings.ambient_volume = v;
     document.getElementById("ambientVolLabel").textContent = `${e.target.value}%`;
     send("update_settings", { patch: { ambient_volume: v } });
   });
-  document.getElementById("sleepNowBtn").addEventListener("click", () => send("sleep_inactive_tabs"));
-  document.getElementById("clearWhitelistBtn").addEventListener("click", () => send("update_settings", { patch: { adblock_whitelist: [] } }));
+
+  // Account, Sync, Extensions & Managers
+  document.getElementById("btnSignGoogle").addEventListener("click", () => send("account_signin", { provider: "google" }));
+  document.getElementById("btnSignOutlook").addEventListener("click", () => send("account_signin", { provider: "outlook" }));
+  document.getElementById("btnSignOut").addEventListener("click", () => send("account_signout"));
+  document.getElementById("btnSyncFolder").addEventListener("click", () => send("pick_sync_folder"));
+  document.getElementById("btnSyncNow").addEventListener("click", () => send("sync_now"));
+  document.getElementById("btnExportJson").addEventListener("click", () => send("export_sync_bundle"));
+  document.getElementById("btnImportJson").addEventListener("click", () => send("import_sync_bundle"));
+  document.getElementById("btnInstallExtFolder").addEventListener("click", () => send("install_extension_folder"));
+  document.getElementById("btnOpenChromeStore").addEventListener("click", () => send("new_tab", { url: "https://chromewebstore.google.com/" }));
+  document.getElementById("btnOpenEdgeStore").addEventListener("click", () => send("new_tab", { url: "https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home" }));
+  document.getElementById("bmSearch").addEventListener("input", renderBookmarksManager);
+  document.getElementById("histSearch").addEventListener("input", renderHistoryManager);
+  document.getElementById("bmImportShortcut").addEventListener("click", () => setActiveTab("account"));
+  document.getElementById("histClearBtn").addEventListener("click", () => send("clear_history"));
 
   document.querySelectorAll(".toggle[data-key]").forEach((btn) => {
     btn.addEventListener("click", () => {

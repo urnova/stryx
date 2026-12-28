@@ -1,443 +1,502 @@
 (function () {
   const send = window.STRYX_BRAND.send;
-  const spTitle = document.getElementById("spTitle");
-  const spBody = document.getElementById("spBody");
-
+  const shell = document.getElementById("popShell");
+  const head = document.getElementById("spHead");
+  const titleEl = document.getElementById("spTitle");
+  const bodyEl = document.getElementById("spBody");
+  const footEl = document.getElementById("spFoot");
   document.getElementById("spClose").addEventListener("click", () => send("close_panel"));
 
-  let state = {
-    mode: "menu",
-    settings: {},
-    bookmarks: [],
-    history: [],
-    downloads: [],
-    readingList: [],
-    tabs: [],
-    groups: [],
-    activeTabId: 0,
-    activeDomain: "",
-    activeBlocked: 0,
-    totalBlocked: 0,
-    version: "0.4.0"
+  let state = null;
+  let lastMode = null;
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") send("close_panel");
+  });
+
+  window.__stryxPanelClosing = function () {
+    shell.classList.add("closing");
   };
 
-  function makeToggle(label, key) {
-    const row = document.createElement("div");
-    row.className = "sp-row";
-    const on = !!state.settings[key];
-    row.innerHTML = `<span>${label}</span><button class="toggle${on ? " on" : ""}" aria-checked="${on}"></button>`;
-    const btn = row.querySelector(".toggle");
-    btn.addEventListener("click", () => {
-      const next = !state.settings[key];
-      state.settings[key] = next;
-      btn.classList.toggle("on", next);
-      btn.setAttribute("aria-checked", String(next));
-      send("update_settings", { patch: { [key]: next } });
-    });
-    return row;
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
   }
 
-  function renderCommands() {
-    spTitle.textContent = "Commande rapide";
-    const input = document.createElement("input");
-    input.className = "sp-cmd-input";
-    input.type = "text";
-    input.placeholder = "Saisissez une commande, un onglet ou une adresse";
-    spBody.appendChild(input);
-
-    const list = document.createElement("div");
-    list.className = "sp-cmd-list";
-    spBody.appendChild(list);
-
-    const baseCommands = [
-      { label: "Nouvel onglet", kbd: "Ctrl+T", icon: "+", run: () => send("new_tab", { url: "stryx://newtab" }) },
-      { label: "Nouvel onglet privé", kbd: "Ctrl+Shift+N", icon: "◐", run: () => send("new_tab", { url: "stryx://newtab", incognito: true }) },
-      { label: "Gérer les onglets", kbd: "", icon: "❐", run: () => send("toggle_panel", { mode: "tabs" }) },
-      { label: "À lire plus tard", kbd: "", icon: "▤", run: () => send("toggle_panel", { mode: "reading" }) },
-      { label: "Favoris", kbd: "Ctrl+D", icon: "★", run: () => send("toggle_panel", { mode: "bookmarks" }) },
-      { label: "Historique", kbd: "Ctrl+H", icon: "↺", run: () => send("toggle_panel", { mode: "history" }) },
-      { label: "Téléchargements", kbd: "Ctrl+J", icon: "↓", run: () => send("toggle_panel", { mode: "downloads" }) },
-      { label: "Notes", kbd: "", icon: "✎", run: () => send("toggle_panel", { mode: "notes" }) },
-      { label: "Compte Google", kbd: "", icon: "G", run: () => send("toggle_panel", { mode: "google" }) },
-      { label: "Vue partagée", kbd: "", icon: "◧", run: () => { send("toggle_split_view"); send("close_panel"); } },
-      { label: "Mode lecture", kbd: "", icon: "☰", run: () => { send("toggle_reader_mode"); send("close_panel"); } },
-      { label: "Paramètres", kbd: "", icon: "⚙", run: () => { send("navigate", { input: "stryx://settings" }); send("close_panel"); } },
-      { label: "Thèmes & Studio", kbd: "", icon: "✦", run: () => { send("navigate", { input: "stryx://settings#themes" }); send("close_panel"); } },
-      { label: "Performances", kbd: "", icon: "◔", run: () => { send("navigate", { input: "stryx://settings#perf" }); send("close_panel"); } },
-      { label: "Confidentialité", kbd: "", icon: "🛡", run: () => { send("navigate", { input: "stryx://settings#privacy" }); send("close_panel"); } },
-      { label: "Mises à jour", kbd: "", icon: "↻", run: () => { send("navigate", { input: "stryx://updates" }); send("close_panel"); } },
-      { label: "Relancer l'assistant de configuration", kbd: "", icon: "↺", run: () => { send("relaunch_onboarding"); send("close_panel"); } },
-      { label: "DevTools", kbd: "F12", icon: "<>", run: () => { send("toggle_devtools"); send("close_panel"); } }
-    ];
-
-    let selectedIdx = 0;
-    let visible = [];
-
-    function draw() {
-      const q = input.value.trim().toLowerCase();
-      list.innerHTML = "";
-      visible = [];
-
-      const matchingCmds = baseCommands.filter((c) => !q || c.label.toLowerCase().includes(q));
-      const matchingTabs = (state.tabs || []).filter((t) =>
-        q && ((t.title || "").toLowerCase().includes(q) || (t.displayUrl || "").toLowerCase().includes(q))
-      ).map((t) => ({
-        label: `Onglet : ${t.title || t.displayUrl}`,
-        kbd: t.sleeping ? "En veille" : "Aller",
-        icon: "→",
-        run: () => { send("switch_tab", { tabId: t.id }); send("close_panel"); }
-      }));
-
-      visible = [...matchingCmds, ...matchingTabs];
-      if (q && visible.length === 0) {
-        visible.push({
-          label: `Ouvrir / Rechercher « ${input.value.trim()} »`,
-          kbd: "Entrée",
-          icon: "⌕",
-          run: () => { send("navigate", { input: input.value.trim() }); send("close_panel"); }
-        });
-      }
-      if (selectedIdx >= visible.length) selectedIdx = 0;
-
-      visible.forEach((it, idx) => {
-        const b = document.createElement("button");
-        b.className = `sp-cmd-item${idx === selectedIdx ? " selected" : ""}`;
-        b.innerHTML = `<span class="sp-cmd-ic">${it.icon}</span><span class="sp-cmd-lbl"></span>${it.kbd ? `<kbd>${it.kbd}</kbd>` : ""}`;
-        b.querySelector(".sp-cmd-lbl").textContent = it.label;
-        b.addEventListener("click", it.run);
-        list.appendChild(b);
-      });
-    }
-
-    input.addEventListener("input", () => { selectedIdx = 0; draw(); });
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown") { e.preventDefault(); selectedIdx = (selectedIdx + 1) % Math.max(1, visible.length); draw(); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); selectedIdx = (selectedIdx - 1 + Math.max(1, visible.length)) % Math.max(1, visible.length); draw(); }
-      else if (e.key === "Enter" && visible[selectedIdx]) { e.preventDefault(); visible[selectedIdx].run(); }
-      else if (e.key === "Escape") { send("close_panel"); }
-    });
-
-    draw();
-    setTimeout(() => input.focus(), 20);
+  function menuBtn(ic, label, kbd, onClick, danger) {
+    const b = el("button", "sp-menu-btn" + (danger ? " danger" : ""));
+    const left = el("span", "left");
+    left.appendChild(el("span", "ic", ic));
+    left.appendChild(el("span", "", label));
+    b.appendChild(left);
+    if (kbd) b.appendChild(el("kbd", "", kbd));
+    b.addEventListener("click", onClick);
+    return b;
   }
 
-  function renderTabsManager() {
-    spTitle.textContent = `Gérer les onglets (${(state.tabs || []).length})`;
-    const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;gap:6px;";
-    const addTab = document.createElement("button");
-    addTab.className = "btn btn-primary";
-    addTab.style.flex = "1";
-    addTab.textContent = "+ Nouvel onglet";
-    addTab.onclick = () => send("new_tab", { url: "stryx://newtab" });
-    const sleepAll = document.createElement("button");
-    sleepAll.className = "btn";
-    sleepAll.textContent = "Veille";
-    sleepAll.onclick = () => send("sleep_inactive_tabs");
-    actions.append(addTab, sleepAll);
-    spBody.appendChild(actions);
-
-    const grpRow = document.createElement("div");
-    grpRow.style.cssText = "display:flex;gap:6px;";
-    const grpIn = document.createElement("input");
-    grpIn.className = "sp-cmd-input";
-    grpIn.style.flex = "1";
-    grpIn.placeholder = "Nouveau groupe (ex: Travail)";
-    const grpBtn = document.createElement("button");
-    grpBtn.className = "btn";
-    grpBtn.textContent = "+";
-    grpBtn.title = "Créer un groupe";
-    const colors = ["#7aa2ff", "#6ee7b7", "#a78bfa", "#f472b6", "#fbbf24"];
-    grpBtn.onclick = () => {
-      const name = grpIn.value.trim();
-      if (!name) return;
-      const color = colors[(state.groups || []).length % colors.length];
-      send("create_tab_group", { name, color, tabId: state.activeTabId });
-      grpIn.value = "";
-    };
-    grpRow.append(grpIn, grpBtn);
-    spBody.appendChild(grpRow);
-
-    for (const tab of state.tabs || []) {
-      const el = document.createElement("div");
-      el.className = `sp-item${tab.id === state.activeTabId ? " sp-active-tab" : ""}`;
-      const g = (state.groups || []).find((x) => x.id === tab.groupId);
-      if (g) el.style.borderLeft = `3px solid ${g.color}`;
-      el.innerHTML = `<div class="sp-item-main"><strong></strong><small></small></div>
-        <button class="sp-mini-act pin-btn" title="Épingler">${tab.pinned ? "◆" : "◇"}</button>
-        <button class="sp-del" title="Fermer">×</button>`;
-      el.querySelector("strong").textContent = (tab.pinned ? "📌 " : "") + (tab.title || tab.displayUrl);
-      el.querySelector("small").textContent = `${tab.unloaded ? "Hors mémoire" : tab.sleeping ? "En veille" : "Actif"} • ${tab.displayUrl}`;
-      el.addEventListener("click", (e) => {
-        if (e.target.closest(".sp-del, .pin-btn")) return;
-        send("switch_tab", { tabId: tab.id });
-      });
-      el.querySelector(".pin-btn").addEventListener("click", (e) => {
-        e.stopPropagation();
-        send("toggle_pin_tab", { tabId: tab.id });
-      });
-      el.querySelector(".sp-del").addEventListener("click", (e) => {
-        e.stopPropagation();
-        send("close_tab", { tabId: tab.id });
-      });
-      spBody.appendChild(el);
-    }
-  }
-
-  function renderNotes() {
-    spTitle.textContent = "Notes rapides";
-    const info = document.createElement("div");
-    info.style.cssText = "font-size:11.5px;color:var(--text-muted);";
-    info.textContent = "Sauvegardées localement et automatiquement dans votre profil STRYX.";
-    const ta = document.createElement("textarea");
-    ta.className = "sp-notes-area";
-    ta.placeholder = "Idées, liens, rappels…";
-    ta.value = (state.settings && state.settings.notes) || "";
-    let timer = null;
-    ta.addEventListener("input", () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => send("save_notes", { text: ta.value }), 350);
-    });
-    spBody.append(info, ta);
-    setTimeout(() => ta.focus(), 20);
-  }
-
-  function renderReading() {
-    spTitle.textContent = "À lire plus tard";
-    const addBtn = document.createElement("button");
-    addBtn.className = "btn btn-primary";
-    addBtn.textContent = "+ Sauvegarder la page active";
-    addBtn.onclick = () => send("add_reading_item");
-    spBody.appendChild(addBtn);
-
-    const list = state.readingList || [];
-    if (!list.length) {
-      const empty = document.createElement("div");
-      empty.className = "sp-empty";
-      empty.textContent = "Aucun article sauvegardé.";
-      spBody.appendChild(empty);
+  function setFooter(buttons) {
+    footEl.innerHTML = "";
+    if (!buttons || !buttons.length) {
+      footEl.classList.add("hidden");
       return;
     }
-    for (const item of list) {
-      const el = document.createElement("div");
-      el.className = "sp-item";
-      el.style.opacity = item.read ? "0.55" : "1";
-      el.innerHTML = `<button class="sp-mini-act chk-btn" title="Lu">${item.read ? "✓" : "○"}</button>
-        <div class="sp-item-main"><strong></strong><small></small></div>
-        <button class="sp-del">×</button>`;
-      el.querySelector("strong").textContent = item.title || item.url;
-      el.querySelector("small").textContent = item.url;
-      el.addEventListener("click", (e) => {
-        if (e.target.closest(".chk-btn, .sp-del")) return;
-        send("navigate", { input: item.url });
-      });
-      el.querySelector(".chk-btn").addEventListener("click", (e) => {
-        e.stopPropagation();
-        send("toggle_reading_read", { url: item.url });
-      });
-      el.querySelector(".sp-del").addEventListener("click", (e) => {
-        e.stopPropagation();
-        send("remove_reading_item", { url: item.url });
-      });
-      spBody.appendChild(el);
+    footEl.classList.remove("hidden");
+    for (const def of buttons) {
+      const btn = el("button", "sp-foot-btn", def.label);
+      btn.addEventListener("click", def.onClick);
+      footEl.appendChild(btn);
     }
-  }
-
-  function renderGoogleHub() {
-    spTitle.textContent = "Compte Google";
-    const hero = document.createElement("div");
-    hero.className = "sp-shield-hero";
-    hero.innerHTML = `
-      <div style="font-size:26px;font-weight:800;letter-spacing:-0.02em;color:#fff;">G</div>
-      <div style="font-size:13.5px;font-weight:600;margin-top:4px;">Espace Google connecté</div>
-      <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">Votre session Google reste stockée localement et chiffrée par Windows (WebView2).</div>
-    `;
-    const signIn = document.createElement("button");
-    signIn.className = "btn btn-primary";
-    signIn.textContent = "Se connecter / Gérer le compte Google";
-    signIn.onclick = () => { send("navigate", { input: "https://accounts.google.com" }); send("close_panel"); };
-    spBody.append(hero, signIn);
-
-    const grid = document.createElement("div");
-    grid.className = "sp-google-grid";
-    for (const s of window.STRYX_BRAND.googleServices || []) {
-      const b = document.createElement("button");
-      b.className = "sp-google-tile";
-      b.innerHTML = `<span class="sp-g-ic">${s.icon}</span><span>${s.name}</span>`;
-      b.title = s.desc;
-      b.onclick = () => { send("new_tab", { url: s.url }); send("close_panel"); };
-      grid.appendChild(b);
-    }
-    spBody.appendChild(grid);
   }
 
   function render() {
-    const lang = (state.settings && state.settings.language) || "fr";
-    window.__STRYX_LANG = lang;
-    window.STRYX_BRAND.applyAccent((state.settings && state.settings.accent_color) || "#ffffff");
-    spBody.innerHTML = "";
-
+    if (!state) return;
     const mode = state.mode || "menu";
-    if (mode === "commands") return renderCommands();
-    if (mode === "tabs") return renderTabsManager();
-    if (mode === "notes") return renderNotes();
-    if (mode === "reading") return renderReading();
-    if (mode === "google") return renderGoogleHub();
+    const s = state.settings || {};
+    window.STRYX_BRAND.applyAccent(s.accent_color || "#ffffff");
+
+    // Re-trigger smooth entrance when switching popover mode
+    shell.classList.remove("closing");
+    const isCtx = mode === "context" || mode === "tab_context";
+    shell.classList.toggle("context-mode", isCtx);
+    head.style.display = isCtx ? "none" : "flex";
+    bodyEl.classList.toggle("compact", isCtx || mode === "menu");
+    if (mode !== lastMode) {
+      shell.style.animation = "none";
+      void shell.offsetWidth;
+      shell.style.animation = "";
+      lastMode = mode;
+    }
+
+    bodyEl.innerHTML = "";
+    setFooter([]);
+
+    if (mode === "menu") {
+      titleEl.textContent = "STRYX";
+      bodyEl.appendChild(menuBtn("＋", "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
+      bodyEl.appendChild(menuBtn("◐", "Nouvel onglet privé", "Ctrl+Shift+N", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
+      bodyEl.appendChild(menuBtn("↺", "Rouvrir onglet fermé", "Ctrl+Shift+T", () => { send("reopen_closed_tab"); send("close_panel"); }));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn("★", "Favoris", "", () => send("toggle_panel", { mode: "bookmarks" })));
+      bodyEl.appendChild(menuBtn("◷", "Historique", "Ctrl+H", () => send("toggle_panel", { mode: "history" })));
+      bodyEl.appendChild(menuBtn("↓", "Téléchargements", "Ctrl+J", () => send("toggle_panel", { mode: "downloads" })));
+      bodyEl.appendChild(menuBtn("▤", "Liste de lecture", "", () => send("toggle_panel", { mode: "reading" })));
+      bodyEl.appendChild(menuBtn("✎", "Notes rapides", "", () => send("toggle_panel", { mode: "notes" })));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn("🧩", "Extensions (Chrome & Edge)", "", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })));
+      bodyEl.appendChild(menuBtn(s.universal_dark_mode ? "☀" : "☾", s.universal_dark_mode ? "Désactiver mode sombre" : "Activer mode sombre", "", () => {
+        send("update_settings", { patch: { universal_dark_mode: !s.universal_dark_mode } });
+      }));
+      bodyEl.appendChild(menuBtn("◫", "Vue partagée", "", () => send("toggle_split_view")));
+      bodyEl.appendChild(menuBtn("🖨", "Imprimer", "Ctrl+P", () => send("print_page")));
+      bodyEl.appendChild(menuBtn("⌘", "Commande rapide", "Ctrl+K", () => send("toggle_panel", { mode: "commands" })));
+      bodyEl.appendChild(menuBtn("‹/›", "Outils développeur", "F12", () => send("toggle_devtools")));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn("⚙", "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+      setFooter([
+        { label: `STRYX v${state.version || "0.5.0"}`, onClick: () => send("new_or_focus_internal", { url: "stryx://updates" }) },
+        { label: "Assistant", onClick: () => send("relaunch_onboarding") }
+      ]);
+      return;
+    }
+
+    if (mode === "siteinfo") {
+      const url = state.activeUrl || "";
+      const dom = state.activeDomain || "stryx://";
+      const isInternal = url.startsWith("http://stryx.localhost") || url.startsWith("stryx://");
+      const isHttps = url.startsWith("https://");
+      titleEl.textContent = "Infos du site";
+
+      const hero = el("div", "sp-hero-card");
+      hero.appendChild(el("strong", "", isInternal ? "Page interne STRYX" : dom || "Site web"));
+      hero.appendChild(el("small", "", isInternal
+        ? "Intégrée localement au moteur natif STRYX."
+        : isHttps
+          ? "🔒 Connexion sécurisée (HTTPS). Vos échanges sont chiffrés."
+          : "⚠ Connexion non sécurisée (HTTP). Évitez d'y saisir des mots de passe."));
+      bodyEl.appendChild(hero);
+
+      if (!isInternal && dom) {
+        const abWl = (s.adblock_whitelist || []).some((d) => d.toLowerCase() === dom.toLowerCase());
+        const dkWl = (s.dark_mode_whitelist || []).some((d) => d.toLowerCase() === dom.toLowerCase());
+
+        const rowShield = el("div", "sp-row");
+        rowShield.appendChild(el("span", "", `Bouclier (${state.activeBlocked || 0} bloqués)`));
+        const bSh = el("button", "sp-foot-btn", abWl ? "En pause" : "Actif");
+        bSh.style.flex = "0 0 auto"; bSh.style.padding = "0 10px"; bSh.style.height = "26px";
+        bSh.addEventListener("click", () => send("toggle_adblock_whitelist", { domain: dom }));
+        rowShield.appendChild(bSh);
+        bodyEl.appendChild(rowShield);
+
+        const rowDark = el("div", "sp-row");
+        rowDark.appendChild(el("span", "", "Thème sombre sur ce site"));
+        const bDk = el("button", "sp-foot-btn", dkWl ? "Exclu" : (s.universal_dark_mode ? "Actif" : "Auto"));
+        bDk.style.flex = "0 0 auto"; bDk.style.padding = "0 10px"; bDk.style.height = "26px";
+        bDk.addEventListener("click", () => send("toggle_dark_whitelist", { domain: dom }));
+        rowDark.appendChild(bDk);
+        bodyEl.appendChild(rowDark);
+
+        bodyEl.appendChild(el("div", "sp-section-label", "Permissions pour ce site"));
+        const sitePerms = (s.site_permissions && s.site_permissions[dom.toLowerCase()]) || {};
+        const defs = [
+          ["camera", "Caméra"],
+          ["mic", "Microphone"],
+          ["location", "Localisation"],
+          ["notifications", "Notifications"],
+          ["clipboard", "Presse-papiers"]
+        ];
+        for (const [key, label] of defs) {
+          const r = el("div", "sp-row");
+          r.appendChild(el("span", "", label));
+          const sel = el("select", "sp-select");
+          for (const [val, txt] of [["ask", "Demander"], ["allow", "Autoriser"], ["deny", "Bloquer"]]) {
+            const opt = el("option", "", txt);
+            opt.value = val;
+            if ((sitePerms[key] || "ask") === val) opt.selected = true;
+            sel.appendChild(opt);
+          }
+          sel.addEventListener("change", () => send("set_site_permission", { domain: dom, perm: key, value: sel.value }));
+          r.appendChild(sel);
+          bodyEl.appendChild(r);
+        }
+
+        setFooter([
+          { label: "Cookies & Cache", onClick: () => { send("clear_site_data"); send("reload"); } },
+          { label: "Confidentialité", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#privacy" }) }
+        ]);
+      } else {
+        setFooter([{ label: "Ouvrir Paramètres", onClick: () => send("new_or_focus_internal", { url: "stryx://settings" }) }]);
+      }
+      return;
+    }
+
+    if (mode === "shield") {
+      titleEl.textContent = "Bouclier STRYX";
+      const dom = state.activeDomain || "";
+      const hero = el("div", "sp-hero-card");
+      hero.style.textAlign = "center";
+      hero.appendChild(el("div", "sp-shield-num", String(state.activeBlocked || 0)));
+      hero.appendChild(el("strong", "", `Total session : ${state.totalBlocked || 0} bloqués`));
+      hero.appendChild(el("small", "", dom && dom !== "stryx.localhost" ? dom : "Protection native active"));
+      bodyEl.appendChild(hero);
+
+      bodyEl.appendChild(el("div", "sp-section-label", "Niveau de blocage"));
+      const tiers = el("div", "sp-tiers");
+      for (const [lv, lbl] of [["off", "Off"], ["basic", "Basique"], ["balanced", "Équilibré"], ["strict", "Strict"]]) {
+        const b = el("button", "sp-tier" + ((s.tracker_level || "balanced") === lv ? " active" : ""), lbl);
+        b.addEventListener("click", () => send("update_settings", { patch: { tracker_level: lv } }));
+        tiers.appendChild(b);
+      }
+      bodyEl.appendChild(tiers);
+
+      if (dom && dom !== "stryx.localhost") {
+        const wl = (s.adblock_whitelist || []).some((d) => d.toLowerCase() === dom.toLowerCase());
+        const r = el("div", "sp-row");
+        r.appendChild(el("span", "", wl ? "Bouclier en pause ici" : "Bouclier actif ici"));
+        const bt = el("button", "sp-foot-btn", wl ? "Réactiver" : "Mettre en pause");
+        bt.style.flex = "0 0 auto"; bt.style.padding = "0 10px"; bt.style.height = "26px";
+        bt.addEventListener("click", () => send("toggle_adblock_whitelist", { domain: dom }));
+        r.appendChild(bt);
+        bodyEl.appendChild(r);
+      }
+
+      setFooter([{ label: "Gérer dans Paramètres", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#privacy" }) }]);
+      return;
+    }
+
+    if (mode === "account") {
+      titleEl.textContent = "Compte & Sync";
+      const card = el("div", "sp-account-card");
+      if (s.account_provider) {
+        const label = s.account_provider === "outlook" ? "Compte Microsoft Outlook" : "Compte Google";
+        card.appendChild(el("span", "sp-badge-ok", `● Connecté (${label})`));
+        card.appendChild(el("strong", "", s.account_email || "Session active dans le navigateur"));
+        card.appendChild(el("small", "", s.last_sync_at ? `Dernière sync dossier : ${new Date(s.last_sync_at).toLocaleString("fr-FR")}` : "Aucune sauvegarde dossier exécutée."));
+        const btns = el("div", "sp-btn-row");
+        const bOut = el("button", "sp-foot-btn", "Se déconnecter");
+        bOut.addEventListener("click", () => send("account_signout"));
+        const bSync = el("button", "sp-foot-btn", s.sync_folder ? "Synchroniser" : "Dossier Sync");
+        bSync.addEventListener("click", () => send(s.sync_folder ? "sync_now" : "pick_sync_folder"));
+        btns.appendChild(bSync); btns.appendChild(bOut);
+        card.appendChild(btns);
+      } else {
+        card.appendChild(el("strong", "", "Connecter un compte"));
+        card.appendChild(el("small", "", "Ouvre la connexion officielle directement dans STRYX (session persistante)."));
+        const bg = el("button", "sp-btn-primary", "Se connecter avec Google");
+        bg.addEventListener("click", () => send("account_signin", { provider: "google" }));
+        const bo = el("button", "sp-foot-btn", "Se connecter avec Outlook / Microsoft");
+        bo.addEventListener("click", () => send("account_signin", { provider: "outlook" }));
+        card.appendChild(bg); card.appendChild(bo);
+      }
+      bodyEl.appendChild(card);
+
+      bodyEl.appendChild(el("div", "sp-note-box", "Google bloque l'API propriétaire Chrome Sync aux navigateurs tiers. STRYX garde votre session Google/Outlook active partout et propose une vraie synchronisation locale/cloud (dossier OneDrive, Google Drive ou export JSON)."));
+
+      bodyEl.appendChild(el("div", "sp-section-label", "Services rapides"));
+      const grid = el("div", "sp-google-grid");
+      const apps = [
+        ["G", "Compte", "https://myaccount.google.com"],
+        ["M", "Gmail", "https://mail.google.com"],
+        ["D", "Drive", "https://drive.google.com"],
+        ["▶", "YouTube", "https://www.youtube.com"],
+        ["O", "Outlook", "https://outlook.live.com"],
+        ["C", "Agenda", "https://calendar.google.com"]
+      ];
+      for (const [ic, lbl, url] of apps) {
+        const t = el("button", "sp-google-tile");
+        t.appendChild(el("span", "sp-g-ic", ic));
+        t.appendChild(el("span", "", lbl));
+        t.addEventListener("click", () => send("navigate", { input: url }));
+        grid.appendChild(t);
+      }
+      bodyEl.appendChild(grid);
+
+      setFooter([
+        { label: "Exporter JSON", onClick: () => send("export_sync_bundle") },
+        { label: "Importer navigateur", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) }
+      ]);
+      return;
+    }
 
     if (mode === "bookmarks") {
-      spTitle.textContent = window.t("bookmarks", lang);
-      const addBtn = document.createElement("button");
-      addBtn.className = "btn btn-primary";
-      addBtn.textContent = lang === "en" ? "+ Bookmark current page" : "+ Ajouter la page active";
-      addBtn.addEventListener("click", () => send("toggle_bookmark"));
-      spBody.appendChild(addBtn);
-
-      if (!state.bookmarks.length) {
-        const empty = document.createElement("div");
-        empty.className = "sp-empty";
-        empty.textContent = lang === "en" ? "No bookmarks yet." : "Aucun favori pour le moment.";
-        spBody.appendChild(empty);
+      titleEl.textContent = "Favoris";
+      const list = state.bookmarks || [];
+      if (!list.length) {
+        bodyEl.appendChild(el("div", "sp-empty", "Aucun favori pour l'instant (Ctrl+D)."));
       } else {
-        for (const bm of state.bookmarks) {
-          const el = document.createElement("div");
-          el.className = "sp-item";
-          el.innerHTML = `<div class="sp-item-main"><strong></strong><small></small></div><button class="sp-del">×</button>`;
-          el.querySelector("strong").textContent = bm.title || bm.url;
-          el.querySelector("small").textContent = bm.url;
-          el.addEventListener("click", () => send("navigate", { input: bm.url }));
-          el.querySelector(".sp-del").addEventListener("click", (e) => {
-            e.stopPropagation();
-            send("remove_bookmark", { url: bm.url });
-          });
-          spBody.appendChild(el);
+        for (const b of list.slice(0, 40)) {
+          const item = el("div", "sp-item");
+          const main = el("div", "sp-item-main");
+          main.appendChild(el("strong", "", b.title || b.url));
+          main.appendChild(el("small", "", b.url));
+          item.appendChild(main);
+          const del = el("button", "sp-del", "×");
+          del.addEventListener("click", (e) => { e.stopPropagation(); send("remove_bookmark", { url: b.url }); });
+          item.appendChild(del);
+          item.addEventListener("click", () => send("navigate", { input: b.url }));
+          bodyEl.appendChild(item);
         }
       }
-    } else if (mode === "history") {
-      spTitle.textContent = window.t("history", lang);
-      const clr = document.createElement("button");
-      clr.className = "btn btn-danger";
-      clr.textContent = lang === "en" ? "Clear history" : "Effacer l'historique";
-      clr.addEventListener("click", () => send("clear_history"));
-      spBody.appendChild(clr);
+      setFooter([
+        { label: "Ajouter cette page", onClick: () => send("toggle_bookmark") },
+        { label: "Gérer les favoris", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#bookmarks" }) }
+      ]);
+      return;
+    }
 
-      if (!state.history.length) {
-        const empty = document.createElement("div");
-        empty.className = "sp-empty";
-        empty.textContent = lang === "en" ? "History is empty." : "Historique vide.";
-        spBody.appendChild(empty);
+    if (mode === "history") {
+      titleEl.textContent = "Historique";
+      const list = state.history || [];
+      if (!list.length) {
+        bodyEl.appendChild(el("div", "sp-empty", "Historique vide."));
       } else {
-        for (const item of state.history.slice(0, 120)) {
-          const el = document.createElement("div");
-          el.className = "sp-item";
-          el.innerHTML = `<div class="sp-item-main"><strong></strong><small></small></div>`;
-          el.querySelector("strong").textContent = item.title || item.url;
-          el.querySelector("small").textContent = item.url;
-          el.addEventListener("click", () => send("navigate", { input: item.url }));
-          spBody.appendChild(el);
+        for (const h of list.slice(0, 35)) {
+          const item = el("div", "sp-item");
+          const main = el("div", "sp-item-main");
+          main.appendChild(el("strong", "", h.title || h.url));
+          main.appendChild(el("small", "", h.url));
+          item.appendChild(main);
+          item.addEventListener("click", () => send("navigate", { input: h.url }));
+          bodyEl.appendChild(item);
         }
       }
-    } else if (mode === "downloads") {
-      spTitle.textContent = window.t("downloads", lang);
-      const clr = document.createElement("button");
-      clr.className = "btn";
-      clr.textContent = lang === "en" ? "Open Downloads folder" : "Ouvrir le dossier Téléchargements";
-      clr.addEventListener("click", () => send("open_downloads_folder"));
-      spBody.appendChild(clr);
+      setFooter([
+        { label: "Effacer", onClick: () => send("clear_history") },
+        { label: "Gérer l'historique", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#history" }) }
+      ]);
+      return;
+    }
 
-      if (!state.downloads.length) {
-        const empty = document.createElement("div");
-        empty.className = "sp-empty";
-        empty.textContent = lang === "en" ? "No downloads yet." : "Aucun téléchargement.";
-        spBody.appendChild(empty);
-      } else {
-        for (const dl of state.downloads) {
-          const el = document.createElement("div");
-          el.className = "sp-item";
-          el.innerHTML = `<div class="sp-item-main"><strong></strong><small></small></div>`;
-          el.querySelector("strong").textContent = dl.filename;
-          el.querySelector("small").textContent = `${dl.status} • ${dl.path}`;
-          el.addEventListener("click", () => send("open_path", { path: dl.path }));
-          spBody.appendChild(el);
-        }
+    if (mode === "downloads") {
+      titleEl.textContent = "Téléchargements";
+      const list = state.downloads || [];
+      if (!list.length) bodyEl.appendChild(el("div", "sp-empty", "Aucun téléchargement récent."));
+      for (const d of list.slice(0, 25)) {
+        const item = el("div", "sp-item");
+        const main = el("div", "sp-item-main");
+        main.appendChild(el("strong", "", d.filename));
+        main.appendChild(el("small", "", `${d.status} • ${d.path || d.url}`));
+        item.appendChild(main);
+        if (d.path) item.addEventListener("click", () => send("open_path", { path: d.path }));
+        bodyEl.appendChild(item);
       }
-    } else if (mode === "shield") {
-      spTitle.textContent = window.t("shield", lang);
-      const hero = document.createElement("div");
-      hero.className = "sp-shield-hero";
-      hero.innerHTML = `
-        <div class="sp-shield-num">${state.activeBlocked || 0}</div>
-        <div style="font-size:13px;font-weight:600;">Traceurs bloqués sur cet onglet</div>
-        <div style="font-size:12px;color:var(--text-muted);">${state.activeDomain || "stryx://"} • ${state.totalBlocked || 0} total</div>
-      `;
-      spBody.appendChild(hero);
+      setFooter([
+        { label: "Ouvrir le dossier", onClick: () => send("open_downloads_folder") },
+        { label: "Effacer liste", onClick: () => send("clear_downloads") }
+      ]);
+      return;
+    }
 
-      const levelRow = document.createElement("div");
-      levelRow.className = "sp-row";
-      levelRow.innerHTML = `<span>Protection</span><select class="select" style="min-width:118px;padding:4px 26px 4px 10px;">
-        <option value="strict">Strict</option>
-        <option value="balanced">Équilibré</option>
-        <option value="basic">Basique</option>
-        <option value="off">Désactivé</option>
-      </select>`;
-      const sel = levelRow.querySelector("select");
-      sel.value = (state.settings && state.settings.tracker_level) || "balanced";
-      sel.onchange = () => send("update_settings", { patch: { tracker_level: sel.value } });
-      spBody.appendChild(levelRow);
-
-      spBody.appendChild(makeToggle(window.t("httpsOnlyTitle", lang), "https_only"));
-
-      if (state.activeDomain && !state.activeDomain.includes("stryx")) {
-        const wl = state.settings.adblock_whitelist || [];
-        const isWhitelisted = wl.includes(state.activeDomain);
-        const btn = document.createElement("button");
-        btn.className = "btn";
-        btn.textContent = isWhitelisted
-          ? `Réactiver le bouclier sur ${state.activeDomain}`
-          : `Autoriser ce site (${state.activeDomain})`;
-        btn.addEventListener("click", () => send("toggle_adblock_whitelist", { domain: state.activeDomain }));
-        spBody.appendChild(btn);
+    if (mode === "reading") {
+      titleEl.textContent = "Liste de lecture";
+      const list = state.readingList || [];
+      if (!list.length) bodyEl.appendChild(el("div", "sp-empty", "Ajoutez des articles à lire plus tard."));
+      for (const r of list) {
+        const item = el("div", "sp-item");
+        const main = el("div", "sp-item-main");
+        const st = el("strong", "", r.title || r.url);
+        if (r.read) { st.style.opacity = "0.55"; st.style.textDecoration = "line-through"; }
+        main.appendChild(st);
+        main.appendChild(el("small", "", r.url));
+        item.appendChild(main);
+        const tog = el("button", "sp-mini-act", r.read ? "↺" : "✓");
+        tog.addEventListener("click", (e) => { e.stopPropagation(); send("toggle_reading_read", { url: r.url }); });
+        const del = el("button", "sp-del", "×");
+        del.addEventListener("click", (e) => { e.stopPropagation(); send("remove_reading_item", { url: r.url }); });
+        item.appendChild(tog); item.appendChild(del);
+        item.addEventListener("click", () => send("navigate", { input: r.url }));
+        bodyEl.appendChild(item);
       }
-    } else {
-      spTitle.textContent = `STRYX ${state.version || "0.4.0"}`;
-      const items = [
-        { label: "Nouvel onglet", kbd: "Ctrl+T", action: () => send("new_tab", { url: "stryx://newtab" }) },
-        { label: "Nouvel onglet privé", kbd: "Ctrl+Shift+N", action: () => send("new_tab", { url: "stryx://newtab", incognito: true }) },
-        { label: "Commande rapide", kbd: "Ctrl+K", action: () => send("toggle_panel", { mode: "commands" }) },
-        { label: "Gérer les onglets", kbd: "", action: () => send("toggle_panel", { mode: "tabs" }) },
-        { label: "Vue partagée", kbd: "", action: () => send("toggle_split_view") },
-        null,
-        { label: "Compte Google", kbd: "", action: () => send("toggle_panel", { mode: "google" }) },
-        { label: "À lire plus tard", kbd: "", action: () => send("toggle_panel", { mode: "reading" }) },
-        { label: "Notes rapides", kbd: "", action: () => send("toggle_panel", { mode: "notes" }) },
-        { label: "Favoris", kbd: "Ctrl+D", action: () => send("toggle_panel", { mode: "bookmarks" }) },
-        { label: "Historique", kbd: "Ctrl+H", action: () => send("toggle_panel", { mode: "history" }) },
-        { label: "Téléchargements", kbd: "Ctrl+J", action: () => send("toggle_panel", { mode: "downloads" }) },
-        null,
-        { label: "Thèmes & Studio", kbd: "", action: () => { send("navigate", { input: "stryx://settings#themes" }); send("close_panel"); } },
-        { label: "Performances", kbd: "", action: () => { send("navigate", { input: "stryx://settings#perf" }); send("close_panel"); } },
-        { label: "Confidentialité", kbd: "", action: () => { send("navigate", { input: "stryx://settings#privacy" }); send("close_panel"); } },
-        { label: "Paramètres", kbd: "", action: () => { send("navigate", { input: "stryx://settings" }); send("close_panel"); } },
-        { label: "Mises à jour", kbd: "", action: () => { send("navigate", { input: "stryx://updates" }); send("close_panel"); } },
-        { label: "DevTools", kbd: "F12", action: () => { send("toggle_devtools"); send("close_panel"); } }
+      setFooter([{ label: "+ Ajouter la page active", onClick: () => send("add_reading_item") }]);
+      return;
+    }
+
+    if (mode === "notes") {
+      titleEl.textContent = "Notes rapides";
+      const ta = el("textarea", "sp-notes-area");
+      ta.placeholder = "Écrivez vos idées, liens ou rappels (sauvegardés automatiquement)...";
+      ta.value = s.notes || "";
+      let timer = null;
+      ta.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => send("save_notes", { text: ta.value }), 300);
+      });
+      bodyEl.appendChild(ta);
+      return;
+    }
+
+    if (mode === "tabs") {
+      titleEl.textContent = `Onglets (${(state.tabs || []).length})`;
+      for (const t of state.tabs || []) {
+        const item = el("div", "sp-item" + (t.id === state.activeTabId ? " sp-active-tab" : ""));
+        const main = el("div", "sp-item-main");
+        main.appendChild(el("strong", "", (t.pinned ? "📌 " : "") + (t.title || t.displayUrl)));
+        main.appendChild(el("small", "", (t.sleeping ? "En veille • " : "") + (t.displayUrl || "")));
+        item.appendChild(main);
+        const pin = el("button", "sp-mini-act", t.pinned ? "∘" : "📌");
+        pin.title = t.pinned ? "Désépingler" : "Épingler";
+        pin.addEventListener("click", (e) => { e.stopPropagation(); send("toggle_pin_tab", { tabId: t.id }); });
+        const cl = el("button", "sp-del", "×");
+        cl.addEventListener("click", (e) => { e.stopPropagation(); send("close_tab", { tabId: t.id }); });
+        item.appendChild(pin); item.appendChild(cl);
+        item.addEventListener("click", () => send("switch_tab", { tabId: t.id }));
+        bodyEl.appendChild(item);
+      }
+      setFooter([
+        { label: "+ Nouvel onglet", onClick: () => send("new_tab", { url: "stryx://newtab" }) },
+        { label: "Mettre en veille", onClick: () => send("sleep_inactive_tabs") }
+      ]);
+      return;
+    }
+
+    if (mode === "commands") {
+      titleEl.textContent = "Commande rapide";
+      const inp = el("input", "sp-cmd-input");
+      inp.placeholder = "Tapez une action, une URL ou une recherche...";
+      const listEl = el("div", "sp-cmd-list");
+      const cmds = [
+        ["＋", "Nouvel onglet", () => send("new_tab", { url: "stryx://newtab" })],
+        ["◐", "Nouvel onglet privé", () => send("new_tab", { url: "stryx://newtab", incognito: true })],
+        ["⚙", "Paramètres STRYX", () => send("new_or_focus_internal", { url: "stryx://settings" })],
+        ["✦", "Thèmes & Apparence", () => send("new_or_focus_internal", { url: "stryx://settings#themes" })],
+        ["🧩", "Extensions (Chrome & Edge)", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })],
+        ["⇪", "Importer un navigateur", () => send("new_or_focus_internal", { url: "stryx://settings#account" })],
+        ["☾", "Basculer mode sombre universel", () => { send("update_settings", { patch: { universal_dark_mode: !s.universal_dark_mode } }); send("close_panel"); }],
+        ["◫", "Basculer vue partagée", () => send("toggle_split_view")],
+        ["▤", "Mode lecture", () => send("toggle_reader_mode")],
+        ["⚡", "Performances & Mémoire", () => send("new_or_focus_internal", { url: "stryx://settings#perf" })],
+        ["↻", "Vérifier les mises à jour", () => send("new_or_focus_internal", { url: "stryx://updates" })],
+        ["‹/›", "Outils développeur (F12)", () => send("toggle_devtools")]
       ];
-      for (const it of items) {
-        if (!it) {
-          const sep = document.createElement("div");
-          sep.className = "sp-sep";
-          spBody.appendChild(sep);
-          continue;
+      function draw(q) {
+        listEl.innerHTML = "";
+        const ql = (q || "").trim().toLowerCase();
+        const filtered = cmds.filter((c) => !ql || c[1].toLowerCase().includes(ql));
+        for (const [ic, lbl, fn] of filtered) {
+          const b = el("button", "sp-cmd-item");
+          b.appendChild(el("span", "sp-cmd-ic", ic));
+          b.appendChild(el("span", "sp-cmd-lbl", lbl));
+          b.addEventListener("click", fn);
+          listEl.appendChild(b);
         }
-        const b = document.createElement("button");
-        b.className = "sp-menu-btn";
-        b.innerHTML = `<span>${it.label}</span>${it.kbd ? `<kbd>${it.kbd}</kbd>` : ""}`;
-        b.addEventListener("click", it.action);
-        spBody.appendChild(b);
+        if (ql) {
+          const go = el("button", "sp-cmd-item");
+          go.appendChild(el("span", "sp-cmd-ic", "→"));
+          go.appendChild(el("span", "sp-cmd-lbl", `Ouvrir ou rechercher « ${q} »`));
+          go.addEventListener("click", () => send("navigate", { input: q }));
+          listEl.appendChild(go);
+        }
       }
+      inp.addEventListener("input", () => draw(inp.value));
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          const first = listEl.querySelector(".sp-cmd-item");
+          if (first) first.click();
+        }
+      });
+      bodyEl.appendChild(inp);
+      bodyEl.appendChild(listEl);
+      draw("");
+      setTimeout(() => inp.focus(), 40);
+      return;
+    }
+
+    if (mode === "tab_context") {
+      const ctx = state.contextData || {};
+      const tid = ctx.tabId || state.activeTabId;
+      const tab = (state.tabs || []).find((t) => t.id === tid);
+      bodyEl.appendChild(menuBtn("↻", "Recharger", "Ctrl+R", () => { send("switch_tab", { tabId: tid }); send("reload"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn("⧉", "Dupliquer l'onglet", "", () => send("duplicate_tab", { tabId: tid })));
+      bodyEl.appendChild(menuBtn("📌", tab && tab.pinned ? "Désépingler" : "Épingler l'onglet", "", () => { send("toggle_pin_tab", { tabId: tid }); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn("◫", "Ouvrir en vue partagée", "", () => { send("switch_tab", { tabId: tid }); send("toggle_split_view"); }));
+      bodyEl.appendChild(menuBtn("✦", "Nouveau groupe", "", () => { send("create_tab_group", { name: "Groupe", color: "#7aa2ff", tabId: tid }); send("close_panel"); }));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn("↺", "Rouvrir onglet fermé", "", () => { send("reopen_closed_tab"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn("✕", "Fermer les autres", "", () => send("close_other_tabs", { tabId: tid })));
+      bodyEl.appendChild(menuBtn("↦", "Fermer à droite", "", () => send("close_tabs_right", { tabId: tid })));
+      bodyEl.appendChild(menuBtn("×", "Fermer l'onglet", "Ctrl+W", () => { send("close_tab", { tabId: tid }); send("close_panel"); }, true));
+      return;
+    }
+
+    if (mode === "context") {
+      const ctx = state.contextData || {};
+      if (ctx.isNewtab) {
+        bodyEl.appendChild(menuBtn("✦", "Personnaliser STRYX", "", () => send("new_or_focus_internal", { url: "stryx://settings#themes" })));
+        bodyEl.appendChild(menuBtn("⊞", "Importer un thème animé…", "", () => { send("import_theme_folder"); send("close_panel"); }));
+        bodyEl.appendChild(menuBtn("⇪", "Importer un navigateur", "", () => send("new_or_focus_internal", { url: "stryx://settings#account" })));
+        bodyEl.appendChild(el("div", "sp-sep"));
+        bodyEl.appendChild(menuBtn("＋", "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
+        bodyEl.appendChild(menuBtn("◐", "Nouvel onglet privé", "", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
+        bodyEl.appendChild(menuBtn("↻", "Actualiser", "Ctrl+R", () => { send("reload"); send("close_panel"); }));
+        bodyEl.appendChild(el("div", "sp-sep"));
+        bodyEl.appendChild(menuBtn("⚙", "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+        bodyEl.appendChild(menuBtn("‹/›", "Inspecter", "F12", () => send("toggle_devtools")));
+        return;
+      }
+      if (ctx.linkUrl) {
+        bodyEl.appendChild(menuBtn("↗", "Ouvrir le lien dans un nouvel onglet", "", () => send("new_tab", { url: ctx.linkUrl })));
+        bodyEl.appendChild(menuBtn("◐", "Ouvrir le lien en privé", "", () => send("new_tab", { url: ctx.linkUrl, incognito: true })));
+        bodyEl.appendChild(menuBtn("⧉", "Copier le lien", "", () => { navigator.clipboard && navigator.clipboard.writeText(ctx.linkUrl); send("close_panel"); }));
+        bodyEl.appendChild(el("div", "sp-sep"));
+      }
+      bodyEl.appendChild(menuBtn("←", "Précédent", "Alt+←", () => { send("go_back"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn("→", "Suivant", "Alt+→", () => { send("go_forward"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn("↻", "Recharger", "Ctrl+R", () => { send("reload"); send("close_panel"); }));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn("★", "Ajouter aux favoris", "Ctrl+D", () => { send("toggle_bookmark"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn("▤", "Mode lecture", "", () => send("toggle_reader_mode")));
+      bodyEl.appendChild(menuBtn("🔒", "Infos du site & permissions", "", () => send("toggle_panel", { mode: "siteinfo", anchorX: 160 })));
+      if (state.activeDomain) {
+        bodyEl.appendChild(menuBtn("☾", "Basculer mode sombre sur ce site", "", () => { send("toggle_dark_whitelist", { domain: state.activeDomain }); send("close_panel"); }));
+      }
+      bodyEl.appendChild(menuBtn("🖨", "Imprimer", "Ctrl+P", () => send("print_page")));
+      bodyEl.appendChild(menuBtn("‹/›", "Inspecter (DevTools)", "F12", () => send("toggle_devtools")));
     }
   }
 
   window.__stryxPanelState = function (next) {
-    state = { ...state, ...next };
+    state = next;
     render();
   };
 

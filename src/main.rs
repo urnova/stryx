@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod adblock;
+mod browser_import;
 mod perf;
 mod protocol;
 mod state;
@@ -16,12 +17,28 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Icon, ResizeDirection, WindowBuilder};
 use tabs::{BrowserApp, UserEvent};
 use updater::UpdaterState;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{COLORREF, HWND};
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_ROUND,
 };
+use windows::Win32::Graphics::Gdi::CreateSolidBrush;
+use windows::Win32::UI::WindowsAndMessaging::{SetClassLongPtrW, GCLP_HBRBACKGROUND};
 
 fn main() {
+    // Enable WebView2 browser extension APIs before any WebContext initializes
+    unsafe {
+        let existing = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+        if !existing.contains("msWebView2BrowserExtensions") {
+            let next = if existing.is_empty() {
+                "--enable-features=msWebView2BrowserExtensions".to_string()
+            } else {
+                format!("{existing} --enable-features=msWebView2BrowserExtensions")
+            };
+            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", next);
+        }
+    }
+
     let startup_urls: Vec<String> = std::env::args()
         .skip(1)
         .filter(|a| !a.starts_with("--"))
@@ -37,7 +54,7 @@ fn main() {
     let mut wb = WindowBuilder::new()
         .with_title("STRYX")
         .with_decorations(false)
-        .with_inner_size(LogicalSize::new(1280.0, 780.0))
+        .with_inner_size(LogicalSize::new(1360.0, 820.0))
         .with_min_inner_size(LogicalSize::new(720.0, 480.0))
         .with_resizable(true);
     if let Some(ico) = icon {
@@ -46,8 +63,8 @@ fn main() {
 
     let window = wb.build(&event_loop).expect("Failed to create main window");
 
-    // Apply Windows 11 rounded corners when supported
-    apply_win11_rounded_corners(&window);
+    // Eliminate white background flashes & apply Windows 11 dark rounded chrome
+    apply_win11_dark_frame(&window);
 
     let mut app = BrowserApp::new(window, proxy.clone(), store, startup_urls);
 
@@ -114,7 +131,21 @@ fn main() {
                     app.persist_session();
                 }
                 UserEvent::PageLoaded { tab_id } => {
+                    app.reveal_tab(tab_id);
                     app.sync_web_tab_config(Some(tab_id));
+                    app.detect_account_from_active();
+                }
+                UserEvent::RevealTab { tab_id } => {
+                    app.reveal_tab(tab_id);
+                }
+                UserEvent::HidePanel { seq } => {
+                    app.finish_hide_panel(seq);
+                }
+                UserEvent::OpenContextMenu { x, y, link_url, is_tab, tab_id, is_newtab } => {
+                    app.open_context_menu(x, y, link_url, is_tab, tab_id, is_newtab);
+                }
+                UserEvent::ExtensionChanged => {
+                    app.refresh_extensions_list();
                 }
                 UserEvent::OpenUrlInNewTab { url, incognito } => {
                     app.create_tab(url, incognito, true);
@@ -127,7 +158,7 @@ fn main() {
                 }
                 UserEvent::BlockedIncrement => {
                     app.push_chrome_state();
-                    if app.panel_mode.as_deref() == Some("shield") {
+                    if app.panel_mode.as_deref() == Some("shield") || app.panel_mode.as_deref() == Some("siteinfo") {
                         app.push_panel_state();
                     }
                 }
@@ -158,7 +189,7 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             if app.splash_active {
                 let _ = app
                     .chrome
-                    .evaluate_script("window.__stryxShowSplash && window.__stryxShowSplash(1250);");
+                    .evaluate_script("window.__stryxShowSplash && window.__stryxShowSplash(1150);");
             }
         }
         "splash_done" => {
@@ -174,11 +205,13 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             }
         }
         "navigate" => {
+            app.close_panel();
             if let Some(input) = val.get("input").and_then(|v| v.as_str()) {
                 app.navigate_active(input);
             }
         }
         "new_tab" => {
+            app.close_panel();
             let url = val
                 .get("url")
                 .and_then(|v| v.as_str())
@@ -187,11 +220,13 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             app.create_tab(url.to_string(), incognito, true);
         }
         "new_or_focus_internal" => {
+            app.close_panel();
             if let Some(url) = val.get("url").and_then(|v| v.as_str()) {
                 app.new_or_focus_internal(url);
             }
         }
         "switch_tab" => {
+            app.close_panel();
             if let Some(id) = val.get("tabId").and_then(|v| v.as_u64()) {
                 app.switch_tab(id);
             }
@@ -200,6 +235,18 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             if let Some(id) = val.get("tabId").and_then(|v| v.as_u64()) {
                 app.close_tab(id);
             }
+        }
+        "duplicate_tab" => {
+            let id = val.get("tabId").and_then(|v| v.as_u64()).unwrap_or(app.active_tab_id);
+            app.duplicate_tab(id);
+        }
+        "close_other_tabs" => {
+            let id = val.get("tabId").and_then(|v| v.as_u64()).unwrap_or(app.active_tab_id);
+            app.close_other_tabs(id);
+        }
+        "close_tabs_right" => {
+            let id = val.get("tabId").and_then(|v| v.as_u64()).unwrap_or(app.active_tab_id);
+            app.close_tabs_right(id);
         }
         "close_active_tab" => {
             let id = app.active_tab_id;
@@ -232,7 +279,14 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                 let _ = wv.evaluate_script("location.reload()");
             }
         }
+        "print_page" => {
+            app.close_panel();
+            if let Some(wv) = app.active_webview() {
+                let _ = wv.evaluate_script("window.print()");
+            }
+        }
         "toggle_devtools" => {
+            app.close_panel();
             if let Some(wv) = app.active_webview() {
                 if wv.is_devtools_open() {
                     wv.close_devtools();
@@ -242,9 +296,11 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             }
         }
         "toggle_split_view" => {
+            app.close_panel();
             app.toggle_split_view();
         }
         "toggle_reader_mode" => {
+            app.close_panel();
             if let Some(wv) = app.active_webview() {
                 let _ = wv.evaluate_script(
                     "window.__stryxToggleReaderMode && window.__stryxToggleReaderMode();",
@@ -258,7 +314,18 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                     app.store.toggle_bookmark(t.title.clone(), t.url.clone());
                     app.push_chrome_state();
                     app.push_panel_state();
+                    app.broadcast_internal_state(false);
                 }
+            }
+        }
+        "add_bookmark" => {
+            let title = val.get("title").and_then(|v| v.as_str()).unwrap_or("");
+            let url = val.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if !url.is_empty() {
+                app.store.toggle_bookmark(title.to_string(), url.to_string());
+                app.push_chrome_state();
+                app.push_panel_state();
+                app.broadcast_internal_state(false);
             }
         }
         "remove_bookmark" => {
@@ -267,12 +334,25 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                 app.store.save_bookmarks();
                 app.push_chrome_state();
                 app.push_panel_state();
+                app.broadcast_internal_state(false);
             }
         }
         "toggle_panel" => {
             if let Some(mode) = val.get("mode").and_then(|v| v.as_str()) {
-                app.toggle_panel(mode);
+                let anchor_x = val.get("anchorX").and_then(|v| v.as_f64());
+                app.toggle_panel_at(mode, anchor_x);
             }
+        }
+        "open_tab_context_menu" => {
+            let tab_id = val.get("tabId").and_then(|v| v.as_u64()).unwrap_or(app.active_tab_id);
+            let x = val.get("x").and_then(|v| v.as_f64()).unwrap_or(180.0);
+            let y = val.get("y").and_then(|v| v.as_f64()).unwrap_or(42.0);
+            app.open_context_menu(x, y, None, true, Some(tab_id), false);
+        }
+        "open_newtab_context_menu" => {
+            let x = val.get("x").and_then(|v| v.as_f64()).unwrap_or(300.0);
+            let y = val.get("y").and_then(|v| v.as_f64()).unwrap_or(200.0);
+            app.open_context_menu(x, y + tabs::CHROME_HEIGHT, None, false, None, true);
         }
         "close_panel" => {
             app.close_panel();
@@ -280,6 +360,8 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
         "update_settings" => {
             if let Some(patch) = val.get("patch") {
                 let prev_channel = app.store.settings.update_channel.clone();
+                let prev_dark = app.store.settings.universal_dark_mode;
+                let prev_search = app.store.settings.stryx_google_style;
                 app.store.settings.apply_patch(patch);
                 app.store.save_settings();
                 if let Ok(mut lv) = app.adblock.level.write() {
@@ -287,6 +369,11 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                 }
                 if let Ok(mut wl) = app.adblock.whitelist.write() {
                     *wl = app.store.settings.adblock_whitelist.clone();
+                }
+                if app.store.settings.universal_dark_mode != prev_dark
+                    || app.store.settings.stryx_google_style != prev_search
+                {
+                    app.apply_preferred_color_scheme_all();
                 }
                 app.push_chrome_state();
                 app.broadcast_internal_state(false);
@@ -317,6 +404,122 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                 }
                 app.broadcast_internal_state(false);
                 app.push_panel_state();
+            }
+        }
+        "toggle_dark_whitelist" => {
+            if let Some(domain) = val.get("domain").and_then(|v| v.as_str()) {
+                let d = domain.to_lowercase();
+                if let Some(idx) = app
+                    .store
+                    .settings
+                    .dark_mode_whitelist
+                    .iter()
+                    .position(|x| x.eq_ignore_ascii_case(&d))
+                {
+                    app.store.settings.dark_mode_whitelist.remove(idx);
+                } else {
+                    app.store.settings.dark_mode_whitelist.push(d);
+                }
+                app.store.save_settings();
+                app.sync_web_tab_config(None);
+                app.broadcast_internal_state(false);
+                app.push_panel_state();
+            }
+        }
+        "set_site_permission" => {
+            if let (Some(domain), Some(perm), Some(state_val)) = (
+                val.get("domain").and_then(|v| v.as_str()),
+                val.get("perm").and_then(|v| v.as_str()),
+                val.get("value").and_then(|v| v.as_str()),
+            ) {
+                let entry = app
+                    .store
+                    .settings
+                    .site_permissions
+                    .entry(domain.to_lowercase())
+                    .or_default();
+                let v = match state_val {
+                    "allow" => "allow",
+                    "deny" => "deny",
+                    _ => "ask",
+                }
+                .to_string();
+                match perm {
+                    "camera" => entry.camera = v,
+                    "mic" => entry.mic = v,
+                    "location" => entry.location = v,
+                    "notifications" => entry.notifications = v,
+                    "clipboard" => entry.clipboard = v,
+                    _ => {}
+                }
+                app.store.save_settings();
+                app.sync_permissions_shared();
+                app.push_panel_state();
+                app.broadcast_internal_state(false);
+            }
+        }
+        "clear_site_data" => {
+            app.clear_browsing_data(false, true, true);
+        }
+        "account_signin" => {
+            let provider = val.get("provider").and_then(|v| v.as_str()).unwrap_or("google");
+            app.store.settings.account_provider = Some(provider.to_string());
+            app.store.save_settings();
+            let url = if provider == "outlook" {
+                "https://login.live.com/"
+            } else {
+                "https://accounts.google.com/ServiceLogin?continue=https://myaccount.google.com/"
+            };
+            app.close_panel();
+            app.create_tab(url.into(), false, true);
+            app.broadcast_internal_state(false);
+        }
+        "account_signout" => {
+            app.store.settings.account_provider = None;
+            app.store.settings.account_email = None;
+            app.store.settings.account_name = None;
+            app.store.save_settings();
+            app.push_panel_state();
+            app.broadcast_internal_state(false);
+        }
+        "export_sync_bundle" => {
+            app.export_sync_bundle_dialog();
+        }
+        "import_sync_bundle" => {
+            app.import_sync_bundle_dialog();
+        }
+        "pick_sync_folder" => {
+            app.pick_sync_folder();
+        }
+        "sync_now" => {
+            app.sync_with_folder();
+        }
+        "import_browser" => {
+            if let Some(browser_id) = val.get("browserId").and_then(|v| v.as_str()) {
+                let want_bm = val.get("bookmarks").and_then(|v| v.as_bool()).unwrap_or(true);
+                let want_hist = val.get("history").and_then(|v| v.as_bool()).unwrap_or(true);
+                app.run_browser_import(browser_id, want_bm, want_hist);
+            }
+        }
+        "install_extension_folder" => {
+            app.install_extension_folder();
+        }
+        "install_detected_extension" => {
+            if let Some(path) = val.get("path").and_then(|v| v.as_str()) {
+                app.add_browser_extension_from_path(&PathBuf::from(path));
+            }
+        }
+        "toggle_extension" => {
+            if let (Some(id), Some(enabled)) = (
+                val.get("id").and_then(|v| v.as_str()),
+                val.get("enabled").and_then(|v| v.as_bool()),
+            ) {
+                app.toggle_extension(id, enabled);
+            }
+        }
+        "remove_extension" => {
+            if let Some(id) = val.get("id").and_then(|v| v.as_str()) {
+                app.remove_extension(id);
             }
         }
         "pick_custom_wallpaper" => {
@@ -405,6 +608,7 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             app.open_command_palette();
         }
         "relaunch_onboarding" => {
+            app.close_panel();
             app.store.settings.onboarding_completed = false;
             app.store.save_settings();
             app.new_or_focus_internal("stryx://newtab");
@@ -414,6 +618,7 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             app.store.history.clear();
             app.store.save_history();
             app.push_panel_state();
+            app.broadcast_internal_state(false);
         }
         "clear_downloads" => {
             app.store.downloads.clear();
@@ -505,15 +710,25 @@ fn load_window_icon() -> Option<Icon> {
     Icon::from_rgba(RGBA.to_vec(), 64, 64).ok()
 }
 
-fn apply_win11_rounded_corners(window: &tao::window::Window) {
+fn apply_win11_dark_frame(window: &tao::window::Window) {
     use tao::platform::windows::WindowExtWindows;
     let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
-    let pref = DWMWCP_ROUND;
+    let round = DWMWCP_ROUND;
+    let dark: i32 = 1;
     unsafe {
+        // Obsidian #07090d in BGR = 0x000D0907 — eliminates white WM_ERASEBKGND flash!
+        let brush = CreateSolidBrush(COLORREF(0x000D0907));
+        let _ = SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, brush.0 as isize);
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &dark as *const _ as *const _,
+            std::mem::size_of::<i32>() as u32,
+        );
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE,
-            &pref as *const _ as *const _,
+            &round as *const _ as *const _,
             std::mem::size_of::<u32>() as u32,
         );
     }

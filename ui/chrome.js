@@ -8,6 +8,7 @@
   const tabsScroll = document.getElementById("tabsScroll");
   const omniboxInput = document.getElementById("omniboxInput");
   const omniIcon = document.getElementById("omniIcon");
+  const omniIconBtn = document.getElementById("omniIconBtn");
   const bookmarkBtn = document.getElementById("bookmarkBtn");
   const shieldBadge = document.getElementById("shieldBadge");
   const shieldBtn = document.getElementById("shieldBtn");
@@ -27,10 +28,12 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.1.0",
+    version: "0.5.0",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
+    accountProvider: null,
+    accountEmail: null,
     accent: "#ffffff",
     lang: "fr",
     maximized: false
@@ -44,6 +47,12 @@
   const iconLock = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
   const iconGlobe = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>`;
   const iconBrandMini = window.STRYX_BRAND.markSvg;
+
+  function openBubble(mode, btnEl) {
+    const r = btnEl.getBoundingClientRect();
+    const anchorX = mode === "siteinfo" ? r.left : r.right;
+    send("toggle_panel", { mode, anchorX });
+  }
 
   function renderTabs() {
     tabsScroll.innerHTML = "";
@@ -87,10 +96,14 @@
 
       el.innerHTML = `<span class="tab-icon">${iconHtml}</span><span class="tab-title"></span>${sleepDot}`;
       el.querySelector(".tab-title").textContent = tab.title || (tab.incognito ? window.t("privateTab", state.lang) : window.t("newTab", state.lang));
-      el.appendChild(closeBtn);
+      if (!tab.pinned) el.appendChild(closeBtn);
       el.addEventListener("click", () => send("switch_tab", { tabId: tab.id }));
       el.addEventListener("auxclick", (e) => {
         if (e.button === 1) send("close_tab", { tabId: tab.id });
+      });
+      el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        send("open_tab_context_menu", { tabId: tab.id, x: e.clientX, y: 40 });
       });
       tabsScroll.appendChild(el);
     }
@@ -100,7 +113,7 @@
     window.__STRYX_LANG = state.lang || "fr";
     window.STRYX_BRAND.applyAccent(state.accent || "#ffffff");
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.1.0";
+    versionText.textContent = state.version || "0.5.0";
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     if (state.updateAvailable && state.latestVersion) {
       versionPill.title = `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`;
@@ -110,10 +123,16 @@
 
     splitBtn.classList.toggle("active", !!state.splitTabId);
     bookmarkBtn.classList.toggle("bookmarked", !!state.isBookmarked);
+    omniIconBtn.classList.toggle("active", state.panelMode === "siteinfo");
     shieldBtn.classList.toggle("active", state.panelMode === "shield");
     document.getElementById("cmdBtn").classList.toggle("active", state.panelMode === "commands");
     document.getElementById("tabsMgrBtn").classList.toggle("active", state.panelMode === "tabs");
-    document.getElementById("googleBtn").classList.toggle("active", state.panelMode === "google");
+    const googleBtn = document.getElementById("googleBtn");
+    googleBtn.classList.toggle("active", state.panelMode === "account");
+    googleBtn.title = state.accountProvider
+      ? `Compte ${state.accountProvider === "outlook" ? "Outlook" : "Google"} connecté`
+      : "Compte Google / Outlook & Sync";
+    googleBtn.style.color = state.accountProvider ? "#6ee7b7" : "";
     document.getElementById("bookmarksPanelBtn").classList.toggle("active", state.panelMode === "bookmarks");
     document.getElementById("historyPanelBtn").classList.toggle("active", state.panelMode === "history");
     document.getElementById("menuBtn").classList.toggle("active", state.panelMode === "menu");
@@ -169,7 +188,7 @@
     }, 360);
   }
 
-  window.__stryxShowSplash = function (durationMs = 1250) {
+  window.__stryxShowSplash = function (durationMs = 1150) {
     splash.classList.remove("hidden", "fading");
     if (splashTimer) clearTimeout(splashTimer);
     splashTimer = setTimeout(dismissSplash, durationMs);
@@ -182,9 +201,9 @@
   document.getElementById("addTabBtn").addEventListener("click", () => send("new_tab", { url: "stryx://newtab", incognito: false }));
   document.getElementById("versionPill").addEventListener("click", () => send("new_or_focus_internal", { url: "stryx://updates" }));
   document.getElementById("cmdBtn").addEventListener("click", () => send("open_command_palette"));
-  document.getElementById("tabsMgrBtn").addEventListener("click", () => send("toggle_panel", { mode: "tabs" }));
+  document.getElementById("tabsMgrBtn").addEventListener("click", (e) => openBubble("tabs", e.currentTarget));
   document.getElementById("splitBtn").addEventListener("click", () => send("toggle_split_view"));
-  document.getElementById("googleBtn").addEventListener("click", () => send("toggle_panel", { mode: "google" }));
+  document.getElementById("googleBtn").addEventListener("click", (e) => openBubble("account", e.currentTarget));
   document.getElementById("winMin").addEventListener("click", () => send("window_minimize"));
   document.getElementById("winMax").addEventListener("click", () => send("window_maximize"));
   document.getElementById("winClose").addEventListener("click", () => send("window_close"));
@@ -195,10 +214,11 @@
   document.getElementById("homeBtn").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
   document.getElementById("readerBtn").addEventListener("click", () => send("toggle_reader_mode"));
   bookmarkBtn.addEventListener("click", () => send("toggle_bookmark"));
-  shieldBtn.addEventListener("click", () => send("toggle_panel", { mode: "shield" }));
-  document.getElementById("bookmarksPanelBtn").addEventListener("click", () => send("toggle_panel", { mode: "bookmarks" }));
-  document.getElementById("historyPanelBtn").addEventListener("click", () => send("toggle_panel", { mode: "history" }));
-  document.getElementById("menuBtn").addEventListener("click", () => send("toggle_panel", { mode: "menu" }));
+  omniIconBtn.addEventListener("click", (e) => openBubble("siteinfo", e.currentTarget));
+  shieldBtn.addEventListener("click", (e) => openBubble("shield", e.currentTarget));
+  document.getElementById("bookmarksPanelBtn").addEventListener("click", (e) => openBubble("bookmarks", e.currentTarget));
+  document.getElementById("historyPanelBtn").addEventListener("click", (e) => openBubble("history", e.currentTarget));
+  document.getElementById("menuBtn").addEventListener("click", (e) => openBubble("menu", e.currentTarget));
 
   omniboxInput.addEventListener("focus", () => {
     omniboxFocused = true;
@@ -261,6 +281,8 @@
       e.preventDefault(); send("toggle_panel", { mode: "history" });
     } else if (ctrl && e.key.toLowerCase() === "j") {
       e.preventDefault(); send("toggle_panel", { mode: "downloads" });
+    } else if (e.key === "Escape") {
+      send("close_panel");
     } else if (e.key === "F12") {
       e.preventDefault(); send("toggle_devtools");
     }
@@ -268,4 +290,3 @@
 
   send("chrome_ready");
 })();
-

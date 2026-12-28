@@ -39,7 +39,8 @@
       vec2 baseUv = uv;
       if (canvasAspect > texAspect) {
         float scale = texAspect / canvasAspect;
-        baseUv.y = (uv.y - 0.5) * scale + 0.5;
+        // Anchor near upper-middle (0.34) on wide/maximized screens so character heads never clip at top!
+        baseUv.y = (uv.y - 0.34) * scale + 0.34;
       } else {
         float scale = canvasAspect / texAspect;
         baseUv.x = uv.x * scale;

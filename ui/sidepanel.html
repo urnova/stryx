@@ -3,21 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>STRYX Panel</title>
+  <title>STRYX</title>
+  <style>html,body{margin:0;background:#0b0f17!important;color:#f3f5f8;overflow:hidden;}</style>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="/sidepanel.css">
 </head>
 <body>
-  <header class="sp-head">
-    <h2 id="spTitle">Menu</h2>
-    <button class="sp-close" id="spClose" title="Fermer">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-    </button>
-  </header>
-  <main class="sp-body" id="spBody"></main>
+  <div class="pop-shell" id="popShell">
+    <header class="sp-head" id="spHead">
+      <h2 id="spTitle">Menu</h2>
+      <button class="sp-close" id="spClose" title="Fermer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+    <main class="sp-body" id="spBody"></main>
+    <footer class="sp-foot hidden" id="spFoot"></footer>
+  </div>
 
   <script src="/shared/brand.js"></script>
   <script src="/sidepanel.js"></script>
 </body>
 </html>
-
