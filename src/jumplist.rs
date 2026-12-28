@@ -8,13 +8,14 @@ use windows::Win32::System::Com::StructuredStorage::{
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-    CoTaskMemAlloc, CoUninitialize,
+    CoTaskMemAlloc, CoUninitialize, IPersistFile, STGM_READWRITE,
 };
 use windows::Win32::System::Variant::VT_LPWSTR;
 use windows::Win32::UI::Shell::Common::{IObjectArray, IObjectCollection};
-use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::Shell::{
     DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW,
+    SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
     SetCurrentProcessExplicitAppUserModelID, ShellLink,
 };
 use windows_core::{GUID, Interface, PCWSTR, PWSTR};
@@ -25,6 +26,22 @@ const MAX_RECENT_CLOSED: usize = 5;
 const PKEY_TITLE: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xf29f85e0_4ff9_1068_ab91_08002b27b3d9),
     pid: 2,
+};
+const PKEY_APP_USER_MODEL_ID: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+    pid: 5,
+};
+const PKEY_APP_USER_MODEL_RELAUNCH_CMD: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+    pid: 2,
+};
+const PKEY_APP_USER_MODEL_RELAUNCH_ICON: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+    pid: 3,
+};
+const PKEY_APP_USER_MODEL_RELAUNCH_NAME: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+    pid: 4,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +144,109 @@ pub fn set_webapp_app_id(slug: &str) {
     let wide = to_wide(&id);
     unsafe {
         let _ = SetCurrentProcessExplicitAppUserModelID(PCWSTR(wide.as_ptr()));
+    }
+}
+
+/// Stamp explicit AppUserModelID + Relaunch metadata directly on the window HWND so
+/// Windows 10/11 groups and pins the window under the exact same taskbar button forever.
+pub fn stamp_window_app_id(
+    hwnd_raw: isize,
+    exe_path: &std::path::Path,
+    display_name: &str,
+    app_id: &str,
+) {
+    let hwnd = windows::Win32::Foundation::HWND(hwnd_raw as *mut std::ffi::c_void);
+    let exe_str = exe_path.to_string_lossy().to_string();
+    let relaunch_cmd = format!("\"{exe_str}\"");
+    let relaunch_icon = format!("{exe_str},0");
+    unsafe {
+        let Ok(store) = SHGetPropertyStoreForWindow::<IPropertyStore>(hwnd) else {
+            return;
+        };
+        for (key, val) in [
+            (&PKEY_APP_USER_MODEL_ID, app_id),
+            (&PKEY_APP_USER_MODEL_RELAUNCH_CMD, relaunch_cmd.as_str()),
+            (&PKEY_APP_USER_MODEL_RELAUNCH_ICON, relaunch_icon.as_str()),
+            (&PKEY_APP_USER_MODEL_RELAUNCH_NAME, display_name),
+        ] {
+            if let Ok(mut pv) = make_propvariant_lpwstr(val) {
+                let _ = store.SetValue(key, &pv);
+                let _ = PropVariantClear(&mut pv);
+            }
+        }
+        let _ = store.Commit();
+    }
+}
+
+/// Self-heal existing STRYX `.lnk` files in TaskBar, Desktop, and Start Menu so their
+/// `System.AppUserModel.ID` matches `APP_USER_MODEL_ID` (prevents duplicate taskbar icons!).
+pub fn ensure_shortcuts_have_app_id(exe_path: &std::path::Path) {
+    let exe_str = exe_path.to_string_lossy().to_string();
+    let work_dir = exe_path
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let mut dirs = Vec::new();
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let base = std::path::PathBuf::from(&appdata);
+        dirs.push(base.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+        dirs.push(base.join(r"Microsoft\Windows\Start Menu\Programs"));
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        dirs.push(std::path::PathBuf::from(&profile).join("Desktop"));
+    }
+
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let did_init = hr.is_ok();
+    let mut updated_any = false;
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_file() { continue; }
+            let Some(ext) = p.extension().and_then(|e| e.to_str()) else { continue };
+            if !ext.eq_ignore_ascii_case("lnk") { continue; }
+            let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+            let lc = stem.to_ascii_lowercase();
+            if lc != "stryx" && lc != "stryx browser" { continue; }
+
+            let ok = unsafe {
+                let Ok(link) = CoCreateInstance::<_, IShellLinkW>(&ShellLink, None, CLSCTX_INPROC_SERVER) else {
+                    continue;
+                };
+                let Ok(pf) = link.cast::<IPersistFile>() else { continue };
+                let path_w = to_wide(&p.to_string_lossy());
+                if pf.Load(PCWSTR(path_w.as_ptr()), STGM_READWRITE).is_err() {
+                    continue;
+                }
+                let exe_w = to_wide(&exe_str);
+                let wd_w = to_wide(&work_dir);
+                let _ = link.SetPath(PCWSTR(exe_w.as_ptr()));
+                if !work_dir.is_empty() {
+                    let _ = link.SetWorkingDirectory(PCWSTR(wd_w.as_ptr()));
+                }
+                let _ = link.SetIconLocation(PCWSTR(exe_w.as_ptr()), 0);
+                if let Ok(store) = link.cast::<IPropertyStore>() {
+                    if let Ok(mut pv) = make_propvariant_lpwstr(APP_USER_MODEL_ID) {
+                        let _ = store.SetValue(&PKEY_APP_USER_MODEL_ID, &pv);
+                        let _ = PropVariantClear(&mut pv);
+                        let _ = store.Commit();
+                    }
+                }
+                pf.Save(PCWSTR(path_w.as_ptr()), true).is_ok()
+            };
+            if ok {
+                updated_any = true;
+            }
+        }
+    }
+    if updated_any {
+        unsafe {
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+        }
+    }
+    if did_init {
+        unsafe { CoUninitialize() };
     }
 }
 

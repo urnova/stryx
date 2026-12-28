@@ -123,6 +123,23 @@ fn main() {
         use tao::platform::windows::WindowExtWindows;
         window.hwnd() as isize
     };
+    if let Ok(cur_exe) = std::env::current_exe() {
+        jumplist::stamp_window_app_id(
+            main_hwnd_val,
+            &cur_exe,
+            "STRYX",
+            jumplist::APP_USER_MODEL_ID,
+        );
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let installed = PathBuf::from(local).join("STRYX").join("stryx.exe");
+            if cur_exe.to_string_lossy().eq_ignore_ascii_case(&installed.to_string_lossy()) {
+                let heal_exe = installed;
+                std::thread::spawn(move || {
+                    jumplist::ensure_shortcuts_have_app_id(&heal_exe);
+                });
+            }
+        }
+    }
     let (lock_path, win_reg_path) = start_window_ipc_listener(
         &store.data_dir,
         main_hwnd_val,

@@ -8,10 +8,21 @@ use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::WindowBuilder;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, PROPERTYKEY};
 use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
 };
+use windows::Win32::System::Com::StructuredStorage::{
+    PropVariantClear, PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
+};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoTaskMemAlloc, CoUninitialize, IPersistFile,
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READWRITE,
+};
+use windows::Win32::System::Variant::VT_LPWSTR;
+use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+use windows_core::{Interface, GUID, PCWSTR, PWSTR};
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
 use wry::{WebContext, WebViewBuilder};
@@ -69,6 +80,8 @@ fn perform_install(
         progress(88, "Création des raccourcis…");
         create_shortcuts(&exe_path, desktop, startmenu || taskbar);
     }
+    // Always stamp existing STRYX / STRYX Browser taskbar pins so updates NEVER spawn a second icon!
+    heal_existing_stryx_shortcuts(&exe_path);
 
     let mut taskbar_note = String::new();
     if taskbar {
@@ -289,37 +302,138 @@ fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_
     }
 }
 
-fn create_shortcuts(exe_path: &Path, desktop: bool, startmenu: bool) {
-    let exe_esc = exe_path.to_string_lossy().replace('\'', "''");
-    let mut dirs = Vec::new();
-    if desktop { dirs.push("'Desktop'"); }
-    if startmenu { dirs.push("'Programs'"); }
-    if dirs.is_empty() { return; }
-    let list = dirs.join(", ");
-    let script = format!(
-        "$ws = New-Object -ComObject WScript.Shell; \
-        foreach ($d in @({list})) {{ \
-          $p = [Environment]::GetFolderPath($d); \
-          $lnk = $ws.CreateShortcut((Join-Path $p 'STRYX.lnk')); \
-          $lnk.TargetPath = '{exe_esc}'; \
-          $lnk.IconLocation = '{exe_esc},0'; \
-          $lnk.Description = 'STRYX Browser — Fait par Astral'; \
-          $lnk.Save(); \
-        }}"
-    );
-    let _ = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status();
+const APP_USER_MODEL_ID: &str = "Astral.STRYX.Browser";
+const PKEY_APP_USER_MODEL_ID: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+    pid: 5,
+};
+
+fn to_wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Best-effort silent taskbar pinning. Note: modern Windows 10/11 blocks third-party silent
-/// pinning in many builds; returns true ONLY if the pinned shortcut actually exists afterwards.
+unsafe fn make_propvariant_lpwstr(text: &str) -> windows_core::Result<PROPVARIANT> {
+    let wide = to_wide(text);
+    let byte_len = wide.len() * std::mem::size_of::<u16>();
+    let mem = unsafe { CoTaskMemAlloc(byte_len) } as *mut u16;
+    if mem.is_null() {
+        return Err(windows_core::Error::from_hresult(
+            windows::Win32::Foundation::E_OUTOFMEMORY,
+        ));
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), mem, wide.len());
+    }
+    Ok(PROPVARIANT {
+        Anonymous: PROPVARIANT_0 {
+            Anonymous: std::mem::ManuallyDrop::new(PROPVARIANT_0_0 {
+                vt: VT_LPWSTR,
+                wReserved1: 0,
+                wReserved2: 0,
+                wReserved3: 0,
+                Anonymous: PROPVARIANT_0_0_0 {
+                    pwszVal: PWSTR(mem),
+                },
+            }),
+        },
+    })
+}
+
+fn write_shortcut_with_aumid(lnk_path: &Path, exe_path: &Path, load_existing: bool) {
+    let exe_str = exe_path.to_string_lossy().to_string();
+    let work_dir = exe_path
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let lnk_w = to_wide(&lnk_path.to_string_lossy());
+    let exe_w = to_wide(&exe_str);
+    let wd_w = to_wide(&work_dir);
+    let desc_w = to_wide("STRYX Browser — Fait par Astral");
+    unsafe {
+        let hr = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let did_init = hr.is_ok();
+        if let Ok(link) = CoCreateInstance::<_, IShellLinkW>(&ShellLink, None, CLSCTX_INPROC_SERVER) {
+            if let Ok(pf) = link.cast::<IPersistFile>() {
+                if !load_existing || pf.Load(PCWSTR(lnk_w.as_ptr()), STGM_READWRITE).is_ok() {
+                    let _ = link.SetPath(PCWSTR(exe_w.as_ptr()));
+                    if !work_dir.is_empty() {
+                        let _ = link.SetWorkingDirectory(PCWSTR(wd_w.as_ptr()));
+                    }
+                    let _ = link.SetIconLocation(PCWSTR(exe_w.as_ptr()), 0);
+                    let _ = link.SetDescription(PCWSTR(desc_w.as_ptr()));
+                    if let Ok(store) = link.cast::<IPropertyStore>() {
+                        if let Ok(mut pv) = make_propvariant_lpwstr(APP_USER_MODEL_ID) {
+                            let _ = store.SetValue(&PKEY_APP_USER_MODEL_ID, &pv);
+                            let _ = PropVariantClear(&mut pv);
+                            let _ = store.Commit();
+                        }
+                    }
+                    let _ = pf.Save(PCWSTR(lnk_w.as_ptr()), true);
+                }
+            }
+        }
+        if did_init {
+            CoUninitialize();
+        }
+    }
+}
+
+fn create_shortcuts(exe_path: &Path, desktop: bool, startmenu: bool) {
+    if desktop {
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            write_shortcut_with_aumid(&PathBuf::from(profile).join("Desktop").join("STRYX.lnk"), exe_path, false);
+        }
+    }
+    if startmenu {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            let dir = PathBuf::from(appdata).join(r"Microsoft\Windows\Start Menu\Programs");
+            let _ = fs::create_dir_all(&dir);
+            write_shortcut_with_aumid(&dir.join("STRYX.lnk"), exe_path, false);
+        }
+    }
+}
+
+fn heal_existing_stryx_shortcuts(exe_path: &Path) {
+    let mut dirs = Vec::new();
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let base = PathBuf::from(&appdata);
+        dirs.push(base.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+        dirs.push(base.join(r"Microsoft\Windows\Start Menu\Programs"));
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        dirs.push(PathBuf::from(&profile).join("Desktop"));
+    }
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_file() { continue; }
+            if !p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("lnk")).unwrap_or(false) {
+                continue;
+            }
+            let lc = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+            if lc == "stryx" || lc == "stryx browser" {
+                write_shortcut_with_aumid(&p, exe_path, true);
+            }
+        }
+    }
+    unsafe {
+        windows::Win32::UI::Shell::SHChangeNotify(
+            windows::Win32::UI::Shell::SHCNE_ASSOCCHANGED,
+            windows::Win32::UI::Shell::SHCNF_IDLIST,
+            None,
+            None,
+        );
+    }
+}
+
+/// Best-effort silent taskbar pinning. Modern Windows 10/11 blocks third-party silent
+/// pinning in many builds; returns true ONLY if a STRYX pinned shortcut exists afterwards.
 fn try_pin_to_taskbar(_exe_path: &Path) -> bool {
     let script = r#"
 $pinnedDir = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
+if ((Test-Path (Join-Path $pinnedDir 'STRYX.lnk')) -or (Test-Path (Join-Path $pinnedDir 'STRYX Browser.lnk'))) { Write-Output 'PINNED'; exit 0 }
 $targetLnk = Join-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs') 'STRYX.lnk'
-if (Test-Path (Join-Path $pinnedDir 'STRYX.lnk')) { Write-Output 'PINNED'; exit 0 }
 try {
   $shell = New-Object -ComObject Shell.Application
   $folder = $shell.NameSpace((Split-Path $targetLnk))
@@ -333,7 +447,7 @@ try {
     }
   }
 } catch {}
-if (Test-Path (Join-Path $pinnedDir 'STRYX.lnk')) { Write-Output 'PINNED' } else { Write-Output 'BLOCKED' }
+if ((Test-Path (Join-Path $pinnedDir 'STRYX.lnk')) -or (Test-Path (Join-Path $pinnedDir 'STRYX Browser.lnk'))) { Write-Output 'PINNED' } else { Write-Output 'BLOCKED' }
 "#;
     let Ok(out) = std::process::Command::new("powershell")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", script])

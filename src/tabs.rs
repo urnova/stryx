@@ -50,8 +50,8 @@ use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
 use windows::Win32::System::Com::{STGM_CREATE, STGM_WRITE};
 use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
 use windows::Win32::UI::WindowsAndMessaging::{
-    SetWindowPos, ShowWindow, SystemParametersInfoW, HWND_BOTTOM, HWND_TOP, SPI_GETWORKAREA,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
+    IsWindowVisible, SetWindowPos, ShowWindow, SystemParametersInfoW, HWND_BOTTOM, HWND_TOP,
+    SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE,
 };
 use wry::dpi::{Position, Size};
 use wry::{
@@ -1737,7 +1737,7 @@ impl BrowserApp {
         let switching_mode = self.panel_visible && self.panel_mode.as_deref() != Some(mode);
         if switching_mode {
             // Hide immediately before switching content/size so the old popup NEVER flashes behind the new one!
-            self.side_panel_win.set_visible(false);
+            hide_window_raw(&self.side_panel_win);
             self.panel_last_bounds = None;
             self.panel_pending_show = true;
         } else {
@@ -1761,7 +1761,7 @@ impl BrowserApp {
         let x = payload.x;
         let switching_mode = self.panel_visible && self.panel_mode.as_deref() != Some(mode);
         if switching_mode {
-            self.side_panel_win.set_visible(false);
+            hide_window_raw(&self.side_panel_win);
             self.panel_last_bounds = None;
             self.panel_pending_show = true;
         } else {
@@ -1832,7 +1832,7 @@ impl BrowserApp {
             }
             let switching_mode = self.panel_visible && self.panel_mode.as_deref() != Some("omnibox_suggest");
             if switching_mode {
-                self.side_panel_win.set_visible(false);
+                hide_window_raw(&self.side_panel_win);
                 self.panel_last_bounds = None;
                 self.panel_pending_show = true;
             } else if !self.panel_visible {
@@ -1843,7 +1843,7 @@ impl BrowserApp {
             self.context_data = None;
             self.panel_mode = Some("omnibox_suggest".into());
             self.panel_folder = None;
-            self.panel_height = Some((local.len() as f64 * 46.0 + 18.0).clamp(62.0, 310.0));
+            self.panel_height = Some((local.len() as f64 * 48.0 + 18.0).clamp(62.0, 328.0));
             self.panel_visible = true;
             self.ensure_popover_webview();
             self.position_and_show_popover();
@@ -1890,7 +1890,7 @@ impl BrowserApp {
             );
             let merged = crate::suggest::merge_remote(&local, &remote, &engine, 6);
             self.suggest_items = merged.clone();
-            self.panel_height = Some((merged.len() as f64 * 46.0 + 18.0).clamp(62.0, 310.0));
+            self.panel_height = Some((merged.len() as f64 * 48.0 + 18.0).clamp(62.0, 328.0));
             self.position_and_show_popover();
             self.push_panel_state();
             self.push_suggestions_to_chrome(query, seq, &merged);
@@ -1972,7 +1972,7 @@ impl BrowserApp {
         self.panel_visible = false;
         self.panel_pending_show = false;
         self.panel_last_bounds = None;
-        self.side_panel_win.set_visible(false);
+        hide_window_raw(&self.side_panel_win);
         self.push_chrome_state();
     }
 
@@ -1981,7 +1981,7 @@ impl BrowserApp {
             return;
         }
         self.panel_visible = false;
-        self.side_panel_win.set_visible(false);
+        hide_window_raw(&self.side_panel_win);
     }
 
     fn compute_popover_bounds(&self) -> (f64, f64, f64, f64) {
@@ -2084,7 +2084,7 @@ impl BrowserApp {
             self.side_panel_win.set_outer_position(PhysicalPosition::new(phys_x, phys_y));
             self.panel_last_bounds = Some(key);
         }
-        if !self.panel_pending_show && !self.side_panel_win.is_visible() {
+        if !self.panel_pending_show && !is_window_visible_raw(&self.side_panel_win) {
             if let Some(sp) = &self.side_panel {
                 let _ = sp.set_visible(true);
             }
@@ -2131,7 +2131,7 @@ impl BrowserApp {
                     tab.last_visible = false;
                 }
             }
-            self.side_panel_win.set_visible(false);
+            hide_window_raw(&self.side_panel_win);
             self.ext_popup_win.set_visible(false);
             return;
         }
@@ -4426,6 +4426,23 @@ fn bring_window_top(win: &Window) {
             SWP_NOMOVE | SWP_NOSIZE,
         );
     }
+}
+
+fn is_window_visible_raw(win: &Window) -> bool {
+    use tao::platform::windows::WindowExtWindows;
+    let hwnd = windows::Win32::Foundation::HWND(win.hwnd() as *mut std::ffi::c_void);
+    unsafe { IsWindowVisible(hwnd).as_bool() }
+}
+
+fn hide_window_raw(win: &Window) {
+    // Always invoke Win32 SW_HIDE directly so tao's cached WindowFlags::VISIBLE can NEVER swallow a hide
+    // after `show_window_top_noactivate` showed the popup with SW_SHOWNOACTIVATE!
+    use tao::platform::windows::WindowExtWindows;
+    let hwnd = windows::Win32::Foundation::HWND(win.hwnd() as *mut std::ffi::c_void);
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_HIDE);
+    }
+    win.set_visible(false);
 }
 
 fn show_window_top_noactivate(win: &Window) {

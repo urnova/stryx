@@ -181,7 +181,7 @@
     requestAnimationFrame(() => {
       const natural = measureNaturalHeight(mode);
       const capped = mode === "omnibox_suggest"
-        ? Math.min(Math.max(natural, 54), 340)
+        ? Math.min(Math.max(natural, 58), 350)
         : mode === "history" || mode === "bookmarks" || mode === "tabs"
           ? Math.min(Math.max(natural, 180), 470)
           : mode === "menu"
@@ -293,7 +293,7 @@
 
     if (mode === "menu") {
       titleEl.textContent = "STRYX";
-      const verChip = el("span", "sp-ver-chip", `v${state.version || "0.9.6"}`);
+      const verChip = el("span", "sp-ver-chip", `v${state.version || "0.9.7"}`);
       headActs.appendChild(verChip);
 
       const quickTile = (icSvg, label, title, onClick) => {
@@ -392,7 +392,7 @@
       tGrid.appendChild(gridTile(IC.print, "Imprimer", "Imprimer (Ctrl+P)", () => send("print_page")));
       tGrid.appendChild(gridTile(IC.cmd, "Commande", "Commande rapide (Ctrl+K)", () => send("toggle_panel", { mode: "commands" })));
       tGrid.appendChild(gridTile(IC.code, "DevTools", "Outils développeur (F12)", () => send("toggle_devtools")));
-      tGrid.appendChild(gridTile(IC.sync, "Mises à jour", `STRYX v${state.version || "0.9.6"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      tGrid.appendChild(gridTile(IC.sync, "Mises à jour", `STRYX v${state.version || "0.9.7"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(tGrid);
 
       // 6) Highlighted Settings Footer Action
