@@ -55,7 +55,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use wry::dpi::{Position, Size};
 use wry::{
-    NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
+    NewWindowResponse, PageLoadEvent, Rect, Theme, WebContext, WebView, WebViewBuilder,
     WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
@@ -762,6 +762,11 @@ impl BrowserApp {
             WebViewBuilder::new_with_web_context(&mut self.web_context)
         };
 
+        let initial_theme = if state::resolve_ui_theme(&self.store.settings.ui_theme) == "light" {
+            Theme::Light
+        } else {
+            Theme::Dark
+        };
         let wv = builder
             .with_bounds(make_rect(
                 in_l,
@@ -774,6 +779,7 @@ impl BrowserApp {
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(data_dir.clone(), req)
             })
+            .with_theme(initial_theme)
             .with_background_color((11, 12, 14, 255))
             .with_initialization_script(&init_js)
             .with_url(url)

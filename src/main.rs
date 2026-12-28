@@ -2580,9 +2580,15 @@ fn run_web_app_window(
     );
     let content_proxy = proxy.clone();
     let resolved = protocol::resolve_omnibox_input(&target_url, &store.settings);
+    let initial_theme = if state::resolve_ui_theme(&store.settings.ui_theme) == "light" {
+        wry::Theme::Light
+    } else {
+        wry::Theme::Dark
+    };
     let content_wv = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_bounds(tabs::make_rect(0.0, 36.0, size.width, (size.height - 36.0).max(100.0)))
         .with_browser_extensions_enabled(true)
+        .with_theme(initial_theme)
         .with_background_color((ar, ag, ab, 255))
         .with_initialization_script(&init_js)
         .with_ipc_handler(move |req| {

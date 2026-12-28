@@ -216,6 +216,14 @@
         img, video, canvas, iframe { filter: none !important; }
       `;
   const CSS_BING = `
+        #b_results .b_algo, #b_results .b_algo *:not(img):not(svg):not(path):not(video):not(canvas) { background-color: transparent !important; }
+        #b_results .b_algo, #b_results .b_algo p, #b_results .b_algo span, #b_results .b_algo div, #b_results .b_algo li, #b_results .b_algo strong { color: var(--sx-soft) !important; opacity: 1 !important; }
+        #b_results .b_algo cite, #b_results .b_algo .tptxt, #b_results .b_algo .b_attribution { color: var(--sx-muted) !important; }
+        #b_results .b_algo a, #b_results .b_algo a * { color: var(--sx-link) !important; opacity: 1 !important; }
+        #b_results .b_algo a cite, #b_results .b_algo a .tptxt { color: var(--sx-muted) !important; }
+        #b_context, #b_context *:not(img):not(svg) { opacity: 1 !important; }
+        #b_context, #b_context p, #b_context span, #b_context li, #b_context a { color: var(--sx-text) !important; }
+
         body, #b_header, #b_content, #b_results, #b_results > li, .b_scopebar, #b_footer, footer,
         #b_context, .b_pag, .b_ans, .b_algo, .b_ad, #b_copilot_search, .qna_body, .b_rc {
           background-color: var(--sx-bg) !important;
@@ -478,6 +486,17 @@
     if (el) { el.remove(); if (observer) observer.takeRecords(); }
   }
 
+  // Google/Bing suivent prefers-color-scheme : si le webview est en sombre et la palette sombre,
+  // on laisse le theme NATIF (tous les composants, panneaux IA, puces de citation corrects) au lieu de forcer des classes.
+  function prefersDark() {
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (_) { return false; }
+  }
+  function useNativeTheme() {
+    if (!engine || (engine.id !== "google" && engine.id !== "bing")) return false;
+    if (currentCfg.forcePalette) return false;
+    return (activePalette().scheme === "dark") === prefersDark();
+  }
+
   function paletteVars(accent) {
     const pal = activePalette();
     const isLight = pal.scheme === "light";
@@ -496,6 +515,9 @@
   }
 
   // Mode IA : sobre, base uniquement sur variables natives et elements generiques
+  const CSS_VISITED = `
+    a:visited:not([data-stryx-swapped]) { color: color-mix(in srgb, var(--sx-link) 72%, var(--sx-text)) !important; }
+  `;
   const CSS_AI_SAFE = `
     textarea, input[type="text"], input[type="search"], [contenteditable="true"], [role="textbox"] { color: var(--sx-text) !important; caret-color: var(--sx-text) !important; }
     ::placeholder { color: var(--sx-muted) !important; opacity: 1 !important; }
@@ -536,11 +558,14 @@
     { d: "M298 6H313.5L331.5 22.8L349.5 6H365L340 28L366.5 50H350.5L331.5 33.2L312.5 50H296.5L323 28L298 6Z" }
   ];
 
-  function buildStryxLogoNode(large) {
+  function buildStryxLogoNode(large, markOnly) {
     const wrap = document.createElement(large ? "div" : "span");
     wrap.className = large ? "stryx-hero-brand" : "stryx-inline-brand";
     wrap.setAttribute("data-stryx-logo", "1");
-    if (large) {
+    if (markOnly) {
+      wrap.style.cssText = "display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;user-select:none;";
+      wrap.appendChild(makeSvg("0 0 64 64", 28, 28, MARK_PATHS));
+    } else if (large) {
       wrap.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:14px;margin:0 auto 22px;padding:10px 0;user-select:none;";
       wrap.appendChild(makeSvg("0 0 64 64", 54, 54, MARK_PATHS));
       wrap.appendChild(makeSvg("0 0 380 56", 240, 36, WORD_PATHS));
@@ -552,12 +577,12 @@
     return wrap;
   }
 
-  function replaceElementWithLogo(el, large) {
+  function replaceElementWithLogo(el, large, markOnly) {
     if (!el || el.dataset.stryxSwapped === "1") return;
     if (el.querySelector && el.querySelector("[data-stryx-logo]")) { el.dataset.stryxSwapped = "1"; return; }
     el.dataset.stryxSwapped = "1";
     while (el.firstChild) el.removeChild(el.firstChild);
-    el.appendChild(buildStryxLogoNode(large));
+    el.appendChild(buildStryxLogoNode(large, markOnly));
     const set = (k, v) => el.style.setProperty(k, v, "important");
     set("display", large ? "flex" : "inline-flex");
     set("align-items", "center");
@@ -566,14 +591,34 @@
     set("text-decoration", "none");
     set("position", "relative");
     set("z-index", "20");
-    if (!large) { set("width", "auto"); set("min-width", "116px"); set("max-width", "none"); set("padding-left", "6px"); }
+    if (markOnly) { set("width", "auto"); set("min-width", "0"); set("max-width", "none"); }
+    else if (!large) { set("width", "auto"); set("min-width", "116px"); set("max-width", "none"); set("padding-left", "6px"); }
   }
 
   // Un logo dont le noeud a ete re-rendu par le site perd son contenu : on le detecte et on re-swappe
   function logoStillPresent(el) { return !!(el && el.querySelector && el.querySelector("[data-stryx-logo]")); }
 
+  // Filet de securite : trouve le logo d'en-tete par heuristique (lien vers la racine, avec svg/img, en haut a gauche)
+  const ROOT_PATHS = /^\/(webhp|home|sp\/home|sp)?\/?$/i;
+  function swapHeaderLogoHeuristic() {
+    const anchors = Array.from(document.querySelectorAll("a[href]")).slice(0, 60);
+    for (const a of anchors) {
+      if (a.dataset.stryxSwapped === "1" && logoStillPresent(a)) continue;
+      if (a.dataset.stryxSwapped === "1") delete a.dataset.stryxSwapped;
+      if (!a.querySelector("svg, img")) continue;
+      let u;
+      try { u = new URL(a.getAttribute("href"), location.href); } catch (_) { continue; }
+      if (u.hostname !== location.hostname && !(engine.id === "google" && /(^|\.)google\./.test(u.hostname))) continue;
+      if (!ROOT_PATHS.test(u.pathname) || /(^|[?&])(q|query|udm|tbm)=/i.test(u.search)) continue;
+      const r = a.getBoundingClientRect();
+      if (r.width < 18 || r.width > 220 || r.height < 12 || r.height > 72 || r.top < -2 || r.top > 130 || r.left > 300) continue;
+      replaceElementWithLogo(a, false, r.width < 72);
+    }
+  }
+
   function swapLogos() {
     if (!engine || !currentCfg.stryxGoogleStyle) return;
+    try { swapHeaderLogoHeuristic(); } catch (_) {}
     const mode = currentMode();
     const wide = engine.id === "google" ? engine.inlineMaxW : 9999;
     const high = engine.id === "google" ? engine.inlineMaxH : 9999;
@@ -665,7 +710,8 @@
       const accent = currentCfg.accent || "#ffffff";
       const pal = activePalette();
       const mode = currentMode();
-      const sig = [location.href, pal.bg, accent, currentCfg.stryxGoogleStyle, mode].join("|");
+      const native = isSearchEngine && useNativeTheme();
+      const sig = [location.href, pal.bg, accent, currentCfg.stryxGoogleStyle, mode, native].join("|");
       const root = document.documentElement;
 
       if (isSearchEngine && currentCfg.stryxGoogleStyle && root) {
@@ -682,9 +728,15 @@
 
         if (force || sig !== lastSig) {
           const aiLike = mode === "ai";
-          safeMountStyle("stryx-search-theme", paletteVars(accent) + (engine.css ? engine.css() : "") + (aiLike ? CSS_AI_SAFE : ""));
-          if (engine.classic && !aiLike) safeMountStyle("stryx-search-theme-classic", engine.classic());
-          else removeStyle("stryx-search-theme-classic");
+          if (native) {
+            safeMountStyle("stryx-search-theme", `:root { color-scheme: ${pal.scheme} !important; --sx-logo: ${pal.logo}; }
+              [data-stryx-logo="1"], [data-stryx-logo="1"] svg { color: ${pal.logo} !important; }`);
+            removeStyle("stryx-search-theme-classic");
+          } else {
+            safeMountStyle("stryx-search-theme", paletteVars(accent) + CSS_VISITED + (engine.css ? engine.css() : "") + (aiLike ? CSS_AI_SAFE : ""));
+            if (engine.classic && !aiLike) safeMountStyle("stryx-search-theme-classic", engine.classic());
+            else removeStyle("stryx-search-theme-classic");
+          }
           lastSig = sig;
         }
         keepStylesLast();
@@ -743,6 +795,10 @@
     document.addEventListener("DOMContentLoaded", () => { applyAll(true); startObserver(); }, { once: true });
   }
   window.addEventListener("load", () => setTimeout(() => applyAll(true), 150), { once: true });
+  try {
+    const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+    if (mq && mq.addEventListener) mq.addEventListener("change", () => schedule(true));
+  } catch (_) {}
   document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(true); });
 
   // Reader mode toggle callable from Rust
