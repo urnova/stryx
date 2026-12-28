@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub const GITHUB_REPO: &str = "urnova/stryx";
 
@@ -49,6 +50,18 @@ pub struct GhAsset {
     pub browser_download_url: String,
 }
 
+/// Explicitly select Windows NativeTls (Schannel) because ureq 3 defaults to Rustls.
+pub fn http_agent() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .timeout_global(Some(Duration::from_secs(25)))
+        .build()
+        .new_agent()
+}
+
 pub fn select_best_release<'a>(
     releases: &'a [GhRelease],
     current: &Version,
@@ -77,9 +90,21 @@ pub fn select_best_release<'a>(
     best
 }
 
+pub fn pick_installer_asset(assets: &[GhAsset]) -> Option<&GhAsset> {
+    assets
+        .iter()
+        .find(|a| {
+            let lc = a.name.to_lowercase();
+            lc.starts_with("stryx-setup-") && lc.ends_with(".exe")
+        })
+        .or_else(|| assets.iter().find(|a| a.name.ends_with(".exe")))
+}
+
 pub fn check_latest_release(current_version: &str, channel: &str) -> UpdaterState {
+    let agent = http_agent();
     let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=20");
-    let resp = ureq::get(&url)
+    let resp = agent
+        .get(&url)
         .header("User-Agent", &format!("STRYX/{current_version}"))
         .header("Accept", "application/vnd.github+json")
         .call();
@@ -103,19 +128,13 @@ pub fn check_latest_release(current_version: &str, channel: &str) -> UpdaterStat
     };
 
     let cur = Version::parse(current_version.trim_start_matches('v'))
-        .unwrap_or_else(|_| Version::new(0, 3, 0));
+        .unwrap_or_else(|_| Version::new(0, 4, 0));
 
     let Some((release, latest)) = select_best_release(&releases, &cur, channel) else {
         return UpdaterState::UpToDate;
     };
 
-    let preferred = release
-        .assets
-        .iter()
-        .find(|a| a.name.eq_ignore_ascii_case("STRYX-Setup-x64.exe"))
-        .or_else(|| release.assets.iter().find(|a| a.name.ends_with(".exe")));
-
-    match preferred {
+    match pick_installer_asset(&release.assets) {
         Some(asset) => UpdaterState::Available {
             version: latest.to_string(),
             notes: release.body.clone().unwrap_or_default(),
@@ -138,7 +157,9 @@ pub fn download_asset<F: Fn(u8)>(
     fs::create_dir_all(updates_dir).map_err(|e| e.to_string())?;
     let dest = updates_dir.join(asset_name);
 
-    let mut resp = ureq::get(download_url)
+    let agent = http_agent();
+    let mut resp = agent
+        .get(download_url)
         .header("User-Agent", "STRYX-Updater")
         .call()
         .map_err(|e| format!("Échec du téléchargement : {e}"))?;
@@ -188,45 +209,55 @@ mod tests {
     use super::*;
 
     fn mk_rel(tag: &str, prerelease: bool, draft: bool) -> GhRelease {
+        let ver = tag.trim_start_matches('v');
         GhRelease {
             tag_name: tag.into(),
             body: None,
             prerelease,
             draft,
             assets: vec![GhAsset {
-                name: "STRYX-Setup-x64.exe".into(),
-                browser_download_url: format!("https://example.com/{tag}/STRYX-Setup-x64.exe"),
+                name: format!("STRYX-Setup-{ver}-x64.exe"),
+                browser_download_url: format!("https://example.com/{tag}/STRYX-Setup-{ver}-x64.exe"),
             }],
         }
     }
 
     #[test]
     fn stable_channel_skips_prereleases() {
-        let cur = Version::parse("0.3.0").unwrap();
+        let cur = Version::parse("0.4.0").unwrap();
         let list = vec![
-            mk_rel("v0.4.0-beta.1", true, false),
-            mk_rel("v0.3.1", false, false),
-            mk_rel("v0.5.0", false, true), // draft ignored
+            mk_rel("v0.5.0-beta.1", true, false),
+            mk_rel("v0.4.1", false, false),
+            mk_rel("v0.6.0", false, true),
         ];
         let picked = select_best_release(&list, &cur, "stable").unwrap();
-        assert_eq!(picked.1.to_string(), "0.3.1");
+        assert_eq!(picked.1.to_string(), "0.4.1");
+        assert_eq!(
+            pick_installer_asset(&picked.0.assets).unwrap().name,
+            "STRYX-Setup-0.4.1-x64.exe"
+        );
     }
 
     #[test]
     fn beta_channel_picks_highest_semver_including_prerelease() {
-        let cur = Version::parse("0.3.0").unwrap();
+        let cur = Version::parse("0.4.0").unwrap();
         let list = vec![
-            mk_rel("v0.4.0-beta.1", true, false),
-            mk_rel("v0.3.1", false, false),
+            mk_rel("v0.5.0-beta.1", true, false),
+            mk_rel("v0.4.1", false, false),
         ];
         let picked = select_best_release(&list, &cur, "beta").unwrap();
-        assert_eq!(picked.1.to_string(), "0.4.0-beta.1");
+        assert_eq!(picked.1.to_string(), "0.5.0-beta.1");
 
         let list_with_final = vec![
-            mk_rel("v0.4.0-beta.1", true, false),
-            mk_rel("v0.4.0", false, false),
+            mk_rel("v0.5.0-beta.1", true, false),
+            mk_rel("v0.5.0", false, false),
         ];
         let picked2 = select_best_release(&list_with_final, &cur, "beta").unwrap();
-        assert_eq!(picked2.1.to_string(), "0.4.0");
+        assert_eq!(picked2.1.to_string(), "0.5.0");
+    }
+
+    #[test]
+    fn http_agent_initializes_with_native_tls() {
+        let _agent = http_agent();
     }
 }

@@ -33,19 +33,15 @@
     "anime-nyx",
     "anime-kira",
     "anime-lyra",
+    "anime-ren",
+    "anime-kage",
+    "anime-raiden",
     "cosmos-blackhole",
-    "cosmos-quasar",
     "cosmos-saturn",
     "cosmos-exoplanet",
-    "cosmos-iceplanet",
-    "cosmos-eclipse",
     "cosmos-nebula",
-    "cosmos-binary",
-    "cosmos-wormhole",
-    "scene-ronin",
-    "scene-cybercity",
-    "scene-aurora",
-    "cyber-minimal"
+    "scene-torii",
+    "scene-cybercity"
   ];
 
   const soundToggle = document.getElementById("soundToggle");
@@ -431,7 +427,12 @@
   });
 
   function applySettings(next) {
+    const wasCompleted = settings.onboarding_completed;
     settings = { ...settings, ...next };
+    if (wasCompleted === true && settings.onboarding_completed === false) {
+      wizDismissedSession = false;
+      wizStep = 0;
+    }
     window.__STRYX_LANG = settings.language || "fr";
     window.STRYX_BRAND.applyAccent(settings.accent_color || "#ffffff");
     searchInput.placeholder = window.t("searchPlaceholder", settings.language);

@@ -22,6 +22,7 @@
         <button class="subtab" data-tab="themes" data-i18n="tabThemes">Thèmes</button>
         <button class="subtab" data-tab="perf" data-i18n="tabPerf">Performances</button>
         <button class="subtab" data-tab="privacy" data-i18n="tabPrivacy">Confidentialité</button>
+        <button class="subtab" data-tab="google" data-i18n="tabGoogle">Compte Google</button>
         <button class="subtab" data-tab="updates" data-i18n="tabUpdates">Mises à jour</button>
       </nav>
     </header>
@@ -218,93 +219,168 @@
         </div>
       </div>
 
-      <!-- Ambient Sound Library -->
-      <div class="sound-studio-card">
-        <div class="sound-head">
+      <!-- Ambient Sound Library (compact & collapsible — OFF by default) -->
+      <details class="sound-studio-card" style="cursor:default;">
+        <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">
           <div>
-            <strong>Ambiance sonore d'arrière-plan</strong>
-            <small>Désactivée par défaut. Choisissez une ambiance intégrée ou ajoutez vos propres fichiers audio (.mp3, .wav, .ogg, .m4a, .flac).</small>
+            <strong>Ambiance sonore (optionnelle — désactivée par défaut)</strong>
+            <small style="display:block;color:#8b95a7;font-size:12px;">Cliquez pour déployer les ambiances ou importer votre propre fichier audio.</small>
           </div>
+          <span style="font-size:12px;color:#9aa3b2;">Afficher / Masquer ▾</span>
+        </summary>
+        <div class="sound-head" style="margin-top:12px;">
+          <span style="font-size:12.5px;color:#cbd5e1;">Activer le son d'arrière-plan</span>
           <button class="toggle" role="switch" data-key="ambient_sound_enabled"></button>
         </div>
         <div class="sound-grid" id="soundGrid"></div>
         <div class="sound-foot">
           <label class="sound-vol-wrap">
             <span>Volume</span>
-            <input type="range" id="ambientVolSlider" min="0" max="100" value="35">
-            <span id="ambientVolLabel">35%</span>
+            <input type="range" id="ambientVolSlider" min="0" max="100" value="30">
+            <span id="ambientVolLabel">30%</span>
           </label>
           <div style="display:flex;gap:8px;">
-            <button type="button" class="btn" id="testSoundBtn">Tester l'ambiance</button>
+            <button type="button" class="btn" id="testSoundBtn">Tester</button>
             <button type="button" class="btn btn-primary" id="addSoundBtn">Ajouter un son…</button>
           </div>
         </div>
-      </div>
+      </details>
 
-      <div class="filter-bar" id="themeFilters">
-        <button class="filter-pill active" data-filter="all">Tous (19+)</button>
-        <button class="filter-pill" data-filter="character">Personnages (5)</button>
-        <button class="filter-pill" data-filter="cosmos">Cosmos &amp; Planètes (9)</button>
-        <button class="filter-pill" data-filter="scenic">Décors &amp; Pro (4)</button>
+      <div class="filter-bar" id="themeFilters" style="margin-top:18px;">
+        <button class="filter-pill active" data-filter="all">Tous (14+)</button>
+        <button class="filter-pill" data-filter="female">Femmes (5)</button>
+        <button class="filter-pill" data-filter="male">Hommes (3)</button>
+        <button class="filter-pill" data-filter="cosmos">Cosmos &amp; Planètes (4)</button>
+        <button class="filter-pill" data-filter="scenic">Décors (2)</button>
         <button class="filter-pill" data-filter="pro">Perso</button>
       </div>
 
       <div id="themesGrid"></div>
     </section>
 
-    <!-- PERFORMANCE -->
+    <!-- PERFORMANCE (ARKION-grade live Windows telemetry) -->
     <section class="panel" id="panel-perf">
-      <div class="setting-card wide-card">
-        <div class="meta">
-          <strong>Gestion active de la mémoire</strong>
-          <small>Mettez immédiatement en pause tous les onglets inactifs pour libérer CPU et RAM.</small>
-        </div>
+      <div class="perf-head-actions">
         <button class="btn btn-primary" id="sleepNowBtn" data-i18n="sleepNow">Mettre en veille les onglets inactifs</button>
+        <button class="btn" id="unloadNowBtn" data-i18n="unloadNow">Décharger les onglets inactifs</button>
       </div>
+
+      <div class="perf-grid-4">
+        <div class="perf-card"><span class="perf-lbl">Onglets ouverts</span><strong id="perfOpen">0</strong><small id="perfOpenSub">0 page STRYX</small></div>
+        <div class="perf-card"><span class="perf-lbl">En cours</span><strong id="perfRunning">0</strong><small>chargés et en marche</small></div>
+        <div class="perf-card"><span class="perf-lbl">En veille</span><strong id="perfSleeping">0</strong><small>en pause en mémoire</small></div>
+        <div class="perf-card"><span class="perf-lbl">Hors mémoire</span><strong id="perfUnloaded">0</strong><small>aucune mémoire utilisée</small></div>
+      </div>
+
+      <div class="perf-grid-3">
+        <div class="perf-card"><span class="perf-lbl">STRYX lui-même (Rust)</span><strong id="perfBrowserMem">0 MB</strong><small>Objectif : moins de 100 MB</small></div>
+        <div class="perf-card"><span class="perf-lbl">Interface STRYX</span><strong id="perfUiMem">0 MB</strong><small>Objectif : moins de 50 MB</small></div>
+        <div class="perf-card"><span class="perf-lbl">Moteur WebView2</span><strong id="perfEngineMem">0 MB</strong><small id="perfEngineSub">0 processus partagés</small></div>
+      </div>
+
+      <div class="perf-grid-3">
+        <div class="perf-card"><span class="perf-lbl">Sites web</span><strong id="perfSitesMem">0 KB</strong><small id="perfSitesSub">0 processus</small></div>
+        <div class="perf-card"><span class="perf-lbl">Total</span><strong id="perfTotalMem">0 MB</strong><small id="perfTotalSub">0 processus</small></div>
+        <div class="perf-card"><span class="perf-lbl">CPU, total</span><strong id="perfTotalCpu">0.0%</strong><small id="perfCpuSub">STRYX lui-même : 0.0%</small></div>
+      </div>
+
+      <p class="perf-note">La mémoire affichée est la plage de travail privée, identique au Gestionnaire des tâches Windows. Le moteur WebView2 et les sites web tournent dans des processus isolés de Microsoft, pas dans le cœur Rust de STRYX.</p>
+      <p class="perf-startup" id="perfStartup">Démarré en 0.00 s cette fois.</p>
+
+      <div class="perf-table">
+        <div class="perf-table-head"><span>Processus</span><span>Mémoire</span><span>CPU</span></div>
+        <div id="perfProcRows"></div>
+      </div>
+
+      <div class="group-title spaced" style="margin-top:22px;"><span>Onglets actifs</span></div>
       <div class="tabs-status-list" id="tabsStatusList"></div>
     </section>
 
-    <!-- PRIVACY -->
+    <!-- PRIVACY (ARKION-grade 4-tier protection + selective clear) -->
     <section class="panel" id="panel-privacy">
       <div class="two-col">
         <div class="col">
+          <div class="group-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3 4 6.5v5.3c0 5 3.4 8.8 8 10.2 4.6-1.4 8-5.2 8-10.2V6.5L12 3Z"/><path d="m9.2 12.2 2 2 3.8-4"/></svg>
+            <span>Protection contre le pistage</span>
+          </div>
           <div class="setting-card">
             <div class="meta">
-              <strong data-i18n="adblockTitle">Bouclier antipub & traceurs</strong>
-              <small id="totalBlockedText">0 requête bloquée au total</small>
+              <strong>Bloquer les traqueurs</strong>
+              <small>Le mode strict peut casser des boutons de connexion et des contenus intégrés.</small>
             </div>
-            <button class="toggle" role="switch" data-key="adblock_enabled"></button>
+            <select class="select" id="optTrackerLevel">
+              <option value="strict">Strict</option>
+              <option value="balanced">Équilibré</option>
+              <option value="basic">Basique</option>
+              <option value="off">Désactivé</option>
+            </select>
           </div>
           <div class="setting-card">
             <div class="meta">
               <strong data-i18n="httpsOnlyTitle">HTTPS prioritaire</strong>
-              <small data-i18n="httpsOnlyDesc">Convertit automatiquement http:// en https://.</small>
+              <small id="totalBlockedText">0 requête bloquée au total</small>
             </div>
             <button class="toggle" role="switch" data-key="https_only"></button>
           </div>
+
+          <div class="group-title spaced">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+            <span>Effacer les données de navigation</span>
+          </div>
           <div class="setting-card">
-            <div class="meta">
-              <strong>Navigation privée</strong>
-              <small>Aucun historique ni cookie n'est enregistré dans cet onglet.</small>
-            </div>
-            <button class="btn" id="openPrivateBtn" data-i18n="privateTab">Onglet privé</button>
+            <div class="meta"><strong>Historique de navigation</strong><small>Pages visitées et leurs titres</small></div>
+            <button class="toggle" id="clrOptHistory"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong>Cookies et données de sites</strong><small>Vous déconnecte de la plupart des sites</small></div>
+            <button class="toggle" id="clrOptCookies"></button>
+          </div>
+          <div class="setting-card">
+            <div class="meta"><strong>Fichiers en cache</strong><small>Images et scripts gardés pour charger plus vite</small></div>
+            <button class="toggle" id="clrOptCache"></button>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:4px;">
+            <button class="btn btn-primary" id="clearSelectedBtn">Effacer maintenant</button>
+            <button class="btn" id="clearWhitelistBtn" data-i18n="clearWhitelist">Vider la liste blanche</button>
           </div>
         </div>
+
         <div class="col">
-          <div class="setting-card column-card">
-            <strong data-i18n="clearData">Effacer les données</strong>
-            <div class="btn-row">
-              <button class="btn btn-danger" id="clearHistoryBtn" data-i18n="clearHistory">Historique</button>
-              <button class="btn btn-danger" id="clearDownloadsBtn" data-i18n="clearDownloads">Téléchargements</button>
-              <button class="btn" id="clearWhitelistBtn" data-i18n="clearWhitelist">Vider la liste blanche</button>
-            </div>
+          <div class="group-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+            <span>Ce que STRYX conserve</span>
           </div>
-          <div class="setting-card column-card">
+          <div class="info-card">
+            <h4>Uniquement sur ce PC</h4>
+            <p>L'historique, les favoris, les notes, la liste de lecture et les paramètres sont stockés dans un fichier de votre profil Windows (<code>%LOCALAPPDATA%\STRYX</code>). STRYX n'a ni compte obligatoire ni télémétrie et n'envoie rien sur vous.</p>
+          </div>
+          <div class="info-card">
+            <h4>Ce que voit Microsoft</h4>
+            <p>Les pages sont affichées par Microsoft Edge WebView2. Son filtre SmartScreen compare les adresses et téléchargements à la liste de sites dangereux de Microsoft, selon vos paramètres de confidentialité Windows.</p>
+          </div>
+          <div class="info-card">
+            <h4>Onglets privés</h4>
+            <p>Rien n'est inscrit dans l'historique, et les cookies sont supprimés à la fermeture du dernier onglet privé. Les fichiers téléchargés restent sur votre PC.</p>
+          </div>
+          <div class="setting-card column-card" style="margin-top:6px;">
             <strong>Sites autorisés (liste blanche antipub)</strong>
             <div id="whitelistBox" class="whitelist-box"></div>
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- GOOGLE ACCOUNT & SERVICES -->
+    <section class="panel" id="panel-google">
+      <div class="setting-card wide-card">
+        <div class="meta">
+          <strong>Espace Compte Google</strong>
+          <small>Connectez-vous une seule fois : WebView2 conserve votre session Google chiffrée localement par Windows pour tous vos services (Gmail, Drive, YouTube, Docs, Gemini…).</small>
+        </div>
+        <button class="btn btn-primary" id="googleSignInBtn">Ouvrir mon compte Google</button>
+      </div>
+      <div class="google-services-grid" id="googleServicesGrid"></div>
     </section>
   </div>
 

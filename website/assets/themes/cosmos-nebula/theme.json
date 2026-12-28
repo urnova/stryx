@@ -2,13 +2,20 @@
     "id":  "cosmos-nebula",
     "group":  "cosmos",
     "mode":  "cosmos",
-    "engine":  "cosmos-nebula",
     "name":  {
-                 "fr":  "Nébuleuse \u0026 Supernova (60fps)",
-                 "en":  "Nebula \u0026 Supernova (60fps)"
+                 "fr":  "Nébuleuse Obsidienne",
+                 "en":  "Obsidian Nebula"
              },
     "desc":  {
-                 "fr":  "Nuages cosmiques lumineux, étoile à neutrons pulsante et ondes de choc",
-                 "en":  "Drifting cosmic gas clouds, pulsing neutron star \u0026 shockwave shells"
-             }
+                 "fr":  "Filaments d\u0027argent et cœur stellaire naissant en dérive lente WebGL2",
+                 "en":  "Silver ink cosmic filaments \u0026 glowing core with slow WebGL2 drift"
+             },
+    "open":  "open.jpg",
+    "closed":  null,
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.25,
+                       0.5
+                   ]
 }

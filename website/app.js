@@ -11,7 +11,7 @@
   document.getElementById("heroWordmark").innerHTML = WORDMARK_SVG;
   document.getElementById("mockWordmark").innerHTML = WORDMARK_SVG;
 
-  // Live 60fps Interactive Mockup powered by StryxLiveStage
+  // Live Interactive Mockup powered by upgraded StryxLiveStage (real art + WebGL2)
   const mockStage = document.getElementById("mockStage");
   const mockLive = new window.StryxLiveStage({
     skyCanvas: document.getElementById("mockSkyCanvas"),
@@ -63,144 +63,68 @@
     accentDots.appendChild(b);
   });
 
-  // Fetch live GitHub Releases with Dual-Channel selector (Stable default / Beta opt-in)
+  // Resolve ONLY latest STABLE versioned installer for direct download (zero beta, zero notes, zero GitHub UI!)
   function fmtSize(bytes) {
     if (!bytes) return "";
     return `(${(bytes / 1048576).toFixed(1)} Mo)`;
   }
 
-  let allReleases = [];
-  let activeChannel = "stable";
-
-  function renderDownloadChannel() {
-    const betaNote = document.getElementById("betaNote");
-    const badge = document.getElementById("dlChannelBadge");
-    const verEl = document.getElementById("dlVersion");
-    const sizeEl = document.getElementById("setupSize");
-    const linkEl = document.getElementById("setupLink");
-    const notesBox = document.getElementById("releaseNotesBox");
-    const metaEl = document.getElementById("releaseMeta");
-
-    betaNote.classList.add("hidden");
-    const valid = allReleases.filter((r) => !r.draft);
-    let chosen = null;
-
-    if (activeChannel === "beta") {
-      chosen = valid.find((r) => r.prerelease) || valid[0] || null;
-      if (chosen && !chosen.prerelease) {
-        betaNote.textContent = "Aucune pré-release bêta active pour le moment — affichage de la dernière version stable.";
-        betaNote.classList.remove("hidden");
-      }
-      badge.textContent = chosen && chosen.prerelease ? "Canal Bêta (Pré-release)" : "Canal Stable";
-    } else {
-      chosen = valid.find((r) => !r.prerelease) || null;
-      badge.textContent = "Canal Stable";
-    }
-
-    if (!chosen) return;
-    const ver = chosen.tag_name;
-    const dateStr = chosen.published_at
-      ? new Date(chosen.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
-      : "";
-    verEl.textContent = ver;
-    document.getElementById("heroVersionText").textContent = `${ver} — Fait par Astral`;
-    document.getElementById("mockVersionPill").textContent = `✦ ${ver.replace(/^v/, "")}`;
-    metaEl.textContent = `Version ${ver}${dateStr ? " • Publiée le " + dateStr : ""} — GitHub Releases`;
-
-    const setup = (chosen.assets || []).find((a) => /setup/i.test(a.name)) || (chosen.assets || []).find((a) => /\.exe$/i.test(a.name));
-    if (setup) {
-      linkEl.href = setup.browser_download_url;
-      sizeEl.textContent = fmtSize(setup.size);
-    } else {
-      linkEl.href = chosen.html_url || "https://github.com/urnova/stryx/releases/latest";
-      sizeEl.textContent = "";
-    }
-    if (chosen.body && chosen.body.trim()) {
-      document.getElementById("releaseNotesTitle").textContent = `Notes de version — ${ver}`;
-      document.getElementById("releaseNotesBody").textContent = chosen.body.trim();
-      notesBox.classList.remove("hidden");
-    } else {
-      notesBox.classList.add("hidden");
-    }
-  }
-
-  document.querySelectorAll("#channelSwitch .ch-pill").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#channelSwitch .ch-pill").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      activeChannel = btn.dataset.channel;
-      renderDownloadChannel();
-    });
-  });
-
-  fetch("https://api.github.com/repos/urnova/stryx/releases?per_page=20")
-    .then((r) => (r.ok ? r.json() : []))
+  fetch("https://api.github.com/repos/urnova/stryx/releases?per_page=15")
+    .then((r) => (r.ok ? r.json() : null))
     .then((list) => {
-      if (Array.isArray(list) && list.length) {
-        allReleases = list;
-        renderDownloadChannel();
-      }
+      if (!Array.isArray(list)) return;
+      const stable = list.find((r) => !r.draft && !r.prerelease);
+      if (!stable) return;
+      const ver = (stable.tag_name || "v0.4.0").replace(/^v/i, "");
+      const assets = stable.assets || [];
+      const setup = assets.find((a) => a.name.toLowerCase().endsWith(".exe"));
+      if (!setup) return;
+
+      document.getElementById("heroVersionText").textContent = `v${ver} — Fait par Astral`;
+      document.getElementById("mockVersionPill").textContent = `✦ ${ver}`;
+      document.getElementById("dlVersion").textContent = `v${ver}`;
+      document.getElementById("dlFileName").innerHTML = `${setup.name} <span id="setupSize">${fmtSize(setup.size)}</span>`;
+      document.getElementById("heroDlText").textContent = `Télécharger STRYX v${ver}`;
+
+      const linkEl = document.getElementById("setupLink");
+      const heroBtn = document.getElementById("heroDownloadBtn");
+      linkEl.href = setup.browser_download_url;
+      linkEl.setAttribute("download", setup.name);
+      linkEl.textContent = `Télécharger ${setup.name}`;
+      heroBtn.href = setup.browser_download_url;
+      heroBtn.setAttribute("download", setup.name);
     })
     .catch(() => {});
 
-  // Ambient Starfield + Shooting Stars
+  // Background twinkling starfield canvas
   const canvas = document.getElementById("starCanvas");
   const ctx = canvas.getContext("2d");
-  let w = 0, h = 0, stars = [], meteors = [];
-
+  let w = 0, h = 0, stars = [];
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    w = window.innerWidth;
-    h = window.innerHeight;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    stars = Array.from({ length: 80 }, () => ({
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+    stars = Array.from({ length: 110 }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,
-      r: 0.4 + Math.random() * 1.1,
-      a: 0.12 + Math.random() * 0.45,
-      p: Math.random() * Math.PI * 2,
-      s: 0.005 + Math.random() * 0.012
+      r: 0.6 + Math.random() * 1.4,
+      a: 0.15 + Math.random() * 0.55,
+      s: 0.5 + Math.random() * 1.8,
+      p: Math.random() * Math.PI * 2
     }));
   }
   resize();
   window.addEventListener("resize", resize);
-
-  function frame() {
+  let t = 0;
+  (function loop() {
+    t += 0.016;
     ctx.clearRect(0, 0, w, h);
-    const rgb = getComputedStyle(document.documentElement).getPropertyValue("--accent-rgb").trim() || "255, 255, 255";
     for (const s of stars) {
-      s.p += s.s;
-      ctx.fillStyle = `rgba(255,255,255,${(s.a * (0.55 + 0.45 * Math.sin(s.p))).toFixed(3)})`;
+      const alpha = s.a * (0.45 + 0.55 * Math.sin(t * s.s + s.p));
+      ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (Math.random() < 0.008 && meteors.length < 2) {
-      meteors.push({
-        x: w * (0.4 + Math.random() * 0.6),
-        y: Math.random() * h * 0.35,
-        vx: -9 - Math.random() * 5,
-        vy: 5 + Math.random() * 3,
-        life: 1
-      });
-    }
-    for (let i = meteors.length - 1; i >= 0; i--) {
-      const m = meteors[i];
-      m.x += m.vx; m.y += m.vy; m.life -= 0.016;
-      if (m.life <= 0) { meteors.splice(i, 1); continue; }
-      const g = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 11, m.y - m.vy * 11);
-      g.addColorStop(0, `rgba(${rgb},${m.life.toFixed(3)})`);
-      g.addColorStop(1, `rgba(${rgb},0)`);
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(m.x, m.y);
-      ctx.lineTo(m.x - m.vx * 11, m.y - m.vy * 11);
-      ctx.stroke();
-    }
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
+    requestAnimationFrame(loop);
+  })();
 })();

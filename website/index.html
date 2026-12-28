@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>STRYX — Navigateur Rust natif avec son propre ciel</title>
-  <meta name="description" content="STRYX est un navigateur Windows ultra-léger écrit en Rust + WebView2, avec thèmes cosmiques animés, thème STRYX pour Google, antipub natif et mises à jour automatiques via GitHub.">
+  <meta name="description" content="STRYX est un navigateur Windows ultra-léger écrit en Rust + WebView2 par Astral, avec 14 thèmes animés artistiques, thèmes sombres pour moteurs de recherche, bouclier antipub natif et tableau de performances.">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -21,7 +21,6 @@
       <a href="#features">Fonctionnalités</a>
       <a href="#themes">Thèmes</a>
       <a href="#download">Télécharger</a>
-      <a href="https://github.com/urnova/stryx" target="_blank" rel="noopener">GitHub</a>
     </nav>
     <a href="#download" class="nav-cta">Télécharger</a>
   </header>
@@ -31,20 +30,19 @@
     <section class="hero">
       <div class="badge" id="heroBadge">
         <span class="dot"></span>
-        <span id="heroVersionText">v0.3.0 — Fait par Astral</span>
+        <span id="heroVersionText">v0.4.0 — Fait par Astral</span>
       </div>
       <div class="hero-logo" id="heroWordmark"></div>
       <p class="hero-sub">
-        Un navigateur Windows <strong>natif en Rust</strong>, ultra-léger et taillé pour les setups sombres. Thèmes cosmiques animés, style STRYX sur Google, antipub natif et mises à jour automatiques via GitHub.
+        Un navigateur Windows <strong>natif en Rust</strong>, ultra-léger et taillé pour les setups sombres. 14 thèmes animés artistiques, Commande rapide, Gestionnaire d'onglets, Espace Google et bouclier antipub natif.
       </p>
       <div class="hero-actions">
-        <a href="#download" class="btn-primary" id="heroDownloadBtn">
+        <a href="https://github.com/urnova/stryx/releases/download/v0.4.0/STRYX-Setup-0.4.0-x64.exe" download="STRYX-Setup-0.4.0-x64.exe" class="btn-primary" id="heroDownloadBtn">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
-          <span>Télécharger pour Windows</span>
+          <span id="heroDlText">Télécharger STRYX v0.4.0</span>
         </a>
-        <a href="https://github.com/urnova/stryx" target="_blank" rel="noopener" class="btn-ghost">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.04c-3.34.73-4.04-1.61-4.04-1.61a3.18 3.18 0 0 0-1.33-1.76c-1.09-.74.08-.73.08-.73a2.52 2.52 0 0 1 1.84 1.24 2.55 2.55 0 0 0 3.49 1 2.55 2.55 0 0 1 .76-1.6c-2.67-.3-5.47-1.33-5.47-5.93a4.64 4.64 0 0 1 1.24-3.22 4.3 4.3 0 0 1 .12-3.18s1-.32 3.3 1.23a11.38 11.38 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23a4.3 4.3 0 0 1 .12 3.18 4.64 4.64 0 0 1 1.23 3.22c0 4.61-2.81 5.62-5.48 5.92a2.86 2.86 0 0 1 .81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5Z"/></svg>
-          <span>Code source</span>
+        <a href="#themes" class="btn-ghost">
+          <span>Découvrir les thèmes</span>
         </a>
       </div>
 
@@ -56,7 +54,7 @@
             <div class="mock-tab active">✦ Nouvel onglet</div>
             <div class="mock-tab">Paramètres</div>
             <div class="mock-spacer"></div>
-            <span class="mock-pill" id="mockVersionPill">✦ 0.1.0</span>
+            <span class="mock-pill" id="mockVersionPill">✦ 0.4.0</span>
           </div>
           <div class="mock-toolbar">
             <div class="mock-omni">stryx://newtab</div>
@@ -95,13 +93,15 @@
             <button class="pill" data-theme="anime-nyx">Nyx</button>
             <button class="pill" data-theme="anime-kira">Kira</button>
             <button class="pill" data-theme="anime-lyra">Lyra</button>
+            <button class="pill" data-theme="anime-ren">Ren</button>
+            <button class="pill" data-theme="anime-kage">Kage</button>
+            <button class="pill" data-theme="anime-raiden">Raiden</button>
             <button class="pill" data-theme="cosmos-blackhole">Gargantua</button>
-            <button class="pill" data-theme="cosmos-quasar">Quasar</button>
             <button class="pill" data-theme="cosmos-saturn">Anneaux</button>
             <button class="pill" data-theme="cosmos-exoplanet">Exoplanète</button>
-            <button class="pill" data-theme="cosmos-eclipse">Éclipse</button>
             <button class="pill" data-theme="cosmos-nebula">Nébuleuse</button>
-            <button class="pill" data-theme="cyber-minimal">Cyber</button>
+            <button class="pill" data-theme="scene-torii">Torii</button>
+            <button class="pill" data-theme="scene-cybercity">Néo-Tokyo</button>
           </div>
           <div class="accent-dots" id="accentDots"></div>
         </div>
@@ -115,65 +115,55 @@
       <div class="bento">
         <article class="card">
           <span class="card-tag">Performance</span>
-          <h3>Rust + WebView2 natif</h3>
-          <p>Binaire compact, onglets en veille automatique (<code>TrySuspend</code>), déchargement mémoire configurable et lancement instantané.</p>
+          <h3>Rust + WebView2 &amp; Télémétrie</h3>
+          <p>Suivi mémoire et CPU en direct par processus Windows (cœur Rust, interface, WebView2, sites), veille <code>TrySuspend</code> et déchargement à la demande.</p>
         </article>
         <article class="card">
           <span class="card-tag">Design</span>
-          <h3>19 thèmes animés en 60fps</h3>
-          <p>5 personnages manga 3/4 (cheveux externes au vent, étoiles et halo derrière), 6 cosmos procéduraux live, Cyber Minimal Pro et image/vidéo perso.</p>
+          <h3>14 thèmes artistiques animés</h3>
+          <p>5 héroïnes &amp; 3 héros manga 3/4 (Ronin, Shinobi, Cyber-Noir) avec cheveux au vent WebGL2, 4 mondes cosmos réalistes et 2 décors monochromes.</p>
         </article>
         <article class="card">
           <span class="card-tag">Immersion</span>
           <h3>Style STRYX sur 6 moteurs</h3>
-          <p>Google, DuckDuckGo, Bing, Brave, Ecosia et Startpage adoptent le thème sombre et le logo STRYX. Désactivable en un clic dans les paramètres.</p>
+          <p>Google, DuckDuckGo, Bing, Brave, Ecosia et Startpage adoptent le thème sombre obsidienne et le logo STRYX, désactivables en un clic.</p>
         </article>
         <article class="card">
           <span class="card-tag">Vie privée</span>
-          <h3>Bouclier antipub natif</h3>
-          <p>Filtre les domaines publicitaires et traceurs directement au niveau réseau WebView2 avec compteur live et liste blanche par site.</p>
+          <h3>Protection à 4 niveaux</h3>
+          <p>Filtre antipub &amp; traqueurs natif (Strict, Équilibré, Basique, Désactivé), liste blanche par site, onglets privés et purge sélective.</p>
         </article>
         <article class="card">
           <span class="card-tag">Productivité</span>
-          <h3>Vue partagée & panneau latéral</h3>
-          <p>Affichez deux onglets côte à côte, accédez rapidement aux favoris, à l'historique, aux téléchargements et au mode lecture.</p>
+          <h3>Commande rapide &amp; Outils</h3>
+          <p>Palette <code>Ctrl+K</code>, gestionnaire &amp; groupes d'onglets, vue partagée, notes rapides, liste de lecture et Espace Compte Google intégré.</p>
         </article>
         <article class="card">
           <span class="card-tag">Mises à jour</span>
-          <h3>Auto-update GitHub Releases</h3>
-          <p>STRYX détecte les nouvelles releases, les télécharge et se met à jour proprement en conservant vos onglets, favoris et réglages.</p>
+          <h3>Installateur Windows Astral</h3>
+          <p>Installateur &amp; désinstallateur personnalisés obsidienne avec mises à jour automatiques transparentes conservant vos onglets, favoris et réglages.</p>
         </article>
       </div>
     </section>
 
-    <!-- Download Section -->
+    <!-- Download Section (Stable direct download ONLY — NO beta switch, NO release notes, NO GitHub links) -->
     <section class="section download-section" id="download">
       <h2>Télécharger STRYX</h2>
-      <p class="section-sub" id="releaseMeta">Dernière version récupérée en direct depuis GitHub Releases (urnova/stryx).</p>
-
-      <div class="channel-switch" id="channelSwitch">
-        <button class="ch-pill active" data-channel="stable">Stable</button>
-        <button class="ch-pill" data-channel="beta">Bêta (Pré-releases)</button>
-      </div>
+      <p class="section-sub">Dernière version stable pour Windows 10/11 (64-bit). Le téléchargement démarre directement.</p>
 
       <div class="dl-single">
         <div class="dl-card featured">
           <div class="dl-head">
-            <span class="dl-badge" id="dlChannelBadge">Canal Stable</span>
-            <span class="dl-version" id="dlVersion">v0.3.0</span>
+            <span class="dl-badge">Version Stable</span>
+            <span class="dl-version" id="dlVersion">v0.4.0</span>
           </div>
           <h3>Installateur Windows officiel</h3>
-          <p class="dl-file">STRYX-Setup-x64.exe <span id="setupSize"></span></p>
-          <p class="dl-desc">Installateur &amp; désinstallateur personnalisés STRYX, raccourcis Bureau &amp; Menu Démarrer, protocole <code>stryx://</code>, navigateur par défaut Windows et mises à jour automatiques (Stable ou Bêta au choix).</p>
-          <a id="setupLink" href="https://github.com/urnova/stryx/releases/latest" class="btn-primary full">Télécharger STRYX-Setup-x64.exe</a>
-          <p class="dl-note hidden" id="betaNote"></p>
+          <p class="dl-file" id="dlFileName">STRYX-Setup-0.4.0-x64.exe <span id="setupSize"></span></p>
+          <p class="dl-desc">Installateur &amp; désinstallateur personnalisés STRYX (éditeur : <strong>Astral</strong>), raccourcis Bureau &amp; Menu Démarrer, protocole <code>stryx://</code> et mises à jour automatiques.</p>
+          <a id="setupLink" href="https://github.com/urnova/stryx/releases/download/v0.4.0/STRYX-Setup-0.4.0-x64.exe" download="STRYX-Setup-0.4.0-x64.exe" class="btn-primary full">Télécharger STRYX-Setup-0.4.0-x64.exe</a>
         </div>
       </div>
 
-      <div class="release-notes-box hidden" id="releaseNotesBox">
-        <h4 id="releaseNotesTitle">Notes de version</h4>
-        <pre id="releaseNotesBody"></pre>
-      </div>
       <p class="req-note">Prérequis : Windows 10/11 64-bit • Microsoft Edge WebView2 Runtime (préinstallé sur Windows 11).</p>
     </section>
   </main>
@@ -183,12 +173,12 @@
       <img src="./assets/astral-logo.svg" alt="Astral" height="20" style="display:block;filter:brightness(0) invert(1);opacity:0.92;">
       <span style="opacity:0.4;">•</span>
       <img src="./assets/logo.svg" alt="STRYX" width="20" height="20">
-      <span>STRYX Browser — Fait par Astral • Licence MIT</span>
+      <span>STRYX Browser — Fait par Astral</span>
     </div>
     <div class="footer-links">
-      <a href="https://github.com/urnova/stryx" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://github.com/urnova/stryx/releases" target="_blank" rel="noopener">Releases</a>
-      <a href="https://github.com/urnova/stryx/issues" target="_blank" rel="noopener">Signaler un bug</a>
+      <a href="#features">Fonctionnalités</a>
+      <a href="#themes">Thèmes</a>
+      <a href="#download">Télécharger</a>
     </div>
   </footer>
 

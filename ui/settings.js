@@ -1,10 +1,12 @@
 (function () {
   const send = window.STRYX_BRAND.send;
   let settings = {};
-  let meta = { tabs: [], totalBlocked: 0 };
+  let meta = { tabs: [], totalBlocked: 0, perf: null };
   let userThemes = [];
   let userSounds = [];
   const ambientAudio = new window.StryxAmbientAudio();
+  const clearOpts = { history: true, cookies: false, cache: false };
+  let perfTimer = null;
 
   const swatchesBox = document.getElementById("accentSwatches");
   const studioSwatches = document.getElementById("studioSwatches");
@@ -116,6 +118,16 @@
     document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
     document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabId}`));
     if (tabId === "themes") setTimeout(updateStudio, 20);
+    if (tabId === "perf") {
+      send("request_perf");
+      clearInterval(perfTimer);
+      perfTimer = setInterval(() => {
+        if (document.getElementById("panel-perf").classList.contains("active")) send("request_perf");
+        else clearInterval(perfTimer);
+      }, 3000);
+    } else {
+      clearInterval(perfTimer);
+    }
   }
 
   document.querySelectorAll(".subtab").forEach((btn) => {
@@ -125,6 +137,7 @@
   if (location.hash === "#themes") setActiveTab("themes");
   else if (location.hash === "#perf") setActiveTab("perf");
   else if (location.hash === "#privacy") setActiveTab("privacy");
+  else if (location.hash === "#google") setActiveTab("google");
 
   function renderSwatchesInto(container) {
     if (!container) return;
@@ -193,9 +206,10 @@
     themesGrid.style.display = "block";
 
     const groups = [
-      { id: "character", title: lang === "en" ? "Animated Characters (WebGL2 Hair Sway)" : "Personnages animés (dossiers anime-*)" },
-      { id: "cosmos", title: lang === "en" ? "Procedural Cosmos & Planets (60fps)" : "Cosmos & Planètes (avec & sans anneaux, 60fps)" },
-      { id: "scenic", title: lang === "en" ? "Animated Scenes & Pro (60fps)" : "Décors animés & Pro (60fps)" },
+      { id: "female", title: lang === "en" ? "Female Characters (WebGL2 Hair Sway & Blink)" : "Personnages féminins (WebGL2 — cheveux & clignement)" },
+      { id: "male", title: lang === "en" ? "Male Characters (Ronin, Shinobi & Cyber)" : "Personnages masculins (Ronin, Shinobi & Cyber)" },
+      { id: "cosmos", title: lang === "en" ? "Real Cosmos & Planets (WebGL2 Shimmer)" : "Cosmos & Planètes (illustrations réalistes WebGL2)" },
+      { id: "scenic", title: lang === "en" ? "Monochrome Scenes (Sumi-e & Cyberpunk)" : "Décors monochromes (Torii & Néo-Tokyo)" },
       { id: "pro", title: lang === "en" ? "Custom & Imported Folder Packs" : "Personnalisé & Packs importés (dossiers)" }
     ];
 
@@ -232,9 +246,9 @@
         const imgSrc = th.id === "custom" ? `/assets/custom-wallpaper?v=${Date.now()}` : th.img;
         const imgHtml = th.img ? `<img src="${imgSrc}" alt="" onerror="this.style.display='none'">` : "";
         const liveTag = th.isCharacter
-          ? `<span class="theme-live-pill">${th.hasBlink ? "WebGL2 • Blink" : "WebGL2 • Live"}</span>`
-          : (th.group === "cosmos" || th.group === "scenic")
-            ? `<span class="theme-live-pill">60fps Live</span>`
+          ? `<span class="theme-live-pill">${th.hasBlink ? "WebGL2 • Blink" : "WebGL2 • Cheveux"}</span>`
+          : th.isArt
+            ? `<span class="theme-live-pill">WebGL2 • Art</span>`
             : "";
 
         const customActions = th.id === "custom"
@@ -336,10 +350,53 @@
     }
   }
 
+  function fmtBytes(b) {
+    if (!b || b < 1024) return "0 KB";
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
   function renderPerf() {
     const lang = settings.language || "fr";
+    const tabs = meta.tabs || [];
+    const internalCount = tabs.filter((t) => (t.displayUrl || "").startsWith("stryx://")).length;
+    const sleepingCount = tabs.filter((t) => t.sleeping).length;
+    const unloadedCount = tabs.filter((t) => t.unloaded).length;
+    const runningCount = Math.max(0, tabs.length - sleepingCount - unloadedCount - internalCount);
+
+    document.getElementById("perfOpen").textContent = String(tabs.length);
+    document.getElementById("perfOpenSub").textContent = `${internalCount} page${internalCount > 1 ? "s" : ""} STRYX`;
+    document.getElementById("perfRunning").textContent = String(runningCount);
+    document.getElementById("perfSleeping").textContent = String(sleepingCount);
+    document.getElementById("perfUnloaded").textContent = String(unloadedCount);
+
+    if (meta.perf) {
+      const pf = meta.perf;
+      document.getElementById("perfBrowserMem").textContent = fmtBytes(pf.browser_bytes);
+      document.getElementById("perfUiMem").textContent = fmtBytes(pf.ui_bytes);
+      document.getElementById("perfEngineMem").textContent = fmtBytes(pf.engine_bytes);
+      document.getElementById("perfEngineSub").textContent = `${pf.engine_count} processus partagés`;
+      document.getElementById("perfSitesMem").textContent = fmtBytes(pf.sites_bytes);
+      document.getElementById("perfSitesSub").textContent = `${pf.site_count} processus`;
+      document.getElementById("perfTotalMem").textContent = fmtBytes(pf.total_bytes);
+      document.getElementById("perfTotalSub").textContent = `${pf.total_procs} processus`;
+      document.getElementById("perfTotalCpu").textContent = `${(pf.total_cpu_pct || 0).toFixed(1)}%`;
+      document.getElementById("perfCpuSub").textContent = `STRYX lui-même : ${(pf.browser_cpu_pct || 0).toFixed(1)}%`;
+      document.getElementById("perfStartup").textContent = `Démarré en ${(pf.startup_secs || 0).toFixed(2)} s cette fois.`;
+
+      const rows = document.getElementById("perfProcRows");
+      rows.innerHTML = "";
+      for (const proc of pf.processes || []) {
+        const r = document.createElement("div");
+        r.className = "perf-proc-row";
+        r.innerHTML = `<span></span><span>${fmtBytes(proc.memory_bytes)}</span><span>${(proc.cpu_pct || 0).toFixed(1)}%</span>`;
+        r.firstElementChild.textContent = proc.name;
+        rows.appendChild(r);
+      }
+    }
+
     tabsStatusList.innerHTML = "";
-    for (const tab of meta.tabs || []) {
+    for (const tab of tabs) {
       const row = document.createElement("div");
       row.className = "tab-status-row";
       const cls = tab.unloaded ? "unloaded" : tab.sleeping ? "sleeping" : "";
@@ -348,6 +405,20 @@
       row.querySelector("strong").textContent = tab.title || window.t("newTab", lang);
       row.querySelector("small").textContent = tab.displayUrl || tab.url || "";
       tabsStatusList.appendChild(row);
+    }
+  }
+
+  function renderGoogleServices() {
+    const grid = document.getElementById("googleServicesGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    for (const s of window.STRYX_BRAND.googleServices || []) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "google-service-card";
+      b.innerHTML = `<span class="google-service-ic">${s.icon}</span><div><strong>${s.name}</strong><small>${s.desc}</small></div>`;
+      b.onclick = () => send("new_tab", { url: s.url });
+      grid.appendChild(b);
     }
   }
 
@@ -391,6 +462,11 @@
     document.getElementById("optEngine").value = settings.search_engine || "google";
     document.getElementById("optSleep").value = String(settings.sleep_after_minutes ?? 5);
     document.getElementById("optUnload").value = String(settings.unload_after_minutes ?? 30);
+    const tl = document.getElementById("optTrackerLevel");
+    if (tl) tl.value = settings.tracker_level || "balanced";
+    document.getElementById("clrOptHistory").classList.toggle("on", !!clearOpts.history);
+    document.getElementById("clrOptCookies").classList.toggle("on", !!clearOpts.cookies);
+    document.getElementById("clrOptCache").classList.toggle("on", !!clearOpts.cache);
 
     document.querySelectorAll(".toggle[data-key]").forEach((btn) => {
       const val = !!settings[btn.dataset.key];
@@ -403,6 +479,7 @@
     renderThemes();
     renderPerf();
     renderPrivacy();
+    renderGoogleServices();
     updateStudio();
   }
 
@@ -412,6 +489,7 @@
     if (Array.isArray(data.userSounds)) userSounds = data.userSounds;
     if (data.settings) settings = data.settings;
     if (data.tabs) meta.tabs = data.tabs;
+    if (data.perf) meta.perf = data.perf;
     if (typeof data.totalBlocked === "number") meta.totalBlocked = data.totalBlocked;
     syncUi();
   };
@@ -434,8 +512,21 @@
   });
   document.getElementById("defaultBrowserBtn").addEventListener("click", () => send("open_default_browser_settings"));
   document.getElementById("relaunchWizardBtn").addEventListener("click", () => {
-    send("update_settings", { patch: { onboarding_completed: false } });
-    send("navigate", { input: "stryx://newtab" });
+    send("relaunch_onboarding");
+  });
+  document.getElementById("googleSignInBtn").addEventListener("click", () => {
+    send("new_tab", { url: "https://accounts.google.com" });
+  });
+  document.getElementById("optTrackerLevel").addEventListener("change", (e) => {
+    settings.tracker_level = e.target.value;
+    send("update_settings", { patch: { tracker_level: e.target.value } });
+  });
+  document.getElementById("unloadNowBtn").addEventListener("click", () => send("unload_inactive_tabs"));
+  document.getElementById("clrOptHistory").addEventListener("click", (e) => { clearOpts.history = !clearOpts.history; e.currentTarget.classList.toggle("on", clearOpts.history); });
+  document.getElementById("clrOptCookies").addEventListener("click", (e) => { clearOpts.cookies = !clearOpts.cookies; e.currentTarget.classList.toggle("on", clearOpts.cookies); });
+  document.getElementById("clrOptCache").addEventListener("click", (e) => { clearOpts.cache = !clearOpts.cache; e.currentTarget.classList.toggle("on", clearOpts.cache); });
+  document.getElementById("clearSelectedBtn").addEventListener("click", () => {
+    send("clear_browsing_data", { history: clearOpts.history, cookies: clearOpts.cookies, cache: clearOpts.cache });
   });
   document.getElementById("addSoundBtn").addEventListener("click", () => send("pick_custom_sound"));
   document.getElementById("testSoundBtn").addEventListener("click", () => {
@@ -448,9 +539,6 @@
     send("update_settings", { patch: { ambient_volume: v } });
   });
   document.getElementById("sleepNowBtn").addEventListener("click", () => send("sleep_inactive_tabs"));
-  document.getElementById("openPrivateBtn").addEventListener("click", () => send("new_tab", { url: "stryx://newtab", incognito: true }));
-  document.getElementById("clearHistoryBtn").addEventListener("click", () => send("clear_history"));
-  document.getElementById("clearDownloadsBtn").addEventListener("click", () => send("clear_downloads"));
   document.getElementById("clearWhitelistBtn").addEventListener("click", () => send("update_settings", { patch: { adblock_whitelist: [] } }));
 
   document.querySelectorAll(".toggle[data-key]").forEach((btn) => {

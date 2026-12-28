@@ -1,0 +1,21 @@
+{
+    "id":  "anime-kage",
+    "group":  "male",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Kage — Shinobi de l\u0027Ombre",
+                 "en":  "Kage — Shadow Shinobi"
+             },
+    "desc":  {
+                 "fr":  "Ninja masqué au regard argenté, écharpe au vent et encre noire pure",
+                 "en":  "Masked ninja with piercing silver eyes, flowing scarf \u0026 deep ink black"
+             },
+    "open":  "open.jpg",
+    "closed":  null,
+    "hasBlink":  false,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.26,
+                       0.36
+                   ]
+}

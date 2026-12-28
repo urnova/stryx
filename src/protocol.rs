@@ -35,6 +35,15 @@ const NYX_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-nyx/open.jpg"
 const NYX_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-nyx/closed.jpg");
 const KIRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kira/open.jpg");
 const LYRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-lyra/open.jpg");
+const REN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-ren/open.jpg");
+const KAGE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kage/open.jpg");
+const RAIDEN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-raiden/open.jpg");
+const BLACKHOLE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-blackhole/open.jpg");
+const SATURN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-saturn/open.jpg");
+const EXOPLANET_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-exoplanet/open.jpg");
+const NEBULA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-nebula/open.jpg");
+const TORII_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/scene-torii/open.jpg");
+const CYBERCITY_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/scene-cybercity/open.jpg");
 
 pub const SEARCH_THEME_JS: &str = include_str!("../ui/inject/search_theme.js");
 
@@ -79,6 +88,15 @@ pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'stat
         "/assets/themes/anime-nyx/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_CLOSED_JPG)),
         "/assets/themes/anime-kira/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KIRA_OPEN_JPG)),
         "/assets/themes/anime-lyra/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LYRA_OPEN_JPG)),
+        "/assets/themes/anime-ren/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(REN_OPEN_JPG)),
+        "/assets/themes/anime-kage/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KAGE_OPEN_JPG)),
+        "/assets/themes/anime-raiden/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(RAIDEN_OPEN_JPG)),
+        "/assets/themes/cosmos-blackhole/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(BLACKHOLE_OPEN_JPG)),
+        "/assets/themes/cosmos-saturn/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SATURN_OPEN_JPG)),
+        "/assets/themes/cosmos-exoplanet/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(EXOPLANET_OPEN_JPG)),
+        "/assets/themes/cosmos-nebula/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NEBULA_OPEN_JPG)),
+        "/assets/themes/scene-torii/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(TORII_OPEN_JPG)),
+        "/assets/themes/scene-cybercity/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(CYBERCITY_OPEN_JPG)),
         "/assets/custom-wallpaper" => match fs::read(data_dir.join("custom-wallpaper")) {
             Ok(bytes) => {
                 let mime = sniff_media_mime(&bytes);

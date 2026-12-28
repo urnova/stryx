@@ -49,6 +49,7 @@ pub struct Settings {
     pub stryx_google_style: bool,
     pub universal_dark_mode: bool,
     pub adblock_enabled: bool,
+    pub tracker_level: String,
     pub adblock_whitelist: Vec<String>,
     pub https_only: bool,
     pub update_channel: String,
@@ -59,6 +60,7 @@ pub struct Settings {
     pub custom_animated: bool,
     pub custom_wallpaper_path: Option<String>,
     pub custom_wallpaper_closed_path: Option<String>,
+    pub notes: String,
     pub shortcuts: Vec<QuickShortcut>,
 }
 
@@ -80,16 +82,18 @@ impl Default for Settings {
             stryx_google_style: true,
             universal_dark_mode: false,
             adblock_enabled: true,
+            tracker_level: "balanced".into(),
             adblock_whitelist: Vec::new(),
             https_only: false,
             update_channel: "stable".into(),
             onboarding_completed: false,
             ambient_sound_enabled: false,
             ambient_sound_id: "cosmos-drift".into(),
-            ambient_volume: 0.35,
+            ambient_volume: 0.30,
             custom_animated: false,
             custom_wallpaper_path: None,
             custom_wallpaper_closed_path: None,
+            notes: String::new(),
             shortcuts: vec![
                 QuickShortcut {
                     title: "YouTube".into(),
@@ -161,6 +165,19 @@ impl Settings {
         }
         if let Some(v) = obj.get("adblock_enabled").and_then(|v| v.as_bool()) {
             self.adblock_enabled = v;
+            if !v {
+                self.tracker_level = "off".into();
+            } else if self.tracker_level == "off" {
+                self.tracker_level = "balanced".into();
+            }
+        }
+        if let Some(v) = obj.get("tracker_level").and_then(|v| v.as_str()) {
+            let lv = crate::adblock::normalize_level(v);
+            self.tracker_level = lv.to_string();
+            self.adblock_enabled = lv != "off";
+        }
+        if let Some(v) = obj.get("notes").and_then(|v| v.as_str()) {
+            self.notes = v.to_string();
         }
         if let Some(v) = obj.get("https_only").and_then(|v| v.as_bool()) {
             self.https_only = v;
@@ -233,6 +250,21 @@ pub struct DownloadEntry {
     pub started_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReadingItem {
+    pub title: String,
+    pub url: String,
+    pub saved_at: String,
+    pub read: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TabGroup {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SavedSession {
     pub tabs: Vec<String>,
@@ -246,6 +278,8 @@ pub struct AppStore {
     pub bookmarks: Vec<Bookmark>,
     pub history: Vec<HistoryEntry>,
     pub downloads: Vec<DownloadEntry>,
+    pub reading_list: Vec<ReadingItem>,
+    pub tab_groups: Vec<TabGroup>,
 }
 
 impl AppStore {
@@ -257,9 +291,13 @@ impl AppStore {
 
         let mut settings = load_json::<Settings>(&data_dir.join("settings.json")).unwrap_or_default();
         settings.theme = normalize_theme_id(&settings.theme).to_string();
+        settings.tracker_level = crate::adblock::normalize_level(&settings.tracker_level).to_string();
+        settings.adblock_enabled = settings.tracker_level != "off";
         let bookmarks = load_json::<Vec<Bookmark>>(&data_dir.join("bookmarks.json")).unwrap_or_default();
         let history = load_json::<Vec<HistoryEntry>>(&data_dir.join("history.json")).unwrap_or_default();
         let downloads = load_json::<Vec<DownloadEntry>>(&data_dir.join("downloads.json")).unwrap_or_default();
+        let reading_list = load_json::<Vec<ReadingItem>>(&data_dir.join("reading_list.json")).unwrap_or_default();
+        let tab_groups = load_json::<Vec<TabGroup>>(&data_dir.join("tab_groups.json")).unwrap_or_default();
 
         let store = Self {
             data_dir,
@@ -268,11 +306,21 @@ impl AppStore {
             bookmarks,
             history,
             downloads,
+            reading_list,
+            tab_groups,
         };
         if !store.data_dir.join("settings.json").exists() {
             store.save_settings();
         }
         store
+    }
+
+    pub fn save_reading_list(&self) {
+        save_json(&self.data_dir.join("reading_list.json"), &self.reading_list);
+    }
+
+    pub fn save_tab_groups(&self) {
+        save_json(&self.data_dir.join("tab_groups.json"), &self.tab_groups);
     }
 
     pub fn save_settings(&self) {
@@ -664,8 +712,11 @@ fn is_safe_id(s: &str) -> bool {
 pub fn normalize_theme_id(id: &str) -> &str {
     match id {
         "anime-celeste" => "anime-selene",
-        "event-horizon" => "cosmos-blackhole",
-        "cosmos-planets" => "cosmos-saturn",
+        "event-horizon" | "cosmos-quasar" | "cosmos-eclipse" | "cosmos-wormhole" => "cosmos-blackhole",
+        "cosmos-planets" | "cosmos-binary" => "cosmos-saturn",
+        "cosmos-iceplanet" => "cosmos-exoplanet",
+        "scene-ronin" | "scene-aurora" => "scene-torii",
+        "cyber-minimal" => "scene-cybercity",
         other => other,
     }
 }

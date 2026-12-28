@@ -113,7 +113,29 @@
   document.querySelectorAll(".subtab[data-nav]").forEach((b) => {
     b.addEventListener("click", () => send("navigate", { input: b.dataset.nav }));
   });
-  document.getElementById("previewBtn").addEventListener("click", () => send("preview_home_animation"));
+  function blinkHeroBanner() {
+    const themeId = settings.theme || "anime-selene";
+    const th = window.STRYX_BRAND.themes.find((x) => x.id === themeId) || window.STRYX_BRAND.themes[0];
+    if (th && th.closedImg) {
+      // Smooth double-blink right inside the banner — never redirects to home!
+      const openSrc = th.img;
+      const closedSrc = th.closedImg;
+      heroImg.src = closedSrc;
+      setTimeout(() => { heroImg.src = openSrc; }, 165);
+      setTimeout(() => { heroImg.src = closedSrc; }, 340);
+      setTimeout(() => { heroImg.src = openSrc; }, 510);
+    } else {
+      heroImg.style.transition = "filter 0.25s ease, transform 0.35s ease";
+      heroImg.style.filter = "brightness(1.38)";
+      heroImg.style.transform = "scale(1.035)";
+      setTimeout(() => {
+        heroImg.style.filter = "";
+        heroImg.style.transform = "";
+      }, 360);
+    }
+  }
+
+  document.getElementById("previewBtn").addEventListener("click", blinkHeroBanner);
   checkBtn.addEventListener("click", () => send("check_updates"));
   if (betaToggle) {
     betaToggle.addEventListener("click", () => {

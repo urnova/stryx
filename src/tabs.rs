@@ -1,12 +1,13 @@
 use crate::adblock;
+use crate::perf::PerfMonitor;
 use crate::protocol::{self, INTERNAL_ORIGIN};
-use crate::state::{self, AppStore, DownloadEntry, SavedSession, APP_VERSION};
+use crate::state::{self, AppStore, DownloadEntry, ReadingItem, SavedSession, TabGroup, APP_VERSION};
 use crate::updater::UpdaterState;
 use serde::Serialize;
 use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 use tao::dpi::{LogicalPosition, LogicalSize};
@@ -39,15 +40,15 @@ pub enum UserEvent {
 }
 
 pub struct AdblockShared {
-    pub enabled: AtomicBool,
+    pub level: RwLock<String>,
     pub whitelist: RwLock<Vec<String>>,
     pub total_blocked: AtomicU64,
 }
 
 impl AdblockShared {
-    pub fn new(enabled: bool, whitelist: Vec<String>) -> Self {
+    pub fn new(level: String, whitelist: Vec<String>) -> Self {
         Self {
-            enabled: AtomicBool::new(enabled),
+            level: RwLock::new(adblock::normalize_level(&level).to_string()),
             whitelist: RwLock::new(whitelist),
             total_blocked: AtomicU64::new(0),
         }
@@ -61,6 +62,8 @@ pub struct Tab {
     pub incognito: bool,
     pub sleeping: bool,
     pub unloaded: bool,
+    pub pinned: bool,
+    pub group_id: Option<String>,
     pub last_active: Instant,
     pub blocked_count: Arc<AtomicU64>,
     pub page_domain: Arc<RwLock<String>>,
@@ -77,6 +80,9 @@ struct TabSummary {
     incognito: bool,
     sleeping: bool,
     unloaded: bool,
+    pinned: bool,
+    #[serde(rename = "groupId")]
+    group_id: Option<String>,
     #[serde(rename = "blockedCount")]
     blocked_count: u64,
 }
@@ -86,6 +92,7 @@ pub struct BrowserApp {
     pub proxy: EventLoopProxy<UserEvent>,
     pub store: AppStore,
     pub adblock: Arc<AdblockShared>,
+    pub perf: PerfMonitor,
     pub web_context: WebContext,
     pub chrome: WebView,
     pub side_panel: Option<WebView>,
@@ -112,9 +119,10 @@ impl BrowserApp {
         let win_h = size.height.max(300.0);
 
         let adblock = Arc::new(AdblockShared::new(
-            store.settings.adblock_enabled,
+            store.settings.tracker_level.clone(),
             store.settings.adblock_whitelist.clone(),
         ));
+        let perf = PerfMonitor::new(Instant::now());
 
         let mut web_context = WebContext::new(Some(store.profile_dir.clone()));
         let data_dir = store.data_dir.clone();
@@ -144,6 +152,7 @@ impl BrowserApp {
             proxy,
             store,
             adblock,
+            perf,
             web_context,
             chrome,
             side_panel: None,
@@ -183,6 +192,7 @@ impl BrowserApp {
         if app.splash_active {
             app.layout();
         }
+        app.perf.mark_started();
         app
     }
 
@@ -310,12 +320,16 @@ impl BrowserApp {
                 }
                 let uri = uri_ptr.to_string().unwrap_or_default();
                 windows::Win32::System::Com::CoTaskMemFree(Some(uri_ptr.0 as *const _));
-                let enabled = shared.enabled.load(Ordering::Relaxed);
+                let level = shared
+                    .level
+                    .read()
+                    .map(|l| l.clone())
+                    .unwrap_or_else(|_| "balanced".into());
                 let dom = page_domain.read().map(|d| d.clone()).unwrap_or_default();
                 let should = shared
                     .whitelist
                     .read()
-                    .map(|wl| adblock::should_block(&uri, &dom, enabled, &wl))
+                    .map(|wl| adblock::should_block_with_level(&uri, &dom, &level, &wl))
                     .unwrap_or(false);
                 if should {
                     if let Ok(resp) = env.CreateWebResourceResponse(
@@ -372,6 +386,8 @@ impl BrowserApp {
             incognito,
             sleeping: false,
             unloaded,
+            pinned: false,
+            group_id: None,
             last_active: Instant::now(),
             blocked_count,
             page_domain,
@@ -641,12 +657,15 @@ impl BrowserApp {
                 incognito: t.incognito,
                 sleeping: t.sleeping,
                 unloaded: t.unloaded,
+                pinned: t.pinned,
+                group_id: t.group_id.clone(),
                 blocked_count: t.blocked_count.load(Ordering::Relaxed),
             })
             .collect();
 
         let payload = json!({
             "tabs": tabs,
+            "groups": self.store.tab_groups,
             "activeTabId": self.active_tab_id,
             "splitTabId": self.split_tab_id,
             "activeUrl": active_url,
@@ -654,6 +673,7 @@ impl BrowserApp {
             "isBookmarked": is_bookmarked,
             "blockedCount": blocked_count,
             "adblockEnabled": self.store.settings.adblock_enabled,
+            "trackerLevel": self.store.settings.tracker_level,
             "version": APP_VERSION,
             "updateAvailable": update_available,
             "latestVersion": latest_version,
@@ -678,12 +698,33 @@ impl BrowserApp {
             .unwrap_or(0);
         let total_blocked = self.adblock.total_blocked.load(Ordering::Relaxed);
 
+        let tabs_summary: Vec<TabSummary> = self
+            .tabs
+            .iter()
+            .map(|t| TabSummary {
+                id: t.id,
+                title: t.title.clone(),
+                url: t.url.clone(),
+                display_url: protocol::internal_to_display_url(&t.url),
+                incognito: t.incognito,
+                sleeping: t.sleeping,
+                unloaded: t.unloaded,
+                pinned: t.pinned,
+                group_id: t.group_id.clone(),
+                blocked_count: t.blocked_count.load(Ordering::Relaxed),
+            })
+            .collect();
+
         let payload = json!({
             "mode": self.panel_mode.clone().unwrap_or_else(|| "menu".into()),
             "settings": self.store.settings,
             "bookmarks": self.store.bookmarks,
             "history": self.store.history,
             "downloads": self.store.downloads,
+            "readingList": self.store.reading_list,
+            "tabs": tabs_summary,
+            "groups": self.store.tab_groups,
+            "activeTabId": self.active_tab_id,
             "activeDomain": active_domain,
             "activeBlocked": active_blocked,
             "totalBlocked": total_blocked,
@@ -705,15 +746,25 @@ impl BrowserApp {
                 incognito: t.incognito,
                 sleeping: t.sleeping,
                 unloaded: t.unloaded,
+                pinned: t.pinned,
+                group_id: t.group_id.clone(),
                 blocked_count: t.blocked_count.load(Ordering::Relaxed),
             })
             .collect();
+        let web_tabs_loaded = self
+            .tabs
+            .iter()
+            .filter(|t| t.webview.is_some() && !t.url.starts_with(INTERNAL_ORIGIN))
+            .count();
+        let perf = self.perf.snapshot(web_tabs_loaded);
         let total_blocked = self.adblock.total_blocked.load(Ordering::Relaxed);
         let payload = json!({
             "settings": self.store.settings,
             "version": APP_VERSION,
             "updater": self.updater_state,
             "tabs": tabs,
+            "groups": self.store.tab_groups,
+            "perf": perf,
             "totalBlocked": total_blocked,
             "userThemes": self.store.list_user_themes(),
             "userSounds": self.store.list_user_sounds(),
@@ -959,6 +1010,111 @@ impl BrowserApp {
             .iter()
             .find(|t| t.id == self.active_tab_id)
             .and_then(|t| t.webview.as_ref())
+    }
+
+    pub fn unload_inactive_tabs(&mut self) {
+        let active_id = self.active_tab_id;
+        let split_id = self.split_tab_id;
+        let mut changed = false;
+        for tab in &mut self.tabs {
+            if tab.id == active_id || Some(tab.id) == split_id || tab.pinned {
+                continue;
+            }
+            if tab.url.starts_with(INTERNAL_ORIGIN) {
+                continue;
+            }
+            if tab.webview.is_some() {
+                tab.webview = None;
+                tab.unloaded = true;
+                tab.sleeping = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.push_chrome_state();
+            self.broadcast_internal_state(false);
+        }
+    }
+
+    pub fn clear_browsing_data(&mut self, history: bool, cookies: bool, cache: bool) {
+        if history {
+            self.store.history.clear();
+            self.store.save_history();
+        }
+        if cookies {
+            let eb_net = self.store.profile_dir.join("EBWebView").join("Default").join("Network");
+            let _ = fs::remove_file(eb_net.join("Cookies"));
+            let _ = fs::remove_file(eb_net.join("Cookies-journal"));
+        }
+        if cache {
+            let def = self.store.profile_dir.join("EBWebView").join("Default");
+            let _ = fs::remove_dir_all(def.join("Cache"));
+            let _ = fs::remove_dir_all(def.join("Code Cache"));
+            let _ = fs::remove_dir_all(def.join("GPUCache"));
+        }
+        self.push_panel_state();
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn add_active_to_reading_list(&mut self) {
+        let Some(t) = self.tabs.iter().find(|t| t.id == self.active_tab_id) else { return };
+        if t.url.starts_with(INTERNAL_ORIGIN) {
+            return;
+        }
+        if let Some(pos) = self.store.reading_list.iter().position(|r| r.url == t.url) {
+            self.store.reading_list.remove(pos);
+        } else {
+            self.store.reading_list.insert(
+                0,
+                ReadingItem {
+                    title: if t.title.is_empty() { t.url.clone() } else { t.title.clone() },
+                    url: t.url.clone(),
+                    saved_at: chrono::Local::now().to_rfc3339(),
+                    read: false,
+                },
+            );
+        }
+        self.store.save_reading_list();
+        self.push_panel_state();
+    }
+
+    pub fn toggle_pin_tab(&mut self, tab_id: u64) {
+        if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
+            t.pinned = !t.pinned;
+        }
+        self.tabs.sort_by_key(|t| !t.pinned);
+        self.push_chrome_state();
+        self.push_panel_state();
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn create_tab_group(&mut self, name: &str, color: &str, tab_id: Option<u64>) {
+        let id = format!("grp-{}", chrono::Utc::now().timestamp_millis());
+        self.store.tab_groups.push(TabGroup {
+            id: id.clone(),
+            name: name.trim().to_string(),
+            color: color.to_string(),
+        });
+        self.store.save_tab_groups();
+        if let Some(tid) = tab_id {
+            if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tid) {
+                t.group_id = Some(id);
+            }
+        }
+        self.push_chrome_state();
+        self.push_panel_state();
+    }
+
+    pub fn assign_tab_group(&mut self, tab_id: u64, group_id: Option<&str>) {
+        if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
+            t.group_id = group_id.filter(|s| !s.is_empty()).map(|s| s.to_string());
+        }
+        self.push_chrome_state();
+        self.push_panel_state();
+    }
+
+    pub fn open_command_palette(&mut self) {
+        self.toggle_panel("commands");
     }
 }
 

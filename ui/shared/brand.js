@@ -22,167 +22,168 @@ window.STRYX_BRAND = {
   ],
 
   themes: [
+    // Personnages Féminins (5)
     {
       id: "anime-selene",
       folder: "anime-selene",
-      group: "character",
+      group: "female",
       isCharacter: true,
       hasBlink: true,
-      fr: { name: "Sélène — Anime Céleste", desc: "Profil 3/4 argenté, cheveux externes animés au vent (WebGL2) et clignement des yeux", previewBtn: "La voir cligner des yeux" },
-      en: { name: "Sélène — Celestial Anime", desc: "3/4 silver side glance, outer hair wind sway and eye blinking", previewBtn: "Watch her blink" },
-      img: "/assets/themes/anime-selene/open.jpg"
+      fr: { name: "Sélène — Anime Céleste", desc: "Profil 3/4 argenté, cheveux ondulant au vent et clignement des yeux", previewBtn: "La voir cligner des yeux" },
+      en: { name: "Sélène — Celestial Anime", desc: "3/4 silver side glance, flowing hair wind sway & eye blinking", previewBtn: "Watch her blink" },
+      img: "/assets/themes/anime-selene/open.jpg",
+      closedImg: "/assets/themes/anime-selene/closed.jpg"
     },
     {
       id: "anime-vespera",
       folder: "anime-vespera",
-      group: "character",
+      group: "female",
       isCharacter: true,
       hasBlink: true,
-      fr: { name: "Vespera — Cyber Sombre", desc: "Style cyber-noir monochrome, cheveux animés et regard clignant", previewBtn: "La voir cligner des yeux" },
+      fr: { name: "Vespera — Cyber Sombre", desc: "Portrait cyber-noir monochrome, cheveux animés et regard clignant", previewBtn: "La voir cligner des yeux" },
       en: { name: "Vespera — Cyber Noir", desc: "Monochrome cyber-noir portrait, hair sway & eye blink", previewBtn: "Watch her blink" },
-      img: "/assets/themes/anime-vespera/open.jpg"
+      img: "/assets/themes/anime-vespera/open.jpg",
+      closedImg: "/assets/themes/anime-vespera/closed.jpg"
     },
     {
       id: "anime-nyx",
       folder: "anime-nyx",
-      group: "character",
+      group: "female",
       isCharacter: true,
       hasBlink: true,
-      fr: { name: "Nyx — Éclipse Gothique", desc: "Épingle croissant de lune, chevelure ondoyante et ciel étoilé derrière", previewBtn: "La voir cligner des yeux" },
+      fr: { name: "Nyx — Éclipse Gothique", desc: "Croissant de lune, chevelure ondoyante et ciel étoilé derrière", previewBtn: "La voir cligner des yeux" },
       en: { name: "Nyx — Gothic Eclipse", desc: "Crescent hairpin, windswept waves & starry sky behind", previewBtn: "Watch her blink" },
-      img: "/assets/themes/anime-nyx/open.jpg"
+      img: "/assets/themes/anime-nyx/open.jpg",
+      closedImg: "/assets/themes/anime-nyx/closed.jpg"
     },
     {
       id: "anime-kira",
       folder: "anime-kira",
-      group: "character",
+      group: "female",
       isCharacter: true,
       hasBlink: false,
       fr: { name: "Kira — Samouraï Astral", desc: "Queue de cheval argentée animée, haori sombre brodé et fond pur", previewBtn: "Aperçu de l'animation" },
-      en: { name: "Kira — Astral Samurai", desc: "Silver high ponytail sway, dark embroidered haori & pure black backdrop", previewBtn: "Preview animation" },
+      en: { name: "Kira — Astral Samurai", desc: "Silver ponytail sway, dark embroidered haori & obsidian void", previewBtn: "Preview animation" },
       img: "/assets/themes/anime-kira/open.jpg"
     },
     {
       id: "anime-lyra",
       folder: "anime-lyra",
-      group: "character",
+      group: "female",
       isCharacter: true,
       hasBlink: false,
-      fr: { name: "Lyra — Néon Valkyrie", desc: "Coupe futuriste argent & sombre, oreillette tech et manteau ajusté", previewBtn: "Aperçu de l'animation" },
-      en: { name: "Lyra — Neon Valkyrie", desc: "Sleek layered hair, futuristic earpiece & nocturnal tailored coat", previewBtn: "Preview animation" },
+      fr: { name: "Lyra — Néon Valkyrie", desc: "Coupe futuriste argentée, oreillette tech et manteau ajusté", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Lyra — Neon Valkyrie", desc: "Sleek layered hair, futuristic earpiece & tailored coat", previewBtn: "Preview animation" },
       img: "/assets/themes/anime-lyra/open.jpg"
     },
+    // Personnages Masculins (3)
+    {
+      id: "anime-ren",
+      folder: "anime-ren",
+      group: "male",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Ren — Ronin Astral", desc: "Samouraï 3/4 monochrome, katana au dos et chevelure argentée au vent", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Ren — Astral Ronin", desc: "Monochrome 3/4 samurai, katana hilt & windswept silver hair", previewBtn: "Preview animation" },
+      img: "/assets/themes/anime-ren/open.jpg"
+    },
+    {
+      id: "anime-kage",
+      folder: "anime-kage",
+      group: "male",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Kage — Shinobi de l'Ombre", desc: "Ninja masqué au regard perçant, écharpe flottante et encre noire pure", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Kage — Shadow Shinobi", desc: "Masked ninja, piercing silver eyes & flowing shadow scarf", previewBtn: "Preview animation" },
+      img: "/assets/themes/anime-kage/open.jpg"
+    },
+    {
+      id: "anime-raiden",
+      folder: "anime-raiden",
+      group: "male",
+      isCharacter: true,
+      hasBlink: false,
+      fr: { name: "Raiden — Cyber-Noir", desc: "Manteau techwear col haut, oreillette futuriste et cheveux au vent", previewBtn: "Aperçu de l'animation" },
+      en: { name: "Raiden — Cyber-Noir", desc: "High-collar techwear coat, earpiece & silver windswept hair", previewBtn: "Preview animation" },
+      img: "/assets/themes/anime-raiden/open.jpg"
+    },
+    // Cosmos & Planètes (4 — illustrations réalistes WebGL2)
     {
       id: "cosmos-blackhole",
       folder: "cosmos-blackhole",
       group: "cosmos",
-      fr: { name: "Gargantua (60fps)", desc: "Disque d'accrétion procédural, 420 particules Kepler et lentille gravitationnelle", previewBtn: "Étoiles filantes" },
-      en: { name: "Gargantua (60fps)", desc: "Procedural accretion disk, 420 Keplerian particles & lensing halo", previewBtn: "Shooting stars" },
-      img: ""
-    },
-    {
-      id: "cosmos-quasar",
-      folder: "cosmos-quasar",
-      group: "cosmos",
-      fr: { name: "Quasar Relativiste (60fps)", desc: "Vortex plasma incandescent, jets polaires jumeaux et ondes de choc", previewBtn: "Étoiles filantes" },
-      en: { name: "Relativistic Quasar (60fps)", desc: "Blazing plasma vortex, twin polar jets & expanding shockwaves", previewBtn: "Shooting stars" },
-      img: ""
+      isArt: true,
+      fr: { name: "Gargantua — Trou Noir", desc: "Rendu réaliste cinéma du disque d'accrétion avec shimmer WebGL2", previewBtn: "Étoiles filantes" },
+      en: { name: "Gargantua — Black Hole", desc: "Photorealistic accretion disk with live WebGL2 shimmer", previewBtn: "Shooting stars" },
+      img: "/assets/themes/cosmos-blackhole/open.jpg"
     },
     {
       id: "cosmos-saturn",
       folder: "cosmos-saturn",
       group: "cosmos",
-      fr: { name: "Géante aux Anneaux (60fps)", desc: "Planète 3D animée, anneaux translucides en rotation et lunes en orbite", previewBtn: "Étoiles filantes" },
-      en: { name: "Ringed Giant (60fps)", desc: "Animated 3D gas giant, rotating translucent rings & orbiting moons", previewBtn: "Shooting stars" },
-      img: ""
+      isArt: true,
+      fr: { name: "Géante aux Anneaux", desc: "Planète gazeuse sombre, anneaux argentés et dérive stellaire WebGL2", previewBtn: "Étoiles filantes" },
+      en: { name: "Ringed Giant", desc: "Dark gas giant, silver rings & live atmospheric drift", previewBtn: "Shooting stars" },
+      img: "/assets/themes/cosmos-saturn/open.jpg"
     },
     {
       id: "cosmos-exoplanet",
       folder: "cosmos-exoplanet",
       group: "cosmos",
-      fr: { name: "Exoplanète Nocturne (60fps)", desc: "Planète sans anneaux avec aurores polaires mouvantes et lumières nocturnes", previewBtn: "Étoiles filantes" },
-      en: { name: "Night Exoplanet (60fps)", desc: "Ringless exoplanet with shifting polar auroras & glowing limb", previewBtn: "Shooting stars" },
-      img: ""
-    },
-    {
-      id: "cosmos-iceplanet",
-      folder: "cosmos-iceplanet",
-      group: "cosmos",
-      fr: { name: "Planète Glacée (60fps)", desc: "Monde glaciaire sans anneaux, reflets givrés, cratères et débris orbitaux", previewBtn: "Étoiles filantes" },
-      en: { name: "Ice World (60fps)", desc: "Ringless frosted moon, crisp specular rim, craters & ice shards", previewBtn: "Shooting stars" },
-      img: ""
-    },
-    {
-      id: "cosmos-eclipse",
-      folder: "cosmos-eclipse",
-      group: "cosmos",
-      fr: { name: "Éclipse & Pulsar (60fps)", desc: "Faisceaux pulsar rotatifs, couronne solaire vivante et éclat diamant", previewBtn: "Étoiles filantes" },
-      en: { name: "Eclipse & Pulsar (60fps)", desc: "Rotating pulsar beams, living solar corona & diamond-ring flare", previewBtn: "Shooting stars" },
-      img: ""
+      isArt: true,
+      fr: { name: "Exoplanète Glacée", desc: "Planète sans anneaux à aurore polaire, halo argenté et ciel étoilé", previewBtn: "Étoiles filantes" },
+      en: { name: "Ice Exoplanet", desc: "Ringless frozen world with polar aurora & starry backdrop", previewBtn: "Shooting stars" },
+      img: "/assets/themes/cosmos-exoplanet/open.jpg"
     },
     {
       id: "cosmos-nebula",
       folder: "cosmos-nebula",
       group: "cosmos",
-      fr: { name: "Nébuleuse & Supernova (60fps)", desc: "Nuages cosmiques lumineux, étoile à neutrons pulsante et ondes de choc", previewBtn: "Étoiles filantes" },
-      en: { name: "Nebula & Supernova (60fps)", desc: "Drifting cosmic gas clouds, pulsing neutron star & shockwave shells", previewBtn: "Shooting stars" },
-      img: ""
+      isArt: true,
+      fr: { name: "Nébuleuse Obsidienne", desc: "Filaments d'argent et cœur stellaire naissant en dérive WebGL2", previewBtn: "Étoiles filantes" },
+      en: { name: "Obsidian Nebula", desc: "Silver ink cosmic filaments & glowing core in slow drift", previewBtn: "Shooting stars" },
+      img: "/assets/themes/cosmos-nebula/open.jpg"
     },
+    // Décors monochromes animés (2 — illustrations sumi-e & cyberpunk)
     {
-      id: "cosmos-binary",
-      folder: "cosmos-binary",
-      group: "cosmos",
-      fr: { name: "Étoiles Binaires (60fps)", desc: "Deux étoiles en orbite rapprochée, pont de plasma et halo gravitationnel", previewBtn: "Étoiles filantes" },
-      en: { name: "Binary Stars (60fps)", desc: "Orbiting twin stars, luminous plasma bridge & gravitational shimmer", previewBtn: "Shooting stars" },
-      img: ""
-    },
-    {
-      id: "cosmos-wormhole",
-      folder: "cosmos-wormhole",
-      group: "cosmos",
-      fr: { name: "Trou de Ver Warp (60fps)", desc: "Tunnel spatial 3D en profondeur, anneaux relativistes et étoiles filantes", previewBtn: "Étoiles filantes" },
-      en: { name: "Warp Wormhole (60fps)", desc: "3D relativistic tunnel, concentric warp rings & starlight streaks", previewBtn: "Shooting stars" },
-      img: ""
-    },
-    {
-      id: "scene-ronin",
-      folder: "scene-ronin",
+      id: "scene-torii",
+      folder: "scene-torii",
       group: "scenic",
-      fr: { name: "Sanctuaire Ronin (60fps)", desc: "Portail Torii monochrome, pleine lune, silhouette katana et pétales dérivants", previewBtn: "Étoiles filantes" },
-      en: { name: "Ronin Sanctuary (60fps)", desc: "Monochrome Torii gate, bright moon, katana silhouette & drifting petals", previewBtn: "Shooting stars" },
-      img: ""
+      isArt: true,
+      fr: { name: "Sanctuaire Torii Nocturne", desc: "Estampe sumi-e monochrome, pleine lune, ronin et pétales dérivants", previewBtn: "Étoiles filantes" },
+      en: { name: "Moonlit Torii Sanctuary", desc: "Monochrome sumi-e Torii gate, bright moon & drifting petals", previewBtn: "Shooting stars" },
+      img: "/assets/themes/scene-torii/open.jpg"
     },
     {
       id: "scene-cybercity",
       folder: "scene-cybercity",
       group: "scenic",
-      fr: { name: "Néo-Tokyo Rain (60fps)", desc: "Gratte-ciel en parallaxe sombre, fenêtres allumées et pluie cyber oblique", previewBtn: "Étoiles filantes" },
-      en: { name: "Neo-Tokyo Rain (60fps)", desc: "Dark parallax skyline, glowing window grid & slanted cyber rain", previewBtn: "Shooting stars" },
-      img: ""
+      isArt: true,
+      fr: { name: "Néo-Tokyo Noir", desc: "Toits cyberpunk monochromes sous la pluie argentée en direct", previewBtn: "Étoiles filantes" },
+      en: { name: "Neo-Tokyo Noir", desc: "Monochrome rain-slicked cyberpunk skyline with live silver rain", previewBtn: "Shooting stars" },
+      img: "/assets/themes/scene-cybercity/open.jpg"
     },
-    {
-      id: "scene-aurora",
-      folder: "scene-aurora",
-      group: "scenic",
-      fr: { name: "Aurores & Sommets (60fps)", desc: "Montagnes d'obsidienne, rideaux d'aurores boréales soyeux et ciel étoilé", previewBtn: "Étoiles filantes" },
-      en: { name: "Aurora Peaks (60fps)", desc: "Obsidian ridges, flowing silk aurora curtains & deep starfield", previewBtn: "Shooting stars" },
-      img: ""
-    },
-    {
-      id: "cyber-minimal",
-      folder: "cyber-minimal",
-      group: "scenic",
-      fr: { name: "Cyber Minimal Pro", desc: "Obsidienne pure, grille en perspective animée et impulsions radar", previewBtn: "Impulsion grille" },
-      en: { name: "Cyber Minimal Pro", desc: "Pure obsidian, animated perspective grid & radar pulses", previewBtn: "Pulse grid" },
-      img: ""
-    },
+    // Fond personnalisé / import de dossier
     {
       id: "custom",
       group: "pro",
-      fr: { name: "Fond personnalisé", desc: "Image, vidéo en boucle ou animation WebGL2 (avec clignement optionnel)", previewBtn: "Changer le média" },
-      en: { name: "Custom Media", desc: "Image, looping video or WebGL2 animation (optional blink frame)", previewBtn: "Choose media" },
+      fr: { name: "Fond personnalisé", desc: "Image, vidéo en boucle ou animation WebGL2 avec clignement", previewBtn: "Changer le média" },
+      en: { name: "Custom Media", desc: "Image, looping video or WebGL2 animation with blink frame", previewBtn: "Choose media" },
       img: "/assets/custom-wallpaper"
     }
+  ],
+
+  googleServices: [
+    { name: "Compte Google", url: "https://myaccount.google.com", icon: "G", desc: "Gérer votre compte & sécurité" },
+    { name: "Gmail", url: "https://mail.google.com", icon: "M", desc: "Messagerie Google" },
+    { name: "Google Drive", url: "https://drive.google.com", icon: "D", desc: "Stockage & fichiers cloud" },
+    { name: "YouTube", url: "https://www.youtube.com", icon: "Y", desc: "Vidéos & abonnements" },
+    { name: "Google Calendar", url: "https://calendar.google.com", icon: "C", desc: "Agenda & rappels" },
+    { name: "Google Docs", url: "https://docs.google.com", icon: "T", desc: "Documents collaboratifs" },
+    { name: "Google Keep", url: "https://keep.google.com", icon: "K", desc: "Notes synchronisées" },
+    { name: "Google Photos", url: "https://photos.google.com", icon: "P", desc: "Galerie photo cloud" },
+    { name: "Google Maps", url: "https://maps.google.com", icon: "L", desc: "Cartes & itinéraires" },
+    { name: "Gemini", url: "https://gemini.google.com", icon: "✦", desc: "Assistant IA Google" }
   ],
 
   applyAccent(hex) {
@@ -222,6 +223,7 @@ window.STRYX_I18N = {
     tabPerf: "Performances",
     tabPrivacy: "Confidentialité",
     tabUpdates: "Mises à jour",
+    tabGoogle: "Compte Google",
     navigation: "Navigation",
     language: "Langue",
     searchEngine: "Moteur de recherche",
@@ -237,12 +239,6 @@ window.STRYX_I18N = {
     sleepAfterDesc: "Met la page en pause. Elle se réveille aussitôt.",
     unloadAfter: "Décharger après",
     unloadAfterDesc: "Libère sa mémoire. Se recharge au clic.",
-    never: "Jamais",
-    min1: "1 minute",
-    min5: "5 minutes",
-    min15: "15 minutes",
-    min30: "30 minutes",
-    hour1: "1 heure",
     appearance: "Apparence et animations",
     accentColor: "Couleur d'accent",
     shootingStars: "Étoiles filantes",
@@ -250,7 +246,7 @@ window.STRYX_I18N = {
     cursorSparkles: "Étincelles derrière le curseur",
     showIntro: "Afficher l'intro au démarrage",
     stryxGoogle: "Style STRYX sur les moteurs de recherche",
-    stryxGoogleDesc: "Google, DuckDuckGo, Bing, Brave, Ecosia & Startpage adoptent le thème et le logo STRYX.",
+    stryxGoogleDesc: "Google, DuckDuckGo, Bing, Brave, Ecosia & Startpage adoptent le thème sombre et le logo STRYX.",
     universalDark: "Mode sombre universel",
     universalDarkDesc: "Assombrit les sites web encore clairs.",
     keyboard: "Clavier",
@@ -266,7 +262,7 @@ window.STRYX_I18N = {
     kbSplit: "Vue partagée",
     kbDevtools: "Console / DevTools",
     installed: "Installé",
-    updatesTagline: "Un navigateur Rust natif avec son propre ciel — Fait par Astral",
+    updatesTagline: "Un navigateur Rust natif avec son propre ciel",
     whatsNew: "Nouveau",
     getUpdate: "Obtenir une nouvelle version",
     getUpdateDesc: "STRYX vérifie lui-même les releases GitHub, les télécharge et les installe proprement. Vos onglets, favoris et paramètres sont conservés.",
@@ -280,14 +276,14 @@ window.STRYX_I18N = {
     chooseWallpaper: "Choisir une image…",
     removeWallpaper: "Réinitialiser",
     adblockTitle: "Bouclier antipub & traceurs",
-    adblockDesc: "Bloque nativement les domaines publicitaires et traceurs tiers.",
     httpsOnlyTitle: "HTTPS prioritaire",
-    httpsOnlyDesc: "Convertit automatiquement http:// en https:// quand c'est saisi.",
+    httpsOnlyDesc: "Convertit automatiquement http:// en https://.",
     clearData: "Effacer les données",
     clearHistory: "Historique",
     clearDownloads: "Téléchargements",
     clearWhitelist: "Vider la liste blanche",
     sleepNow: "Mettre en veille les onglets inactifs",
+    unloadNow: "Décharger les onglets inactifs",
     active: "Actif",
     sleeping: "En veille",
     unloaded: "Déchargé",
@@ -299,7 +295,10 @@ window.STRYX_I18N = {
     splitView: "Vue partagée",
     readerMode: "Mode lecture",
     devtools: "DevTools",
-    aboutStryx: "À propos de STRYX"
+    notes: "Notes",
+    readingList: "À lire plus tard",
+    manageTabs: "Gérer les onglets",
+    commands: "Commande rapide"
   },
   en: {
     newTab: "New Tab",
@@ -315,6 +314,7 @@ window.STRYX_I18N = {
     tabPerf: "Performance",
     tabPrivacy: "Privacy",
     tabUpdates: "Updates",
+    tabGoogle: "Google Account",
     navigation: "Navigation",
     language: "Language",
     searchEngine: "Search engine",
@@ -330,12 +330,6 @@ window.STRYX_I18N = {
     sleepAfterDesc: "Pauses the page and wakes it instantly.",
     unloadAfter: "Unload after",
     unloadAfterDesc: "Frees memory. Reloads when clicked.",
-    never: "Never",
-    min1: "1 minute",
-    min5: "5 minutes",
-    min15: "15 minutes",
-    min30: "30 minutes",
-    hour1: "1 hour",
     appearance: "Appearance & animations",
     accentColor: "Accent color",
     shootingStars: "Shooting stars",
@@ -343,7 +337,7 @@ window.STRYX_I18N = {
     cursorSparkles: "Cursor sparkles",
     showIntro: "Show startup intro",
     stryxGoogle: "STRYX style for search engines",
-    stryxGoogleDesc: "Google, DuckDuckGo, Bing, Brave, Ecosia & Startpage use STRYX theme and logo.",
+    stryxGoogleDesc: "Google, DuckDuckGo, Bing, Brave, Ecosia & Startpage adopt STRYX dark theme and logo.",
     universalDark: "Universal dark mode",
     universalDarkDesc: "Darkens bright websites automatically.",
     keyboard: "Keyboard",
@@ -359,7 +353,7 @@ window.STRYX_I18N = {
     kbSplit: "Split view",
     kbDevtools: "Console / DevTools",
     installed: "Installed",
-    updatesTagline: "A native Rust browser with its own sky — Made by Astral",
+    updatesTagline: "A native Rust browser with its own sky",
     whatsNew: "What's new",
     getUpdate: "Get a new version",
     getUpdateDesc: "STRYX checks GitHub Releases automatically, downloads and installs updates cleanly. Your tabs, bookmarks and settings are preserved.",
@@ -373,14 +367,14 @@ window.STRYX_I18N = {
     chooseWallpaper: "Choose image…",
     removeWallpaper: "Reset",
     adblockTitle: "Ad & tracker shield",
-    adblockDesc: "Natively blocks third-party ad and tracking domains.",
     httpsOnlyTitle: "HTTPS-first",
     httpsOnlyDesc: "Upgrades typed http:// URLs to https:// automatically.",
     clearData: "Clear data",
     clearHistory: "History",
     clearDownloads: "Downloads",
     clearWhitelist: "Clear whitelist",
-    sleepNow: "Sleep inactive tabs now",
+    sleepNow: "Sleep inactive tabs",
+    unloadNow: "Unload inactive tabs",
     active: "Active",
     sleeping: "Sleeping",
     unloaded: "Unloaded",
@@ -392,7 +386,10 @@ window.STRYX_I18N = {
     splitView: "Split view",
     readerMode: "Reader mode",
     devtools: "DevTools",
-    aboutStryx: "About STRYX"
+    notes: "Notes",
+    readingList: "Reading list",
+    manageTabs: "Manage tabs",
+    commands: "Quick command"
   }
 };
 

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod adblock;
+mod perf;
 mod protocol;
 mod state;
 mod tabs;
@@ -8,7 +9,6 @@ mod updater;
 
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -282,9 +282,9 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                 let prev_channel = app.store.settings.update_channel.clone();
                 app.store.settings.apply_patch(patch);
                 app.store.save_settings();
-                app.adblock
-                    .enabled
-                    .store(app.store.settings.adblock_enabled, Ordering::Relaxed);
+                if let Ok(mut lv) = app.adblock.level.write() {
+                    *lv = app.store.settings.tracker_level.clone();
+                }
                 if let Ok(mut wl) = app.adblock.whitelist.write() {
                     *wl = app.store.settings.adblock_whitelist.clone();
                 }
@@ -346,6 +346,69 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
         }
         "sleep_inactive_tabs" => {
             app.sleep_inactive_tabs(true);
+        }
+        "unload_inactive_tabs" => {
+            app.unload_inactive_tabs();
+        }
+        "request_perf" => {
+            app.broadcast_internal_state(false);
+        }
+        "clear_browsing_data" => {
+            let h = val.get("history").and_then(|v| v.as_bool()).unwrap_or(false);
+            let c = val.get("cookies").and_then(|v| v.as_bool()).unwrap_or(false);
+            let ca = val.get("cache").and_then(|v| v.as_bool()).unwrap_or(false);
+            app.clear_browsing_data(h, c, ca);
+        }
+        "save_notes" => {
+            if let Some(txt) = val.get("text").and_then(|v| v.as_str()) {
+                app.store.settings.notes = txt.to_string();
+                app.store.save_settings();
+            }
+        }
+        "add_reading_item" => {
+            app.add_active_to_reading_list();
+        }
+        "toggle_reading_read" => {
+            if let Some(u) = val.get("url").and_then(|v| v.as_str()) {
+                if let Some(it) = app.store.reading_list.iter_mut().find(|r| r.url == u) {
+                    it.read = !it.read;
+                    app.store.save_reading_list();
+                    app.push_panel_state();
+                }
+            }
+        }
+        "remove_reading_item" => {
+            if let Some(u) = val.get("url").and_then(|v| v.as_str()) {
+                app.store.reading_list.retain(|r| r.url != u);
+                app.store.save_reading_list();
+                app.push_panel_state();
+            }
+        }
+        "toggle_pin_tab" => {
+            if let Some(id) = val.get("tabId").and_then(|v| v.as_u64()) {
+                app.toggle_pin_tab(id);
+            }
+        }
+        "create_tab_group" => {
+            let name = val.get("name").and_then(|v| v.as_str()).unwrap_or("Groupe");
+            let color = val.get("color").and_then(|v| v.as_str()).unwrap_or("#7aa2ff");
+            let tab_id = val.get("tabId").and_then(|v| v.as_u64());
+            app.create_tab_group(name, color, tab_id);
+        }
+        "assign_tab_group" => {
+            if let Some(tab_id) = val.get("tabId").and_then(|v| v.as_u64()) {
+                let gid = val.get("groupId").and_then(|v| v.as_str());
+                app.assign_tab_group(tab_id, gid);
+            }
+        }
+        "open_command_palette" => {
+            app.open_command_palette();
+        }
+        "relaunch_onboarding" => {
+            app.store.settings.onboarding_completed = false;
+            app.store.save_settings();
+            app.new_or_focus_internal("stryx://newtab");
+            app.broadcast_internal_state(false);
         }
         "clear_history" => {
             app.store.history.clear();
@@ -438,9 +501,8 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
 }
 
 fn load_window_icon() -> Option<Icon> {
-    // Load generated 32x32/256x256 icon via embedded PNG bytes is simpler if image crate is added;
-    // Windows taskbar & titlebar already get assets/icon.ico via winres in build.rs!
-    None
+    const RGBA: &[u8] = include_bytes!("../assets/icon_64.rgba");
+    Icon::from_rgba(RGBA.to_vec(), 64, 64).ok()
 }
 
 fn apply_win11_rounded_corners(window: &tao::window::Window) {

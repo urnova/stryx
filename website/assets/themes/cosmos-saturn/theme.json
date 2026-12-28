@@ -2,13 +2,20 @@
     "id":  "cosmos-saturn",
     "group":  "cosmos",
     "mode":  "cosmos",
-    "engine":  "cosmos-saturn",
     "name":  {
-                 "fr":  "Géante aux Anneaux (60fps)",
-                 "en":  "Ringed Giant (60fps)"
+                 "fr":  "Géante aux Anneaux",
+                 "en":  "Ringed Giant"
              },
     "desc":  {
-                 "fr":  "Planète 3D animée, anneaux translucides en rotation et lunes en orbite",
-                 "en":  "Animated 3D gas giant, rotating translucent rings \u0026 orbiting moons"
-             }
+                 "fr":  "Planète gazeuse sombre et ses anneaux argentés, halo atmosphérique animé",
+                 "en":  "Dark gas giant with silver rings \u0026 live atmospheric halo"
+             },
+    "open":  "open.jpg",
+    "closed":  null,
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.27,
+                       0.5
+                   ]
 }

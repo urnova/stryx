@@ -2,13 +2,20 @@
     "id":  "cosmos-blackhole",
     "group":  "cosmos",
     "mode":  "cosmos",
-    "engine":  "cosmos-blackhole",
     "name":  {
-                 "fr":  "Gargantua (60fps)",
-                 "en":  "Gargantua (60fps)"
+                 "fr":  "Gargantua — Trou Noir",
+                 "en":  "Gargantua — Black Hole"
              },
     "desc":  {
-                 "fr":  "Disque d\u0027accrétion procédural, 420 particules Kepler et lentille gravitationnelle",
-                 "en":  "Procedural accretion disk, 420 Keplerian particles \u0026 lensing halo"
-             }
+                 "fr":  "Rendu réaliste cinéma du disque d\u0027accrétion avec flux lumineux WebGL2",
+                 "en":  "Photorealistic accretion disk with live WebGL2 lensing shimmer"
+             },
+    "open":  "open.jpg",
+    "closed":  null,
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.27,
+                       0.5
+                   ]
 }

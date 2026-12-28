@@ -1,0 +1,21 @@
+{
+    "id":  "scene-torii",
+    "group":  "scenic",
+    "mode":  "scenic",
+    "name":  {
+                 "fr":  "Sanctuaire Torii Nocturne",
+                 "en":  "Moonlit Torii Sanctuary"
+             },
+    "desc":  {
+                 "fr":  "Estampe sumi-e monochrome, pleine lune, ronin solitaire et pétales dérivants",
+                 "en":  "Monochrome sumi-e Torii gate, bright moon, lone ronin \u0026 drifting petals"
+             },
+    "open":  "open.jpg",
+    "closed":  null,
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.24,
+                       0.45
+                   ]
+}

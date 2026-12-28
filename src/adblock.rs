@@ -1,41 +1,62 @@
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-static BLOCKED_DOMAINS: OnceLock<HashSet<&'static str>> = OnceLock::new();
+static BASIC_DOMAINS: OnceLock<HashSet<&'static str>> = OnceLock::new();
+static BALANCED_DOMAINS: OnceLock<HashSet<&'static str>> = OnceLock::new();
+static STRICT_EXTRA_DOMAINS: OnceLock<HashSet<&'static str>> = OnceLock::new();
 
-fn domains() -> &'static HashSet<&'static str> {
-    BLOCKED_DOMAINS.get_or_init(|| {
+fn basic_domains() -> &'static HashSet<&'static str> {
+    BASIC_DOMAINS.get_or_init(|| {
         [
             "doubleclick.net",
             "googlesyndication.com",
             "googleadservices.com",
-            "googletagservices.com",
-            "googletagmanager.com",
-            "google-analytics.com",
             "pagead2.googlesyndication.com",
             "adservice.google.com",
             "ads.google.com",
-            "adnxs.com",
-            "criteo.com",
-            "criteo.net",
-            "taboola.com",
-            "outbrain.com",
-            "amazon-adsystem.com",
-            "scorecardresearch.com",
-            "hotjar.com",
             "popads.net",
             "popcash.net",
             "propellerads.com",
-            "moatads.com",
+            "exoclick.com",
+            "trafficjunky.net",
+            "juicyads.com",
+            "clickadu.com",
+            "hilltopads.net",
+            "adsterra.com",
+            "a-ads.com",
+            "taboola.com",
+            "outbrain.com",
+            "mgid.com",
+            "revcontent.com",
+            "zergnet.com",
+            "criteo.com",
+            "criteo.net",
+            "adnxs.com",
+            "amazon-adsystem.com",
             "pubmatic.com",
             "rubiconproject.com",
             "openx.net",
+            "adform.net",
+            "media.net",
+        ]
+        .into_iter()
+        .collect()
+    })
+}
+
+fn balanced_domains() -> &'static HashSet<&'static str> {
+    BALANCED_DOMAINS.get_or_init(|| {
+        [
+            "googletagservices.com",
+            "googletagmanager.com",
+            "google-analytics.com",
+            "scorecardresearch.com",
+            "hotjar.com",
+            "moatads.com",
             "quantserve.com",
             "adsrvr.org",
             "advertising.com",
             "adroll.com",
-            "adform.net",
-            "media.net",
             "bidswitch.net",
             "casalemedia.com",
             "smartadserver.com",
@@ -46,16 +67,6 @@ fn domains() -> &'static HashSet<&'static str> {
             "indexww.com",
             "lijit.com",
             "sovrn.com",
-            "mgid.com",
-            "revcontent.com",
-            "zergnet.com",
-            "exoclick.com",
-            "trafficjunky.net",
-            "juicyads.com",
-            "clickadu.com",
-            "hilltopads.net",
-            "adsterra.com",
-            "a-ads.com",
             "carbonads.net",
             "buysellads.com",
             "serving-sys.com",
@@ -63,15 +74,6 @@ fn domains() -> &'static HashSet<&'static str> {
             "innovid.com",
             "zemanta.com",
             "chartbeat.com",
-            "newrelic.com",
-            "nr-data.net",
-            "mixpanel.com",
-            "segment.io",
-            "segment.com",
-            "amplitude.com",
-            "branch.io",
-            "appsflyer.com",
-            "adjust.com",
             "omtrdc.net",
             "demdex.net",
             "2o7.net",
@@ -107,8 +109,6 @@ fn domains() -> &'static HashSet<&'static str> {
             "flurry.com",
             "bat.bing.com",
             "clarity.ms",
-            "connect.facebook.net",
-            "pixel.facebook.com",
             "analytics.tiktok.com",
             "ads-twitter.com",
             "analytics.twitter.com",
@@ -118,6 +118,34 @@ fn domains() -> &'static HashSet<&'static str> {
             "ct.pinterest.com",
             "ads.reddit.com",
             "events.redditmedia.com",
+            "skimresources.com",
+            "viglink.com",
+            "awin1.com",
+            "anrdoezrs.net",
+            "jdoqocy.com",
+            "tkqlhce.com",
+            "dpbolvw.net",
+            "kqzyfj.com",
+        ]
+        .into_iter()
+        .collect()
+    })
+}
+
+fn strict_extra_domains() -> &'static HashSet<&'static str> {
+    STRICT_EXTRA_DOMAINS.get_or_init(|| {
+        [
+            "connect.facebook.net",
+            "pixel.facebook.com",
+            "newrelic.com",
+            "nr-data.net",
+            "mixpanel.com",
+            "segment.io",
+            "segment.com",
+            "amplitude.com",
+            "branch.io",
+            "appsflyer.com",
+            "adjust.com",
             "sentry.io",
             "bugsnag.com",
             "mouseflow.com",
@@ -131,28 +159,40 @@ fn domains() -> &'static HashSet<&'static str> {
             "statcounter.com",
             "histats.com",
             "clicktale.net",
-            "skimresources.com",
-            "viglink.com",
-            "awin1.com",
-            "anrdoezrs.net",
-            "jdoqocy.com",
-            "tkqlhce.com",
-            "dpbolvw.net",
-            "kqzyfj.com",
             "onesignal.com",
             "pushengage.com",
             "webengage.com",
+            "intercom.io",
+            "drift.com",
         ]
         .into_iter()
         .collect()
     })
 }
 
-pub fn should_block(request_url: &str, page_domain: &str, enabled: bool, whitelist: &[String]) -> bool {
-    if !enabled {
+pub fn normalize_level(level: &str) -> &'static str {
+    match level.to_ascii_lowercase().as_str() {
+        "off" | "disabled" => "off",
+        "basic" | "basique" => "basic",
+        "strict" => "strict",
+        _ => "balanced",
+    }
+}
+
+pub fn should_block_with_level(
+    request_url: &str,
+    page_domain: &str,
+    level: &str,
+    whitelist: &[String],
+) -> bool {
+    let lv = normalize_level(level);
+    if lv == "off" {
         return false;
     }
-    if whitelist.iter().any(|w| w.eq_ignore_ascii_case(page_domain) && !page_domain.is_empty()) {
+    if whitelist
+        .iter()
+        .any(|w| w.eq_ignore_ascii_case(page_domain) && !page_domain.is_empty())
+    {
         return false;
     }
     let Ok(parsed) = url::Url::parse(request_url) else {
@@ -165,14 +205,25 @@ pub fn should_block(request_url: &str, page_domain: &str, enabled: bool, whiteli
     if host == "stryx.localhost" || host == "localhost" || host == "127.0.0.1" {
         return false;
     }
-    // Never block first-party host itself
-    if !page_domain.is_empty() && (host == page_domain || host.ends_with(&format!(".{page_domain}"))) {
+    if !page_domain.is_empty()
+        && (host == page_domain || host.ends_with(&format!(".{page_domain}")))
+    {
         return false;
     }
-    let set = domains();
+
+    let basic = basic_domains();
+    let balanced = balanced_domains();
+    let strict = strict_extra_domains();
+
     let mut current = host.as_str();
     loop {
-        if set.contains(current) {
+        if basic.contains(current) {
+            return true;
+        }
+        if (lv == "balanced" || lv == "strict") && balanced.contains(current) {
+            return true;
+        }
+        if lv == "strict" && strict.contains(current) {
             return true;
         }
         match current.find('.') {
@@ -180,6 +231,12 @@ pub fn should_block(request_url: &str, page_domain: &str, enabled: bool, whiteli
             None => return false,
         }
     }
+}
+
+#[allow(dead_code)]
+pub fn should_block(request_url: &str, page_domain: &str, enabled: bool, whitelist: &[String]) -> bool {
+    let level = if enabled { "balanced" } else { "off" };
+    should_block_with_level(request_url, page_domain, level, whitelist)
 }
 
 #[cfg(test)]
@@ -199,5 +256,14 @@ mod tests {
         assert!(!should_block("https://doubleclick.net/pixel", "example.com", true, &wl));
         assert!(!should_block("https://doubleclick.net/pixel", "news.com", false, &[]));
     }
-}
 
+    #[test]
+    fn respects_tracker_levels() {
+        assert!(should_block_with_level("https://doubleclick.net/a", "news.com", "basic", &[]));
+        assert!(!should_block_with_level("https://google-analytics.com/g", "news.com", "basic", &[]));
+        assert!(should_block_with_level("https://google-analytics.com/g", "news.com", "balanced", &[]));
+        assert!(!should_block_with_level("https://connect.facebook.net/sdk.js", "news.com", "balanced", &[]));
+        assert!(should_block_with_level("https://connect.facebook.net/sdk.js", "news.com", "strict", &[]));
+        assert!(!should_block_with_level("https://doubleclick.net/a", "news.com", "off", &[]));
+    }
+}

@@ -55,8 +55,14 @@
       if (tab.incognito) cls.push("incognito");
       if (tab.sleeping) cls.push("sleeping");
       if (tab.unloaded) cls.push("unloaded");
+      if (tab.pinned) cls.push("pinned");
       el.className = cls.join(" ");
       el.title = tab.title || tab.displayUrl || "STRYX";
+
+      if (tab.groupId && Array.isArray(state.groups)) {
+        const g = state.groups.find((x) => x.id === tab.groupId);
+        if (g) el.style.boxShadow = `inset 0 2px 0 ${g.color}`;
+      }
 
       let iconHtml = iconSparkle;
       if (tab.incognito) {
@@ -105,6 +111,9 @@
     splitBtn.classList.toggle("active", !!state.splitTabId);
     bookmarkBtn.classList.toggle("bookmarked", !!state.isBookmarked);
     shieldBtn.classList.toggle("active", state.panelMode === "shield");
+    document.getElementById("cmdBtn").classList.toggle("active", state.panelMode === "commands");
+    document.getElementById("tabsMgrBtn").classList.toggle("active", state.panelMode === "tabs");
+    document.getElementById("googleBtn").classList.toggle("active", state.panelMode === "google");
     document.getElementById("bookmarksPanelBtn").classList.toggle("active", state.panelMode === "bookmarks");
     document.getElementById("historyPanelBtn").classList.toggle("active", state.panelMode === "history");
     document.getElementById("menuBtn").classList.toggle("active", state.panelMode === "menu");
@@ -172,8 +181,10 @@
   document.getElementById("brandBtn").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
   document.getElementById("addTabBtn").addEventListener("click", () => send("new_tab", { url: "stryx://newtab", incognito: false }));
   document.getElementById("versionPill").addEventListener("click", () => send("new_or_focus_internal", { url: "stryx://updates" }));
-  document.getElementById("devtoolsBtn").addEventListener("click", () => send("toggle_devtools"));
+  document.getElementById("cmdBtn").addEventListener("click", () => send("open_command_palette"));
+  document.getElementById("tabsMgrBtn").addEventListener("click", () => send("toggle_panel", { mode: "tabs" }));
   document.getElementById("splitBtn").addEventListener("click", () => send("toggle_split_view"));
+  document.getElementById("googleBtn").addEventListener("click", () => send("toggle_panel", { mode: "google" }));
   document.getElementById("winMin").addEventListener("click", () => send("window_minimize"));
   document.getElementById("winMax").addEventListener("click", () => send("window_maximize"));
   document.getElementById("winClose").addEventListener("click", () => send("window_close"));
@@ -240,6 +251,8 @@
       e.preventDefault(); send("close_active_tab");
     } else if (ctrl && e.key.toLowerCase() === "l") {
       e.preventDefault(); omniboxInput.focus(); omniboxInput.select();
+    } else if (ctrl && e.key.toLowerCase() === "k") {
+      e.preventDefault(); send("open_command_palette");
     } else if (ctrl && e.key.toLowerCase() === "r") {
       e.preventDefault(); send("reload");
     } else if (ctrl && e.key.toLowerCase() === "d") {

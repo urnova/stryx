@@ -2,13 +2,20 @@
     "id":  "cosmos-exoplanet",
     "group":  "cosmos",
     "mode":  "cosmos",
-    "engine":  "cosmos-exoplanet",
     "name":  {
-                 "fr":  "Exoplanète Nocturne (60fps)",
-                 "en":  "Night Exoplanet (60fps)"
+                 "fr":  "Exoplanète Glacée",
+                 "en":  "Ice Exoplanet"
              },
     "desc":  {
-                 "fr":  "Planète sans anneaux avec aurores polaires mouvantes et lumières nocturnes",
-                 "en":  "Ringless exoplanet with shifting polar auroras \u0026 glowing limb"
-             }
+                 "fr":  "Planète sans anneaux à aurore polaire, halo stellaire et étoiles derrière",
+                 "en":  "Ringless frozen world with polar aurora \u0026 starry sky behind"
+             },
+    "open":  "open.jpg",
+    "closed":  null,
+    "hasBlink":  false,
+    "hairSway":  false,
+    "faceCenter":  [
+                       0.27,
+                       0.5
+                   ]
 }
