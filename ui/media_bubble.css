@@ -13,29 +13,85 @@ html, body {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  background: var(--bg-surface);
+  border: none;
+  border-radius: 0;
+  color: var(--text);
+  overflow: hidden;
+}
+.mb-main-row {
   display: flex;
   align-items: center;
-  gap: 11px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  color: var(--text);
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding-right: 12px;
 }
+.mb-btn.eq-on {
+  border-color: rgba(var(--accent-rgb), 0.65);
+  background: rgba(var(--accent-rgb), 0.18);
+  color: var(--text-strong);
+}
+.mb-eq-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+}
+.mb-eq-presets {
+  display: flex;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+.mb-eq-chip {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--subtle-bg);
+  border: 1px solid var(--border);
+  color: var(--text-soft);
+  font-size: 9.2px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mb-eq-chip:hover { background: var(--hover-bg-strong); color: var(--text-strong); }
+.mb-eq-chip.active {
+  background: rgba(var(--accent-rgb), 0.22);
+  border-color: rgba(var(--accent-rgb), 0.6);
+  color: var(--text-strong);
+}
+.mb-eq-bal {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 9.8px;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+.mb-eq-bal input { flex: 1; accent-color: var(--accent); cursor: pointer; height: 4px; }
 
 .mb-art-wrap {
   position: relative;
-  width: 58px;
-  height: 58px;
-  border-radius: 11px;
+  width: 50px;
+  height: 50px;
+  border-radius: 10px;
   overflow: visible;
   flex-shrink: 0;
   cursor: pointer;
 }
 .mb-art {
-  width: 58px;
-  height: 58px;
-  border-radius: 10px;
+  width: 50px;
+  height: 50px;
+  border-radius: 9px;
   object-fit: cover;
   display: block;
   background: var(--bg-input);
@@ -131,12 +187,12 @@ html, body {
 .mb-controls {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 .mb-btn {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: var(--subtle-bg);
   border: 1px solid var(--border);
@@ -149,8 +205,8 @@ html, body {
 }
 .mb-btn:hover { background: var(--hover-bg-strong); color: var(--text-strong); transform: scale(1.06); }
 .mb-btn.primary {
-  width: 34px;
-  height: 34px;
+  width: 31px;
+  height: 31px;
   background: var(--accent);
   color: var(--accent-ink);
   border-color: transparent;

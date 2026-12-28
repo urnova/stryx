@@ -195,6 +195,8 @@
       this.h = 1;
       this.time = 0;
       this.lastFrame = performance.now();
+      this.lastRenderAt = 0;
+      this.lastInteractionAt = performance.now();
       this.mouseTarget = { x: 0, y: 0 };
       this.mouse = { x: 0, y: 0 };
 
@@ -274,23 +276,23 @@
         },
         "cosmos-blackhole": {
           open: "cosmos-blackhole/open.jpg", closed: "cosmos-blackhole/open.jpg",
-          face: [0.26, 0.50], hasBlink: false, mode: 1.0, sway: 0.0,
-          tint: [255, 194, 122],
-          halo: { pos: [0.26, 0.50], rad: 0.34, peak: 0.20 },
+          face: [0.242, 0.492], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [255, 206, 152], tilt: 0.34,
+          halo: { pos: [0.242, 0.470], rad: 0.34, peak: 0.18 },
           fx: "blackhole", music: "accretion"
         },
         "cosmos-saturn": {
           open: "cosmos-saturn/open.jpg", closed: "cosmos-saturn/open.jpg",
-          face: [0.27, 0.50], hasBlink: false, mode: 1.0, sway: 0.0,
-          tint: [255, 232, 186],
+          face: [0.265, 0.485], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [226, 232, 244], tilt: -0.46,
           halo: null,
           fx: "saturn", music: "ring_pulse"
         },
         "cosmos-exoplanet": {
           open: "cosmos-exoplanet/open.jpg", closed: "cosmos-exoplanet/open.jpg",
-          face: [0.26, 0.49], hasBlink: false, mode: 1.0, sway: 0.0,
+          face: [0.262, 0.495], hasBlink: false, mode: 1.0, sway: 0.0,
           tint: [138, 228, 244],
-          halo: { pos: [0.24, 0.52], rad: 0.32, peak: 0.13 },
+          halo: { pos: [0.16, 0.36], rad: 0.28, peak: 0.11 },
           fx: "exoplanet", music: "limb_glow"
         },
         "cosmos-nebula": {
@@ -309,14 +311,14 @@
         },
         "cosmos-starship": {
           open: "cosmos-starship/open.jpg", closed: "cosmos-starship/open.jpg",
-          face: [0.24, 0.48], hasBlink: false, mode: 1.0, sway: 0.0,
-          tint: [255, 168, 92],
+          face: [0.20, 0.46], anchor: [0.236, 0.652], hasBlink: false, mode: 1.0, sway: 0.0,
+          tint: [186, 220, 255],
           halo: null,
           fx: "starship", music: "thruster"
         },
         "cosmos-jupiter": {
           open: "cosmos-jupiter/open.jpg", closed: "cosmos-jupiter/open.jpg",
-          face: [0.26, 0.50], hasBlink: false, mode: 1.0, sway: 0.0,
+          face: [0.215, 0.505], hasBlink: false, mode: 1.0, sway: 0.0,
           tint: [238, 182, 134],
           halo: null,
           fx: "jupiter", music: "jetstream"
@@ -344,22 +346,22 @@
         },
         "scene-fuji": {
           open: "scene-fuji/open.jpg", closed: "scene-fuji/open.jpg",
-          face: [0.24, 0.45], hasBlink: false, mode: 2.0, sway: 0.0,
+          face: [0.245, 0.365], hasBlink: false, mode: 2.0, sway: 0.0,
           tint: [212, 228, 255],
           halo: null,
           fx: "fuji", music: "horizon_silk"
         },
         "scene-aurora": {
           open: "scene-aurora/open.jpg", closed: "scene-aurora/open.jpg",
-          face: [0.24, 0.46], hasBlink: false, mode: 2.0, sway: 0.0,
+          face: [0.24, 0.25], hasBlink: false, mode: 2.0, sway: 0.0,
           tint: [92, 238, 198],
           halo: null,
           fx: "aurora", music: "aurora_curtain"
         },
         "scene-lighthouse": {
           open: "scene-lighthouse/open.jpg", closed: "scene-lighthouse/open.jpg",
-          face: [0.24, 0.46], hasBlink: false, mode: 2.0, sway: 0.0,
-          tint: [255, 226, 168],
+          face: [0.114, 0.606], anchor: [0.114, 0.606], hasBlink: false, mode: 2.0, sway: 0.0,
+          tint: [232, 238, 255],
           halo: null,
           fx: "lighthouse", music: "beam_pulse"
         }
@@ -376,6 +378,7 @@
         const cy = e.clientY - rect.top;
         this.mouseTarget.x = (cx / Math.max(rect.width, 1)) * 2 - 1;
         this.mouseTarget.y = (cy / Math.max(rect.height, 1)) * 2 - 1;
+        this.lastInteractionAt = performance.now();
         if (!this.paused && this.cursorSparkles && cx >= 0 && cy >= 0 && cx <= rect.width && cy <= rect.height) {
           const now = performance.now();
           if (now - this.lastSparkle > 26) {
@@ -585,6 +588,17 @@
       if (this.charConfigs[this.theme]) {
         this.activeCharKey = this.theme;
         this.loadCharTextures(this.theme);
+        // Evict inactive GPU textures to keep VRAM lean!
+        for (const k of Object.keys(this.textures)) {
+          if (k !== this.theme) {
+            const old = this.textures[k];
+            if (this.gl) {
+              if (old.openTex) this.gl.deleteTexture(old.openTex);
+              if (old.closedTex) this.gl.deleteTexture(old.closedTex);
+            }
+            delete this.textures[k];
+          }
+        }
         if (this.glCanvas) this.glCanvas.style.opacity = "1";
       } else {
         this.activeCharKey = null;
@@ -604,7 +618,14 @@
       if (typeof opts.shootingStars === "boolean") this.shootingStars = opts.shootingStars;
       if (typeof opts.homeBlink === "boolean") this.homeBlink = opts.homeBlink;
       if (typeof opts.cursorSparkles === "boolean") this.cursorSparkles = opts.cursorSparkles;
-      if (typeof opts.paused === "boolean") this.paused = opts.paused;
+      if (typeof opts.paused === "boolean") {
+        const wasPaused = this.paused;
+        this.paused = opts.paused;
+        if (wasPaused && !this.paused && !this._raf && !this._destroyed && !document.hidden) {
+          this.lastFrame = performance.now();
+          this.loop();
+        }
+      }
       if (opts.theme) this.setTheme(opts.theme);
     }
 
@@ -638,18 +659,24 @@
         : { width: window.innerWidth, height: window.innerHeight };
       this.w = Math.max(1, Math.round(rect.width));
       this.h = Math.max(1, Math.round(rect.height));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-      for (const c of [this.skyCanvas, this.glCanvas, this.fxCanvas]) {
-        if (!c) continue;
-        c.width = Math.round(this.w * dpr);
-        c.height = Math.round(this.h * dpr);
+      const dprGl = Math.min(window.devicePixelRatio || 1, 1.35);
+      if (this.skyCanvas) {
+        this.skyCanvas.width = this.w;
+        this.skyCanvas.height = this.h;
       }
-      this.skyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (this.fxCtx) this.fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (this.fxCanvas) {
+        this.fxCanvas.width = this.w;
+        this.fxCanvas.height = this.h;
+      }
+      if (this.glCanvas) {
+        this.glCanvas.width = Math.round(this.w * dprGl);
+        this.glCanvas.height = Math.round(this.h * dprGl);
+      }
+      this.skyCtx.setTransform(1, 0, 0, 1, 0, 0);
+      if (this.fxCtx) this.fxCtx.setTransform(1, 0, 0, 1, 0, 0);
       if (this.gl) this.gl.viewport(0, 0, this.glCanvas.width, this.glCanvas.height);
 
-      const count = this.compact ? 58 : 138;
+      const count = this.compact ? 42 : 98;
       this.stars = Array.from({ length: count }, (_, i) => ({
         x: Math.random() * this.w,
         y: Math.random() * this.h,
@@ -689,6 +716,21 @@
     }
 
     /**
+     * Exact inverse of the WebGL2 vertex/fragment UV transform so beams, flares, orbits
+     * and plumes lock pixel-accurately onto the artwork across EVERY screen aspect ratio!
+     */
+    texToScreen(tx, ty) {
+      const entry = this.activeCharKey && this.textures[this.activeCharKey];
+      const texAspect = entry ? (entry.texW / Math.max(entry.texH, 1)) : (1344 / 756);
+      const canvasAspect = this.w / Math.max(this.h, 1);
+      const adjTx = tx - this.mouse.x * 0.0038;
+      const adjTy = ty - this.mouse.y * 0.0022;
+      const uvX = (((adjTx - 0.02) / 0.965) + 0.015) * (texAspect / Math.max(canvasAspect, 0.1));
+      const uvY = ((adjTy - 0.5) / 0.965) + 0.5;
+      return { x: uvX * this.w, y: uvY * this.h };
+    }
+
+    /**
      * Bespoke BEHIND-subject atmosphere & music visuals (never slapped uniformly on every theme!).
      */
     renderAtmosphereBehind(ctx) {
@@ -699,8 +741,9 @@
 
       // 1. Placed glow ONLY on themes where rim lighting belongs (zero circle on landscapes!)
       if (cfg.halo) {
-        const hx = this.w * cfg.halo.pos[0] + this.mouse.x * 9;
-        const hy = this.h * cfg.halo.pos[1] + this.mouse.y * 6;
+        const hp = this.texToScreen(cfg.halo.pos[0], cfg.halo.pos[1]);
+        const hx = hp.x;
+        const hy = hp.y;
         const baseR = Math.min(this.w, this.h) * cfg.halo.rad;
         const rad = baseR * (1.0 + bass * 0.22 + 0.04 * Math.sin(this.time * 1.1));
         const peak = Math.min(0.55, cfg.halo.peak * (0.9 + 0.1 * Math.sin(this.time * 1.1) + bass * 0.95));
@@ -716,12 +759,12 @@
 
       // 2. Per-theme music visual (NO generic spinning ring!)
       if (!this.audioPlaying || this.compact) return;
-      const cx = this.w * (cfg.halo ? cfg.halo.pos[0] : 0.26) + this.mouse.x * 8;
-      const cy = this.h * (cfg.halo ? cfg.halo.pos[1] : 0.50) + this.mouse.y * 5;
+      const cp = this.texToScreen(cfg.halo ? cfg.halo.pos[0] : cfg.face[0], cfg.halo ? cfg.halo.pos[1] : cfg.face[1]);
+      const cx = cp.x;
+      const cy = cp.y;
       const minD = Math.min(this.w, this.h);
 
       if (cfg.music === "lunar_waves") {
-        // Selene: soft breathing silk wave rings radiating gently from moonlight center
         ctx.save();
         for (let k = 0; k < 3; k++) {
           const ph = (this.time * 0.42 + k * 0.33) % 1;
@@ -735,23 +778,22 @@
         }
         ctx.restore();
       } else if (cfg.music === "accretion" || cfg.music === "ring_pulse") {
-        // Black hole & Saturn: tilted relativistic ellipse pulse matching the ring plane
-        const tilt = cfg.music === "accretion" ? -0.18 : -0.34;
+        const tilt = typeof cfg.tilt === "number" ? cfg.tilt : -0.46;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(tilt);
+        ctx.globalCompositeOperation = "lighter";
         for (let k = 0; k < 2; k++) {
-          const rx = minD * (0.28 + k * 0.075 + bass * 0.08);
-          const ry = rx * (cfg.music === "accretion" ? 0.24 : 0.30);
-          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${((0.18 + bass * 0.42) * (k === 0 ? 1 : 0.55)).toFixed(3)})`;
-          ctx.lineWidth = (k === 0 ? 2.0 : 1.1) + bass * 2.4;
+          const rx = minD * ((cfg.music === "accretion" ? 0.42 : 0.46) + k * 0.055 + bass * 0.04);
+          const ry = rx * (cfg.music === "accretion" ? 0.16 : 0.25);
+          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${((0.12 + bass * 0.28) * (k === 0 ? 1 : 0.5)).toFixed(3)})`;
+          ctx.lineWidth = (k === 0 ? 3.5 : 1.8) + bass * 2.5;
           ctx.beginPath();
           ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
       } else if (cfg.music === "cloud_bloom") {
-        // Nebula: gentle expanding translucent cloud lobes
         for (let k = 0; k < 3; k++) {
           const ox = cx + Math.sin(this.time * 0.5 + k * 2.1) * minD * 0.09;
           const oy = cy + Math.cos(this.time * 0.4 + k * 2.4) * minD * 0.09;
@@ -765,37 +807,42 @@
           ctx.fill();
         }
       } else if (cfg.music === "thruster") {
-        // Starship: warm upward exhaust glow under booster when bass drops!
-        const ex = this.w * 0.24;
-        const ey = this.h * 0.88;
-        const r = minD * (0.24 + bass * 0.22);
-        const g = ctx.createRadialGradient(ex, ey, 6, ex, ey, r);
-        g.addColorStop(0, `rgba(255,172,96,${(0.24 + bass * 0.44).toFixed(3)})`);
-        g.addColorStop(0.5, `rgba(255,112,62,${(0.08 + bass * 0.18).toFixed(3)})`);
-        g.addColorStop(1, "rgba(0,0,0,0)");
+        // Starship Raptor plume aligned to exact engine bells [0.236, 0.652] — smooth zero-edge fade!
+        const ep = this.texToScreen(0.236, 0.652);
+        const r = minD * (0.16 + bass * 0.14);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.translate(ep.x, ep.y);
+        ctx.rotate(1.18);
+        ctx.scale(1.8, 0.58);
+        const g = ctx.createRadialGradient(r * 0.16, 0, 1, r * 0.16, 0, r * 0.55);
+        g.addColorStop(0.0, `rgba(240,248,255,${(0.45 + bass * 0.42).toFixed(3)})`);
+        g.addColorStop(0.32, `rgba(148,198,255,${(0.22 + mid * 0.24).toFixed(3)})`);
+        g.addColorStop(0.75, `rgba(110,165,245,${(0.05 + bass * 0.08).toFixed(3)})`);
+        g.addColorStop(1.0, "rgba(0,0,0,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.arc(r * 0.16, 0, r * 0.55, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       } else if (cfg.music === "aurora_curtain") {
-        // Aurora: real undulating emerald-cyan ribbons behind upper sky!
         const bands = 2;
         for (let b = 0; b < bands; b++) {
-          const grad = ctx.createLinearGradient(0, this.h * 0.04, 0, this.h * 0.50);
+          const grad = ctx.createLinearGradient(0, this.h * 0.04, 0, this.h * 0.48);
           grad.addColorStop(0, "rgba(0,0,0,0)");
-          grad.addColorStop(0.5, `rgba(${tr},${tg},${tb},${(0.12 + mid * 0.24 + bass * 0.14).toFixed(3)})`);
+          grad.addColorStop(0.5, `rgba(${tr},${tg},${tb},${(0.11 + mid * 0.22 + bass * 0.14).toFixed(3)})`);
           grad.addColorStop(1, "rgba(0,0,0,0)");
           ctx.fillStyle = grad;
           ctx.beginPath();
-          const baseH = this.h * (0.22 + b * 0.09);
+          const baseH = this.h * (0.20 + b * 0.08);
           ctx.moveTo(0, baseH);
-          for (let x = 0; x <= this.w * 0.65; x += 24) {
-            const y = baseH + Math.sin(x * 0.008 + this.time * (0.9 + b * 0.35)) * (24 + bass * 38)
-              + Math.cos(x * 0.017 - this.time * 0.7) * (10 + high * 18);
+          for (let x = 0; x <= this.w * 0.58; x += 24) {
+            const y = baseH + Math.sin(x * 0.008 + this.time * (0.9 + b * 0.35)) * (20 + bass * 34)
+              + Math.cos(x * 0.017 - this.time * 0.7) * (8 + high * 14);
             ctx.lineTo(x, y);
           }
-          ctx.lineTo(this.w * 0.65, this.h * 0.52);
-          ctx.lineTo(0, this.h * 0.52);
+          ctx.lineTo(this.w * 0.58, this.h * 0.48);
+          ctx.lineTo(0, this.h * 0.48);
           ctx.closePath();
           ctx.fill();
         }
@@ -899,30 +946,73 @@
           ctx.fill();
         }
       } else if (cfg.fx === "lighthouse") {
-        // Sweeping volumetric lighthouse beam fanning from tower lantern across mist!
-        const lx = this.w * 0.24;
-        const ly = this.h * 0.36;
-        const sweep = -0.18 + Math.sin(this.time * 0.55) * 0.34;
-        const len = Math.min(this.w, this.h) * (0.58 + bass * 0.10);
+        // Exact pixel-locked lantern dome [0.114, 0.606] via texToScreen()!
+        // Soft atmospheric Fresnel glow + dual feathered misty beam (zero hard triangle edges!)
+        const lp = this.texToScreen(0.114, 0.606);
+        const len = Math.min(this.w, this.h) * (0.44 + bass * 0.08);
+        const sweep = -0.10 + Math.sin(this.time * 0.52) * 0.18;
+        const flareR = (this.compact ? 14 : 26) + bass * 16;
+
         ctx.save();
-        ctx.translate(lx, ly);
-        ctx.rotate(sweep);
-        const beam = ctx.createLinearGradient(0, 0, len, 0);
-        beam.addColorStop(0, `rgba(${tr},${tg},${tb},${(0.18 + bass * 0.26).toFixed(3)})`);
-        beam.addColorStop(0.55, `rgba(${tr},${tg},${tb},${(0.05 + mid * 0.09).toFixed(3)})`);
-        beam.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = beam;
+        ctx.globalCompositeOperation = "lighter";
+
+        // 1) Rotating soft volumetric beam (two layered feathered cones, fading smoothly to zero)
+        const drawSoftBeam = (angle, reach, alphaPeak) => {
+          ctx.save();
+          ctx.translate(lp.x, lp.y);
+          ctx.rotate(angle);
+          const halfSpread = reach * 0.115;
+          const beam = ctx.createRadialGradient(0, 0, 2, 0, 0, reach);
+          beam.addColorStop(0.0, `rgba(245,248,255,${alphaPeak.toFixed(3)})`);
+          beam.addColorStop(0.28, `rgba(225,234,250,${(alphaPeak * 0.42).toFixed(3)})`);
+          beam.addColorStop(0.68, `rgba(205,216,238,${(alphaPeak * 0.11).toFixed(3)})`);
+          beam.addColorStop(1.0, "rgba(0,0,0,0)");
+          // Vertical feather mask via soft rounded cone layers
+          ctx.fillStyle = beam;
+          for (const mult of [1.0, 0.58]) {
+            ctx.globalAlpha = mult === 1.0 ? 0.55 : 0.72;
+            ctx.beginPath();
+            ctx.moveTo(0, -1.5);
+            ctx.quadraticCurveTo(reach * 0.45, -halfSpread * mult, reach, -halfSpread * mult * 1.15);
+            ctx.arc(0, 0, reach, -Math.atan2(halfSpread * mult * 1.15, reach), Math.atan2(halfSpread * mult * 1.15, reach));
+            ctx.quadraticCurveTo(reach * 0.45, halfSpread * mult, 0, 1.5);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        };
+
+        const intensity = 0.22 + 0.08 * Math.sin(this.time * 1.04) + bass * 0.18;
+        drawSoftBeam(sweep, len, intensity);
+        drawSoftBeam(sweep + Math.PI, len * 0.42, intensity * 0.45);
+
+        // 2) Crisp lantern lens bloom + subtle glint right on the real tower dome
+        ctx.globalAlpha = 1;
+        const flare = ctx.createRadialGradient(lp.x, lp.y, 1, lp.x, lp.y, flareR);
+        flare.addColorStop(0, `rgba(255,255,255,${(0.55 + bass * 0.35).toFixed(3)})`);
+        flare.addColorStop(0.32, `rgba(220,232,255,${(0.20 + mid * 0.18).toFixed(3)})`);
+        flare.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = flare;
         ctx.beginPath();
-        ctx.moveTo(0, -3);
-        ctx.lineTo(len, -len * 0.17);
-        ctx.lineTo(len, len * 0.17);
-        ctx.lineTo(0, 3);
-        ctx.closePath();
+        ctx.arc(lp.x, lp.y, flareR, 0, Math.PI * 2);
         ctx.fill();
+        drawFourPointStar(ctx, lp.x, lp.y, this.compact ? 6 : 11 + high * 7, 0, "#ffffff", 0.58 + high * 0.32);
+
+        // 3) Occasional faint storm-cloud shimmer behind lightning on strong music bass drops
+        if (this.audioPlaying && bass > 0.45) {
+          const skyPt = this.texToScreen(0.08, 0.34);
+          const flash = ctx.createRadialGradient(skyPt.x, skyPt.y, 8, skyPt.x, skyPt.y, Math.min(this.w, this.h) * 0.38);
+          flash.addColorStop(0, `rgba(235,242,255,${((bass - 0.45) * 0.32).toFixed(3)})`);
+          flash.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = flash;
+          ctx.beginPath();
+          ctx.arc(skyPt.x, skyPt.y, Math.min(this.w, this.h) * 0.38, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       } else if (cfg.fx === "starship" || cfg.fx === "vespera") {
-        // Rising embers (warm rocket sparks for Starship, velvet twilight motes for Vespera)
-        const baseColor = cfg.fx === "starship" ? [255, 182, 108] : [tr, tg, tb];
+        // Rising embers (aligned around Raptor engine [0.236, 0.652] for Starship, velvet motes for Vespera)
+        const baseColor = cfg.fx === "starship" ? [204, 228, 255] : [tr, tg, tb];
         for (const e of this.embers) {
           if (!this.paused) {
             e.y = (e.y - e.vy * 0.012 * (1 + bass * 1.4) + 1) % 1;
@@ -935,21 +1025,20 @@
           ctx.fill();
         }
       } else if (cfg.fx === "blackhole" || cfg.fx === "saturn") {
-        // Orbiting dust/lensing sparks in tilted orbital plane
-        const cx = this.w * cfg.face[0] + this.mouse.x * 8;
-        const cy = this.h * cfg.face[1] + this.mouse.y * 5;
-        const tilt = cfg.fx === "blackhole" ? -0.18 : -0.34;
+        // Orbiting dust/lensing sparks locked to EXACT center & tilt angle via texToScreen()!
+        const cp = this.texToScreen(cfg.face[0], cfg.face[1]);
+        const tilt = typeof cfg.tilt === "number" ? cfg.tilt : -0.34;
         const minD = Math.min(this.w, this.h);
         ctx.save();
-        ctx.translate(cx, cy);
+        ctx.translate(cp.x, cp.y);
         ctx.rotate(tilt);
         for (const o of this.orbits) {
           if (!this.paused) o.ang += o.speed * 0.009 * (1 + bass * 1.1);
-          const rx = minD * 0.27 * o.rad;
-          const ry = rx * (cfg.fx === "blackhole" ? 0.22 : 0.28);
+          const rx = minD * (cfg.fx === "blackhole" ? 0.36 : 0.40) * o.rad;
+          const ry = rx * (cfg.fx === "blackhole" ? 0.16 : 0.25);
           const px = Math.cos(o.ang) * rx;
           const py = Math.sin(o.ang) * ry;
-          if (Math.sin(o.ang) < 0 && cfg.fx === "saturn") continue; // pass behind planet cleanly
+          if (Math.sin(o.ang) < 0 && cfg.fx === "saturn") continue;
           ctx.fillStyle = `rgba(${tr},${tg},${tb},${Math.min(1, o.a * (0.55 + high * 0.7)).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(px, py, o.r * (1 + bass * 0.35), 0, Math.PI * 2);
@@ -1096,11 +1185,19 @@
     }
 
     loop() {
-      if (this._destroyed || document.hidden) {
+      if (this._destroyed || document.hidden || (this.paused && this.sparkles.length === 0)) {
         this._raf = null;
         return;
       }
       const now = performance.now();
+      // Adaptive FPS pacing: 60fps during audio/cursor sparkles, silky 30fps ambient idle (cuts GPU/CPU in half!)
+      const activeMotion = this.audioPlaying || (now - this.lastInteractionAt < 1200) || this.sparkles.length > 0 || this.blinkQueue.length > 0;
+      const minDeltaMs = activeMotion ? 16 : 33;
+      if (now - this.lastRenderAt < minDeltaMs) {
+        this._raf = requestAnimationFrame(() => this.loop());
+        return;
+      }
+      this.lastRenderAt = now;
       const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
       this.lastFrame = now;
       if (!this.paused) this.time += dt;

@@ -9,44 +9,55 @@
 </head>
 <body>
   <div class="mb-shell" id="mbShell">
-    <div class="mb-art-wrap" id="mbRestore" title="Ouvrir STRYX">
-      <img class="mb-art" id="mbArt" src="/assets/logo.svg" alt="">
-      <span class="mb-site-badge"><img id="mbSiteIcon" alt=""></span>
-    </div>
-
-    <div class="mb-meta" id="mbRestoreText" title="Restaurer STRYX">
-      <div class="mb-top-row">
-        <span class="mb-brand-dot" id="mbBrandMark"></span>
-        <span class="mb-site-name" id="mbSiteName">STRYX Audio</span>
-        <span class="mb-kind-pill hidden" id="mbKindPill">APP</span>
-        <div class="mb-eq" id="mbEq"><span></span><span></span><span></span><span></span></div>
+    <div class="mb-main-row">
+      <div class="mb-art-wrap" id="mbRestore" title="Ouvrir STRYX">
+        <img class="mb-art" id="mbArt" src="/assets/logo.svg" alt="">
+        <span class="mb-site-badge"><img id="mbSiteIcon" alt=""></span>
       </div>
-      <div class="mb-title" id="mbTitle">Lecture en cours</div>
-      <div class="mb-artist" id="mbArtist"></div>
-      <div class="mb-src-switch hidden" id="mbSrcSwitch">
-        <button class="mb-src-btn" id="mbSrcPrev" title="Source précédente">‹</button>
-        <span class="mb-src-count" id="mbSrcCount">1/2</span>
-        <button class="mb-src-btn" id="mbSrcNext" title="Source suivante">›</button>
+
+      <div class="mb-meta" id="mbRestoreText" title="Restaurer STRYX">
+        <div class="mb-top-row">
+          <span class="mb-brand-dot" id="mbBrandMark"></span>
+          <span class="mb-site-name" id="mbSiteName">STRYX Audio</span>
+          <span class="mb-kind-pill hidden" id="mbKindPill">APP</span>
+          <div class="mb-eq" id="mbEqBars"><span></span><span></span><span></span><span></span></div>
+        </div>
+        <div class="mb-title" id="mbTitle">Lecture en cours</div>
+        <div class="mb-artist" id="mbArtist"></div>
+        <div class="mb-src-switch hidden" id="mbSrcSwitch">
+          <button class="mb-src-btn" id="mbSrcPrev" title="Source précédente">‹</button>
+          <span class="mb-src-count" id="mbSrcCount">1/2</span>
+          <button class="mb-src-btn" id="mbSrcNext" title="Source suivante">›</button>
+        </div>
+      </div>
+
+      <div class="mb-controls">
+        <button class="mb-btn" id="mbPrev" title="Précédent">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button class="mb-btn primary" id="mbPlay" title="Lecture / Pause">
+          <svg id="mbIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+          <svg id="mbIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
+        </button>
+        <button class="mb-btn" id="mbNext" title="Suivant">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+        </button>
+        <button class="mb-btn" id="mbEq" title="Mélangeur audio &amp; EQ">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+        </button>
+      </div>
+
+      <button class="mb-close" id="mbClose" title="Masquer la bulle">×</button>
+    </div>
+
+    <div class="mb-eq-drawer hidden" id="mbEqDrawer">
+      <div class="mb-eq-presets" id="mbEqPresets"></div>
+      <div class="mb-eq-bal">
+        <span>G</span>
+        <input type="range" id="mbEqBal" min="-1" max="1" step="0.05" value="0" title="Balance Gauche / Droite">
+        <span>D</span>
       </div>
     </div>
-
-    <div class="mb-controls">
-      <button class="mb-btn" id="mbPrev" title="Précédent">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
-      </button>
-      <button class="mb-btn primary" id="mbPlay" title="Lecture / Pause">
-        <svg id="mbIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-        <svg id="mbIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
-      </button>
-      <button class="mb-btn" id="mbNext" title="Suivant">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
-      </button>
-      <button class="mb-btn" id="mbEq" title="Mélangeur audio &amp; EQ">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
-      </button>
-    </div>
-
-    <button class="mb-close" id="mbClose" title="Masquer la bulle">×</button>
   </div>
 
   <script src="/shared/brand.js"></script>

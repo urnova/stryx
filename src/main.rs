@@ -171,7 +171,7 @@ fn main() {
         .with_always_on_top(true)
         .with_visible(false)
         .with_skip_taskbar(true)
-        .with_inner_size(LogicalSize::new(388.0, 100.0))
+        .with_inner_size(LogicalSize::new(448.0, 104.0))
         .build(&event_loop)
         .expect("Failed to create media bubble window");
     apply_bubble_window_style(&media_bubble_win, initial_bgr, initial_dark);
@@ -224,13 +224,25 @@ fn main() {
             Event::WindowEvent { window_id, event, .. } => {
                 if window_id == side_panel_win_id {
                     if matches!(event, WindowEvent::Focused(false)) {
-                        app.close_panel();
+                        let recent = app
+                            .panel_opened_at
+                            .map(|t| t.elapsed() < Duration::from_millis(260))
+                            .unwrap_or(false);
+                        if !recent {
+                            app.close_panel();
+                        }
                     }
                     return;
                 }
                 if window_id == ext_popup_win_id {
                     if matches!(event, WindowEvent::Focused(false)) {
-                        app.close_ext_popup();
+                        let recent = app
+                            .ext_popup_opened_at
+                            .map(|t| t.elapsed() < Duration::from_millis(260))
+                            .unwrap_or(false);
+                        if !recent {
+                            app.close_ext_popup();
+                        }
                     }
                     return;
                 }
@@ -585,6 +597,10 @@ fn handle_ipc(
         "internal_ready" | "panel_ready" => {
             if msg_type == "panel_ready" {
                 app.push_panel_state();
+                if app.panel_visible {
+                    app.panel_pending_show = false;
+                    app.position_and_show_popover();
+                }
             } else {
                 app.broadcast_internal_state(false);
             }
@@ -1125,7 +1141,13 @@ fn handle_ipc(
         }
         "dismiss_media_bubble" => {
             app.media_bubble_dismissed = true;
+            app.media_bubble_eq_open = false;
             app.sync_media_bubble_visibility();
+        }
+        "toggle_bubble_eq" => {
+            let open = val.get("open").and_then(|v| v.as_bool()).unwrap_or(!app.media_bubble_eq_open);
+            app.media_bubble_eq_open = open;
+            app.position_media_bubble();
         }
         "install_current_site_as_app" => {
             app.close_panel();
@@ -2142,12 +2164,15 @@ fn run_web_app_window(
         bubble_enabled: bool,
         accent_color: String,
         ui_theme: &'static str,
+        audio_eq: state::AudioEqSettings,
+        settings_path: PathBuf,
         local_media: Option<media_hub::ExternalMediaSource>,
         hub_peers: HashMap<String, media_hub::ExternalMediaSource>,
         selected_key: Option<String>,
         owns_hub_lock: bool,
         bubble_visible: bool,
         bubble_dismissed: bool,
+        bubble_eq_open: bool,
     }
 
     fn hub_entries(ctx: &HubCtx) -> Vec<media_hub::ExternalMediaSource> {
@@ -2192,6 +2217,7 @@ fn run_web_app_window(
                 "muted": m.muted,
                 "accent": ctx.accent_color,
                 "resolvedUiTheme": ctx.ui_theme,
+                "audioEq": ctx.audio_eq,
                 "sourcesCount": list.len(),
                 "sourceIndex": idx,
             })
@@ -2202,9 +2228,9 @@ fn run_web_app_window(
         ));
     }
 
-    fn pos_bubble(bw: &tao::window::Window, bwv: &wry::WebView) {
-        let w = 388i32;
-        let h = 100i32;
+    fn pos_bubble(bw: &tao::window::Window, bwv: &wry::WebView, eq_open: bool) {
+        let w = 448i32;
+        let h = if eq_open { 178i32 } else { 104i32 };
         let scale = bw.scale_factor().max(1.0);
         let pw = (w as f64 * scale).round() as i32;
         let ph = (h as f64 * scale).round() as i32;
@@ -2297,7 +2323,7 @@ fn run_web_app_window(
         let want_show = ctx.bubble_enabled && has_hidden_playing && !ctx.bubble_dismissed;
         if want_show {
             if !ctx.bubble_visible {
-                pos_bubble(bwin, bwv);
+                pos_bubble(bwin, bwv, ctx.bubble_eq_open);
                 bwin.set_visible(true);
                 ctx.bubble_visible = true;
             }
@@ -2378,7 +2404,7 @@ fn run_web_app_window(
         .with_visible(false)
         .with_resizable(false)
         .with_skip_taskbar(true)
-        .with_inner_size(LogicalSize::new(388.0, 100.0))
+        .with_inner_size(LogicalSize::new(448.0, 104.0))
         .build(&event_loop)
         .expect("Failed to create WebApp media bubble window");
     apply_bubble_window_style(&bubble_win, app_bgr, app_dark);
@@ -2405,7 +2431,7 @@ fn run_web_app_window(
     let bubble_dir = store.data_dir.clone();
     let bubble_proxy = proxy.clone();
     let bubble_wv = WebViewBuilder::new_with_web_context(&mut web_context)
-        .with_bounds(tabs::make_rect(0.0, 0.0, 388.0, 100.0))
+        .with_bounds(tabs::make_rect(0.0, 0.0, 448.0, 104.0))
         .with_browser_extensions_enabled(true)
         .with_custom_protocol("stryx".into(), move |_id, req| {
             protocol::serve(bubble_dir.clone(), req)
@@ -2521,12 +2547,15 @@ fn run_web_app_window(
         bubble_enabled: store.settings.media_floating_bubble,
         accent_color: store.settings.accent_color.clone(),
         ui_theme: app_ui_theme,
+        audio_eq: store.settings.audio_eq.clone(),
+        settings_path: store.data_dir.join("settings.json"),
         local_media: None,
         hub_peers: HashMap::new(),
         selected_key: None,
         owns_hub_lock: false,
         bubble_visible: false,
         bubble_dismissed: false,
+        bubble_eq_open: false,
     };
 
     let handle_close = move |ctx: &mut HubCtx,
@@ -2713,8 +2742,45 @@ fn run_web_app_window(
                             sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
                         }
                     }
+                    Some("toggle_bubble_eq") => {
+                        let open = val.get("open").and_then(|v| v.as_bool()).unwrap_or(!ctx.bubble_eq_open);
+                        ctx.bubble_eq_open = open;
+                        pos_bubble(&bubble_win, &bubble_wv, ctx.bubble_eq_open);
+                    }
+                    Some("set_audio_eq") => {
+                        if let Some(preset) = val.get("preset").and_then(|v| v.as_str()) {
+                            if preset != "custom" {
+                                ctx.audio_eq.preset = preset.to_string();
+                                ctx.audio_eq.bands = state::eq_preset_bands(preset);
+                                ctx.audio_eq.enabled = preset != "flat";
+                            }
+                        }
+                        if let Some(en) = val.get("enabled").and_then(|v| v.as_bool()) {
+                            ctx.audio_eq.enabled = en;
+                        }
+                        if let Some(bal) = val.get("balance").and_then(|v| v.as_f64()) {
+                            ctx.audio_eq.balance = bal;
+                        }
+                        ctx.audio_eq.normalize();
+                        // Apply live to WebApp content WebView immediately!
+                        let eq_json = serde_json::to_string(&ctx.audio_eq).unwrap_or_else(|_| "{}".into());
+                        let _ = content_wv.evaluate_script(&format!(
+                            "window.__stryxApplyAudioEq && window.__stryxApplyAudioEq({eq_json});"
+                        ));
+                        // Persist audio_eq back into settings.json cleanly without clobbering other fields
+                        if let Ok(raw_s) = std::fs::read_to_string(&ctx.settings_path) {
+                            if let Ok(mut parsed) = serde_json::from_str::<Value>(&raw_s) {
+                                if let Some(obj) = parsed.as_object_mut() {
+                                    obj.insert("audio_eq".into(), serde_json::to_value(&ctx.audio_eq).unwrap_or(json!({})));
+                                    let _ = std::fs::write(&ctx.settings_path, serde_json::to_string_pretty(&parsed).unwrap_or_default());
+                                }
+                            }
+                        }
+                        push_bubble(&ctx, &bubble_wv);
+                    }
                     Some("dismiss_media_bubble") => {
                         ctx.bubble_dismissed = true;
+                        ctx.bubble_eq_open = false;
                         bubble_win.set_visible(false);
                         ctx.bubble_visible = false;
                     }

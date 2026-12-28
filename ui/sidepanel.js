@@ -260,7 +260,7 @@
       bodyEl.appendChild(menuBtn(IC.cmd, "Commande rapide", "Ctrl+K", () => send("toggle_panel", { mode: "commands" })));
       bodyEl.appendChild(menuBtn(IC.code, "Outils développeur", "F12", () => send("toggle_devtools")));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.9.1"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.9.2"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
       reportExactHeight(mode);
       return;

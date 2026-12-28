@@ -260,6 +260,7 @@ pub struct BrowserApp {
     pub side_panel: Option<WebView>,
     pub ext_popup_wv: Option<WebView>,
     pub ext_popup_visible: bool,
+    pub ext_popup_opened_at: Option<Instant>,
     pub ext_popup_closed_at: Option<Instant>,
     pub panel_mode: Option<String>,
     pub panel_folder: Option<String>,
@@ -267,6 +268,7 @@ pub struct BrowserApp {
     pub panel_height: Option<f64>,
     pub panel_visible: bool,
     pub panel_pending_show: bool,
+    pub panel_opened_at: Option<Instant>,
     pub panel_closed_at: Option<(String, Instant)>,
     pub panel_seq: u64,
     pub context_data: Option<ContextMenuPayload>,
@@ -292,9 +294,10 @@ pub struct BrowserApp {
     pub external_media: HashMap<String, ExternalMediaSource>,
     pub selected_media_key: Option<String>,
     pub media_bubble_win: Window,
-    pub media_bubble_wv: WebView,
+    pub media_bubble_wv: Option<WebView>,
     pub media_bubble_visible: bool,
     pub media_bubble_dismissed: bool,
+    pub media_bubble_eq_open: bool,
     pub web_apps: Vec<WebAppEntry>,
     pub cached_browsers: Vec<DetectedBrowser>,
     pub cached_extensions: Vec<DetectedExtension>,
@@ -369,24 +372,7 @@ impl BrowserApp {
             .build_as_child(&window)
             .expect("Failed to create STRYX chrome WebView");
 
-        let bubble_proxy = proxy.clone();
-        let bubble_dir = store.data_dir.clone();
-        let media_bubble_wv = WebViewBuilder::new_with_web_context(&mut web_context)
-            .with_bounds(make_rect(0.0, 0.0, 388.0, 100.0))
-            .with_browser_extensions_enabled(true)
-            .with_custom_protocol("stryx".into(), move |_id, req| {
-                protocol::serve(bubble_dir.clone(), req)
-            })
-            .with_background_color((20, 21, 25, 255))
-            .with_url(&format!("{INTERNAL_ORIGIN}/media-bubble"))
-            .with_ipc_handler(move |req| {
-                let _ = bubble_proxy.send_event(UserEvent::Ipc {
-                    raw: req.body().to_string(),
-                });
-            })
-            .build_as_child(&media_bubble_win)
-            .expect("Failed to create media bubble WebView");
-
+        // Keep media bubble WebView LAZY (saves ~29 Mo RAM & 1 renderer process until audio plays while hidden!)
         let mut app = Self {
             window,
             side_panel_win,
@@ -403,6 +389,7 @@ impl BrowserApp {
             side_panel: None,
             ext_popup_wv: None,
             ext_popup_visible: false,
+            ext_popup_opened_at: None,
             ext_popup_closed_at: None,
             panel_mode: None,
             panel_folder: None,
@@ -410,6 +397,7 @@ impl BrowserApp {
             panel_height: None,
             panel_visible: false,
             panel_pending_show: false,
+            panel_opened_at: None,
             panel_closed_at: None,
             panel_seq: 0,
             context_data: None,
@@ -435,9 +423,10 @@ impl BrowserApp {
             external_media: HashMap::new(),
             selected_media_key: None,
             media_bubble_win,
-            media_bubble_wv,
+            media_bubble_wv: None,
             media_bubble_visible: false,
             media_bubble_dismissed: false,
+            media_bubble_eq_open: false,
             web_apps,
             cached_browsers: Vec::new(),
             cached_extensions: Vec::new(),
@@ -453,12 +442,8 @@ impl BrowserApp {
 
         app.apply_preferred_color_scheme_to(&app.chrome);
         app.apply_webview2_engine_settings(&app.chrome, false);
-        app.apply_webview2_engine_settings(&app.media_bubble_wv, false);
         unsafe {
             if let Ok(s) = app.chrome.webview().Settings() {
-                let _ = s.SetAreDefaultContextMenusEnabled(false);
-            }
-            if let Ok(s) = app.media_bubble_wv.webview().Settings() {
                 let _ = s.SetAreDefaultContextMenusEnabled(false);
             }
         }
@@ -1476,6 +1461,37 @@ impl BrowserApp {
         self.push_chrome_state();
     }
 
+    fn ensure_media_bubble_webview(&mut self) {
+        if self.media_bubble_wv.is_some() {
+            return;
+        }
+        let bubble_proxy = self.proxy.clone();
+        let bubble_dir = self.store.data_dir.clone();
+        let wv = WebViewBuilder::new_with_web_context(&mut self.web_context)
+            .with_bounds(make_rect(0.0, 0.0, 448.0, 104.0))
+            .with_browser_extensions_enabled(true)
+            .with_custom_protocol("stryx".into(), move |_id, req| {
+                protocol::serve(bubble_dir.clone(), req)
+            })
+            .with_background_color((20, 21, 25, 255))
+            .with_url(&format!("{INTERNAL_ORIGIN}/media-bubble"))
+            .with_ipc_handler(move |req| {
+                let _ = bubble_proxy.send_event(UserEvent::Ipc {
+                    raw: req.body().to_string(),
+                });
+            })
+            .build_as_child(&self.media_bubble_win)
+            .expect("Failed to create media bubble WebView");
+        self.apply_preferred_color_scheme_to(&wv);
+        self.apply_webview2_engine_settings(&wv, false);
+        unsafe {
+            if let Ok(s) = wv.webview().Settings() {
+                let _ = s.SetAreDefaultContextMenusEnabled(false);
+            }
+        }
+        self.media_bubble_wv = Some(wv);
+    }
+
     fn ensure_popover_webview(&mut self) {
         if self.side_panel.is_some() {
             return;
@@ -1497,6 +1513,11 @@ impl BrowserApp {
             .expect("Failed to create popover WebView");
         self.apply_preferred_color_scheme_to(&sp);
         self.apply_webview2_engine_settings(&sp, false);
+        unsafe {
+            if let Ok(s) = sp.webview().Settings() {
+                let _ = s.SetAreDefaultContextMenusEnabled(false);
+            }
+        }
         self.side_panel = Some(sp);
     }
 
@@ -1553,9 +1574,12 @@ impl BrowserApp {
         let _ = self.ext_popup_win.set_inner_size(LogicalSize::new(pw, ph));
         if let Some(wv) = &self.ext_popup_wv {
             let _ = wv.set_bounds(make_rect(0.0, 0.0, pw, ph));
+            let _ = wv.set_visible(true);
         }
         self.ext_popup_win.set_outer_position(PhysicalPosition::new(phys_x, phys_y));
+        self.ext_popup_opened_at = Some(Instant::now());
         self.ext_popup_win.set_visible(true);
+        bring_window_top(&self.ext_popup_win);
         self.ext_popup_win.set_focus();
         self.ext_popup_visible = true;
     }
@@ -1565,6 +1589,7 @@ impl BrowserApp {
             return;
         }
         self.ext_popup_visible = false;
+        self.ext_popup_opened_at = None;
         self.ext_popup_closed_at = Some(Instant::now());
         self.ext_popup_win.set_visible(false);
     }
@@ -1791,7 +1816,12 @@ impl BrowserApp {
             self.panel_last_bounds = Some(key);
         }
         if !self.panel_pending_show && !self.side_panel_win.is_visible() {
+            if let Some(sp) = &self.side_panel {
+                let _ = sp.set_visible(true);
+            }
+            self.panel_opened_at = Some(Instant::now());
             self.side_panel_win.set_visible(true);
+            bring_window_top(&self.side_panel_win);
             self.side_panel_win.set_focus();
         }
     }
@@ -1896,6 +1926,9 @@ impl BrowserApp {
                 if !tab.last_visible {
                     let _ = wv.set_visible(true);
                     tab.last_visible = true;
+                    if tab.url.starts_with(INTERNAL_ORIGIN) {
+                        let _ = wv.evaluate_script("window.__stryxSetTabVisible && window.__stryxSetTabVisible(true);");
+                    }
                 }
                 if z_changed {
                     bring_to_front(wv);
@@ -1903,6 +1936,9 @@ impl BrowserApp {
             } else if tab.last_visible {
                 let _ = wv.set_visible(false);
                 tab.last_visible = false;
+                if tab.url.starts_with(INTERNAL_ORIGIN) {
+                    let _ = wv.evaluate_script("window.__stryxSetTabVisible && window.__stryxSetTabVisible(false);");
+                }
             }
         }
 
@@ -3551,6 +3587,7 @@ impl BrowserApp {
         if let Some(obj) = payload.as_object_mut() {
             obj.insert("accent".into(), json!(self.store.settings.accent_color));
             obj.insert("resolvedUiTheme".into(), json!(state::resolve_ui_theme(&self.store.settings.ui_theme)));
+            obj.insert("audioEq".into(), json!(self.store.settings.audio_eq));
             obj.insert("sourcesCount".into(), json!(entries.len()));
             obj.insert("sourceIndex".into(), json!(idx));
         }
@@ -3662,15 +3699,17 @@ impl BrowserApp {
                 }
             }
         }
-        let js_mb = format!(
-            "window.STRYX_BRAND && window.STRYX_BRAND.applyUiTheme(null, '{resolved}'); window.__stryxMediaUpdate && window.__stryxMediaUpdate({payload});"
-        );
-        let _ = self.media_bubble_wv.evaluate_script(&js_mb);
+        if let Some(mb) = &self.media_bubble_wv {
+            let js_mb = format!(
+                "window.STRYX_BRAND && window.STRYX_BRAND.applyUiTheme(null, '{resolved}'); window.__stryxMediaUpdate && window.__stryxMediaUpdate({payload});"
+            );
+            let _ = mb.evaluate_script(&js_mb);
+        }
     }
 
     pub fn position_media_bubble(&self) {
-        let bw = 388i32;
-        let bh = 100i32;
+        let bw = 448i32;
+        let bh = if self.media_bubble_eq_open { 178i32 } else { 104i32 };
         let scale = self.media_bubble_win.scale_factor().max(1.0);
         let pw = (bw as f64 * scale).round() as i32;
         let ph = (bh as f64 * scale).round() as i32;
@@ -3690,7 +3729,9 @@ impl BrowserApp {
             (1000, 700)
         };
         let _ = self.media_bubble_win.set_inner_size(LogicalSize::new(bw as f64, bh as f64));
-        let _ = self.media_bubble_wv.set_bounds(make_rect(0.0, 0.0, bw as f64, bh as f64));
+        if let Some(mb) = &self.media_bubble_wv {
+            let _ = mb.set_bounds(make_rect(0.0, 0.0, bw as f64, bh as f64));
+        }
         self.media_bubble_win
             .set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
     }
@@ -3703,6 +3744,7 @@ impl BrowserApp {
             && has_hidden_playing
             && !self.media_bubble_dismissed;
         if should_show && !self.media_bubble_visible {
+            self.ensure_media_bubble_webview();
             self.position_media_bubble();
             self.broadcast_media_state();
             self.media_bubble_win.set_visible(true);
@@ -4010,6 +4052,22 @@ fn copy_dir_skip_metadata(src: &Path, dst: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+fn bring_window_top(win: &Window) {
+    use tao::platform::windows::WindowExtWindows;
+    let hwnd = windows::Win32::Foundation::HWND(win.hwnd() as *mut std::ffi::c_void);
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOP),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE,
+        );
+    }
 }
 
 fn bring_to_front(wv: &WebView) {

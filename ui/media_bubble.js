@@ -13,12 +13,55 @@
   const artist = document.getElementById("mbArtist");
   const iconPause = document.getElementById("mbIconPause");
   const iconPlay = document.getElementById("mbIconPlay");
+  const eqBtn = document.getElementById("mbEq");
+  const eqDrawer = document.getElementById("mbEqDrawer");
+  const eqPresetsEl = document.getElementById("mbEqPresets");
+  const eqBal = document.getElementById("mbEqBal");
 
   let activeTabId = 0;
   let activeSourceKey = "";
+  let eqOpen = false;
+  let currentEq = { enabled: false, preset: "flat", balance: 0, gain: 1.0 };
   const siteBadge = siteIcon.closest(".mb-site-badge");
   art.onerror = () => { art.src = "/assets/logo.svg"; };
   siteIcon.onerror = () => { if (siteBadge) siteBadge.classList.add("hidden"); };
+
+  const PRESETS = [
+    ["flat", "Plat"],
+    ["hiphop", "Hip-Hop"],
+    ["bass", "Basses"],
+    ["rock", "Rock"],
+    ["electronic", "Électro"],
+    ["vocal", "Voix"],
+    ["night", "Nuit"]
+  ];
+
+  function renderEqDrawer() {
+    eqBtn.classList.toggle("eq-on", eqOpen || !!currentEq.enabled);
+    eqDrawer.classList.toggle("hidden", !eqOpen);
+    eqPresetsEl.innerHTML = "";
+    for (const [id, label] of PRESETS) {
+      const b = document.createElement("button");
+      b.className = "mb-eq-chip" + ((currentEq.preset || "flat") === id ? " active" : "");
+      b.textContent = label;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        currentEq.preset = id;
+        currentEq.enabled = id !== "flat";
+        renderEqDrawer();
+        send("set_audio_eq", { preset: id, enabled: id !== "flat" });
+      });
+      eqPresetsEl.appendChild(b);
+    }
+    eqBal.value = String(currentEq.balance || 0);
+  }
+
+  eqBal.addEventListener("input", (e) => {
+    e.stopPropagation();
+    currentEq.balance = Number(eqBal.value);
+    currentEq.enabled = true;
+    send("set_audio_eq", { balance: currentEq.balance, enabled: true });
+  });
 
   window.__stryxMediaUpdate = function (data) {
     if (!data || !data.active) {
@@ -38,6 +81,10 @@
     }
     activeTabId = data.tabId || 0;
     activeSourceKey = data.sourceKey || "";
+    if (data.audioEq) {
+      currentEq = { ...currentEq, ...data.audioEq };
+      renderEqDrawer();
+    }
     if (data.resolvedUiTheme) window.STRYX_BRAND.applyUiTheme(null, data.resolvedUiTheme);
     if (data.accent) window.STRYX_BRAND.applyAccent(data.accent);
     shell.classList.toggle("playing", !!data.playing);
@@ -66,10 +113,11 @@
   document.getElementById("mbPrev").addEventListener("click", () => send("media_control", { action: "prev", tabId: activeTabId, sourceKey: activeSourceKey }));
   document.getElementById("mbPlay").addEventListener("click", () => send("media_control", { action: "play_pause", tabId: activeTabId, sourceKey: activeSourceKey }));
   document.getElementById("mbNext").addEventListener("click", () => send("media_control", { action: "next", tabId: activeTabId, sourceKey: activeSourceKey }));
-  const mbEq = document.getElementById("mbEq");
-  if (mbEq) mbEq.addEventListener("click", () => {
-    send("restore_main_window", { sourceKey: activeSourceKey });
-    send("toggle_panel", { mode: "audio_mixer" });
+  eqBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    eqOpen = !eqOpen;
+    renderEqDrawer();
+    send("toggle_bubble_eq", { open: eqOpen });
   });
   document.getElementById("mbSrcPrev").addEventListener("click", (e) => { e.stopPropagation(); send("media_select_source", { delta: -1 }); });
   document.getElementById("mbSrcNext").addEventListener("click", (e) => { e.stopPropagation(); send("media_select_source", { delta: 1 }); });
@@ -80,5 +128,6 @@
   });
   document.getElementById("mbClose").addEventListener("click", () => send("dismiss_media_bubble"));
 
+  renderEqDrawer();
   send("media_bubble_ready");
 })();

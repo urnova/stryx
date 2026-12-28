@@ -379,28 +379,46 @@
     }
   };
 
+  let fftTimer = null;
+  function syncFftTimer() {
+    const el = findPrimaryMedia();
+    const shouldRun = eqIsModified(currentEq) && el && !el.paused && !el.ended;
+    if (shouldRun && !fftTimer) {
+      fftTimer = setInterval(() => {
+        const cur = findPrimaryMedia();
+        if (!cur || cur.paused || cur.ended || !eqIsModified(currentEq)) {
+          clearInterval(fftTimer);
+          fftTimer = null;
+          return;
+        }
+        emitFftIfPlaying(cur);
+      }, 110);
+    } else if (!shouldRun && fftTimer) {
+      clearInterval(fftTimer);
+      fftTimer = null;
+    }
+  }
+
   // Lifecycle listeners (HTML5 + SPA navigation + unloading!)
   ["play", "playing", "pause", "ended", "emptied", "abort", "volumechange", "loadedmetadata"].forEach((ev) => {
     document.addEventListener(ev, (evt) => {
       if ((ev === "play" || ev === "playing") && evt.target && (evt.target.tagName === "AUDIO" || evt.target.tagName === "VIDEO")) {
-        if (eqIsModified(currentEq) || host.includes("music.youtube.com") || host.includes("youtube.com") || host.includes("spotify.com") || host.includes("soundcloud.com")) {
-          if (eqIsModified(currentEq)) hookElementToGraph(evt.target);
-        }
+        if (eqIsModified(currentEq)) hookElementToGraph(evt.target);
       }
       pushMediaState(ev === "ended" || ev === "emptied" || ev === "abort");
+      syncFftTimer();
     }, true);
   });
   ["pagehide", "beforeunload"].forEach((ev) => {
-    window.addEventListener(ev, sendInactive);
+    window.addEventListener(ev, () => {
+      if (fftTimer) { clearInterval(fftTimer); fftTimer = null; }
+      sendInactive();
+    });
   });
   ["popstate", "hashchange", "yt-navigate-finish", "yt-page-data-updated"].forEach((ev) => {
-    window.addEventListener(ev, () => setTimeout(() => pushMediaState(true), 120));
+    window.addEventListener(ev, () => setTimeout(() => { pushMediaState(true); syncFftTimer(); }, 120));
   });
 
-  // Gentle heartbeat for metadata changes, clearing stopped players & live FFT audio energy
-  setInterval(() => pushMediaState(false), 1200);
-  setInterval(() => {
-    const el = findPrimaryMedia();
-    if (el && !el.paused && !el.ended) emitFftIfPlaying(el);
-  }, 90);
+  // Lean heartbeat: 2.5s instead of constant 90ms polling on silent tabs!
+  setInterval(() => { pushMediaState(false); syncFftTimer(); }, 2500);
 })();

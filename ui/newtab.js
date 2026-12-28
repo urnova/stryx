@@ -617,6 +617,15 @@
     renderMediaDock();
   };
 
+  window.__stryxSetTabVisible = function (visible) {
+    if (visible) {
+      if (!animationsPaused) stage.setOptions({ paused: false });
+      syncAudio();
+    } else {
+      stage.setOptions({ paused: true });
+    }
+  };
+
   window.__stryxApplyState = function (data) {
     if (data && Array.isArray(data.userThemes)) userThemes = data.userThemes;
     if (data && Array.isArray(data.userSounds)) userSounds = data.userSounds;
@@ -639,10 +648,13 @@
     send("update_settings", { patch: { ambient_sound_enabled: settings.ambient_sound_enabled } });
   });
 
-  // Click character on left half to trigger blink, always close floating popover on click
+  // Click character on left half to trigger blink, always close floating popover on outside click
+  // (NEVER close when clicking #mdEq or anything inside .media-dock!)
   document.addEventListener("click", (e) => {
+    if (e.target.closest(".media-dock, .hero, .bottom-bar, .anim-toggle, .modal-backdrop, .engine-menu")) {
+      return;
+    }
     send("close_panel");
-    if (e.target.closest(".hero, .bottom-bar, .anim-toggle, .modal-backdrop, .engine-menu")) return;
     if (e.clientX < window.innerWidth * 0.48 && settings.theme && settings.theme.startsWith("anime-")) {
       stage.triggerBlink(false);
     }

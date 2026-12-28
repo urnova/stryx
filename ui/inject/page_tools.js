@@ -397,8 +397,12 @@
     }
   };
 
-  if (isGoogleFamilyHost()) {
-    setTimeout(() => window.__stryxProbeGoogleAccounts(), 1800);
-    setTimeout(() => window.__stryxProbeGoogleAccounts(), 4500);
+  // Only auto-probe once on primary Google account/search hosts (never spam every Google subdomain tab!)
+  if (
+    host === "myaccount.google.com" ||
+    host === "accounts.google.com" ||
+    host.startsWith("www.google.")
+  ) {
+    setTimeout(() => window.__stryxProbeGoogleAccounts(), 2200);
   }
 })();
