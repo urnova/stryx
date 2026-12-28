@@ -31,7 +31,7 @@
     <section class="hero">
       <div class="badge" id="heroBadge">
         <span class="dot"></span>
-        <span id="heroVersionText">v0.2.0 — Fait par Astral</span>
+        <span id="heroVersionText">v0.3.0 — Fait par Astral</span>
       </div>
       <div class="hero-logo" id="heroWordmark"></div>
       <p class="hero-sub">
@@ -120,7 +120,7 @@
         </article>
         <article class="card">
           <span class="card-tag">Design</span>
-          <h3>13 thèmes animés en 60fps</h3>
+          <h3>19 thèmes animés en 60fps</h3>
           <p>5 personnages manga 3/4 (cheveux externes au vent, étoiles et halo derrière), 6 cosmos procéduraux live, Cyber Minimal Pro et image/vidéo perso.</p>
         </article>
         <article class="card">
@@ -151,21 +151,22 @@
       <h2>Télécharger STRYX</h2>
       <p class="section-sub" id="releaseMeta">Dernière version récupérée en direct depuis GitHub Releases (urnova/stryx).</p>
 
-      <div class="dl-grid">
-        <div class="dl-card featured">
-          <span class="dl-badge">Recommandé</span>
-          <h3>Installateur Windows</h3>
-          <p class="dl-file">STRYX-Setup-x64.exe <span id="setupSize"></span></p>
-          <p class="dl-desc">Installation propre dans <code>%LOCALAPPDATA%\STRYX</code>, raccourcis Bureau & Menu Démarrer, protocole <code>stryx://</code> et navigateur par défaut Windows.</p>
-          <a id="setupLink" href="https://github.com/urnova/stryx/releases/latest" class="btn-primary full">Télécharger l'installateur</a>
-        </div>
+      <div class="channel-switch" id="channelSwitch">
+        <button class="ch-pill active" data-channel="stable">Stable</button>
+        <button class="ch-pill" data-channel="beta">Bêta (Pré-releases)</button>
+      </div>
 
-        <div class="dl-card">
-          <span class="dl-badge secondary">Sans installation</span>
-          <h3>Version Portable</h3>
-          <p class="dl-file">stryx-portable-x64.exe <span id="portableSize"></span></p>
-          <p class="dl-desc">Un seul exécutable autonome prêt à lancer depuis n'importe quel dossier ou clé USB. Mises à jour automatiques incluses.</p>
-          <a id="portableLink" href="https://github.com/urnova/stryx/releases/latest" class="btn-ghost full">Télécharger la version portable</a>
+      <div class="dl-single">
+        <div class="dl-card featured">
+          <div class="dl-head">
+            <span class="dl-badge" id="dlChannelBadge">Canal Stable</span>
+            <span class="dl-version" id="dlVersion">v0.3.0</span>
+          </div>
+          <h3>Installateur Windows officiel</h3>
+          <p class="dl-file">STRYX-Setup-x64.exe <span id="setupSize"></span></p>
+          <p class="dl-desc">Installateur &amp; désinstallateur personnalisés STRYX, raccourcis Bureau &amp; Menu Démarrer, protocole <code>stryx://</code>, navigateur par défaut Windows et mises à jour automatiques (Stable ou Bêta au choix).</p>
+          <a id="setupLink" href="https://github.com/urnova/stryx/releases/latest" class="btn-primary full">Télécharger STRYX-Setup-x64.exe</a>
+          <p class="dl-note hidden" id="betaNote"></p>
         </div>
       </div>
 
@@ -179,6 +180,8 @@
 
   <footer class="footer">
     <div class="footer-brand">
+      <img src="./assets/astral-logo.svg" alt="Astral" height="20" style="display:block;filter:brightness(0) invert(1);opacity:0.92;">
+      <span style="opacity:0.4;">•</span>
       <img src="./assets/logo.svg" alt="STRYX" width="20" height="20">
       <span>STRYX Browser — Fait par Astral • Licence MIT</span>
     </div>

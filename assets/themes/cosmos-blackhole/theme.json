@@ -1,0 +1,14 @@
+{
+    "id":  "cosmos-blackhole",
+    "group":  "cosmos",
+    "mode":  "cosmos",
+    "engine":  "cosmos-blackhole",
+    "name":  {
+                 "fr":  "Gargantua (60fps)",
+                 "en":  "Gargantua (60fps)"
+             },
+    "desc":  {
+                 "fr":  "Disque d\u0027accrétion procédural, 420 particules Kepler et lentille gravitationnelle",
+                 "en":  "Procedural accretion disk, 420 Keplerian particles \u0026 lensing halo"
+             }
+}

@@ -73,6 +73,13 @@
             </div>
             <button class="btn" id="defaultBrowserBtn" data-i18n="windowsSettings">Paramètres Windows</button>
           </div>
+          <div class="setting-card">
+            <div class="meta">
+              <strong>Assistant de premier démarrage</strong>
+              <small>Choisir votre thème, ambiance sonore et options sur l'accueil.</small>
+            </div>
+            <button class="btn" id="relaunchWizardBtn">Relancer</button>
+          </div>
 
           <div class="group-title spaced">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
@@ -189,7 +196,10 @@
 
         <div class="studio-controls">
           <div class="studio-ctrl-title">Studio de personnalisation</div>
-          <div class="studio-ctrl-sub">Fait par Astral — tous les changements s'appliquent en direct.</div>
+          <div class="studio-ctrl-sub" style="display:flex;align-items:center;gap:6px;">
+            <span>Fait par</span>
+            <img src="/assets/astral-logo.svg" alt="Astral" style="height:13px;filter:brightness(0) invert(1);opacity:0.88;">
+          </div>
 
           <div class="studio-label" data-i18n="accentColor">Couleur d'accent</div>
           <div class="swatches" id="studioSwatches"></div>
@@ -201,15 +211,42 @@
             <div class="studio-toggle-row"><span data-i18n="showIntro">Intro au démarrage</span><button class="toggle" role="switch" data-key="show_intro"></button></div>
           </div>
 
-          <button class="btn btn-primary" id="studioPickMedia" style="width:100%;margin-top:auto;">Importer image / vidéo…</button>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:auto;">
+            <button class="btn btn-primary" id="studioPickMedia" style="width:100%;">Importer image / vidéo…</button>
+            <button class="btn" id="studioImportFolder" style="width:100%;">Importer un dossier de thème…</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ambient Sound Library -->
+      <div class="sound-studio-card">
+        <div class="sound-head">
+          <div>
+            <strong>Ambiance sonore d'arrière-plan</strong>
+            <small>Désactivée par défaut. Choisissez une ambiance intégrée ou ajoutez vos propres fichiers audio (.mp3, .wav, .ogg, .m4a, .flac).</small>
+          </div>
+          <button class="toggle" role="switch" data-key="ambient_sound_enabled"></button>
+        </div>
+        <div class="sound-grid" id="soundGrid"></div>
+        <div class="sound-foot">
+          <label class="sound-vol-wrap">
+            <span>Volume</span>
+            <input type="range" id="ambientVolSlider" min="0" max="100" value="35">
+            <span id="ambientVolLabel">35%</span>
+          </label>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn" id="testSoundBtn">Tester l'ambiance</button>
+            <button type="button" class="btn btn-primary" id="addSoundBtn">Ajouter un son…</button>
+          </div>
         </div>
       </div>
 
       <div class="filter-bar" id="themeFilters">
-        <button class="filter-pill active" data-filter="all">Tous (13)</button>
+        <button class="filter-pill active" data-filter="all">Tous (19+)</button>
         <button class="filter-pill" data-filter="character">Personnages (5)</button>
-        <button class="filter-pill" data-filter="cosmos">Cosmos & Planètes (6)</button>
-        <button class="filter-pill" data-filter="pro">Pro & Perso (2)</button>
+        <button class="filter-pill" data-filter="cosmos">Cosmos &amp; Planètes (9)</button>
+        <button class="filter-pill" data-filter="scenic">Décors &amp; Pro (4)</button>
+        <button class="filter-pill" data-filter="pro">Perso</button>
       </div>
 
       <div id="themesGrid"></div>
@@ -273,6 +310,7 @@
 
   <script src="/shared/brand.js"></script>
   <script src="/shared/live_stage.js"></script>
+  <script src="/shared/ambient_audio.js"></script>
   <script src="/settings.js"></script>
 </body>
 </html>

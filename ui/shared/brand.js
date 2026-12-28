@@ -1,8 +1,8 @@
 window.STRYX_BRAND = {
   markSvg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-    <path d="M8 14L27.5 14L22.5 29L30 49L20.5 49L8 14Z" fill="currentColor"/>
-    <path d="M56 14L36.5 14L41.5 29L34 49L43.5 49L56 14Z" fill="currentColor"/>
-    <path d="M32 23L36.5 34L32 45L27.5 34L32 23Z" fill="currentColor" opacity="0.92"/>
+    <path d="M11 11L56 11L50.6 21.5L23.4 21.5L20.6 28.5L5.2 28.5Z" fill="currentColor"/>
+    <path d="M26 26.5L41.5 26.5L38 37.5L22.5 37.5Z" fill="currentColor"/>
+    <path d="M53 53L8 53L13.4 42.5L40.6 42.5L43.4 35.5L58.8 35.5Z" fill="currentColor"/>
   </svg>`,
   wordmarkSvg: `<svg viewBox="0 0 380 56" fill="none" role="img" aria-label="STRYX">
     <path d="M12 6H64L59 16H19C15.5 16 14 17.6 14 19.8C14 22 15.6 23.2 19.5 23.2H47C56.5 23.2 62 28.4 62 36.8C62 45.2 55.6 50 45.2 50H2L7 40H44.5C48.8 40 50.8 38.6 50.8 36.4C50.8 34.1 48.8 32.8 44.5 32.8H18.5C8.5 32.8 3 27.6 3 19.6C3 11.4 8.5 6 12 6Z" fill="currentColor"/>
@@ -24,51 +24,57 @@ window.STRYX_BRAND = {
   themes: [
     {
       id: "anime-selene",
+      folder: "anime-selene",
       group: "character",
       isCharacter: true,
       hasBlink: true,
       fr: { name: "Sélène — Anime Céleste", desc: "Profil 3/4 argenté, cheveux externes animés au vent (WebGL2) et clignement des yeux", previewBtn: "La voir cligner des yeux" },
       en: { name: "Sélène — Celestial Anime", desc: "3/4 silver side glance, outer hair wind sway and eye blinking", previewBtn: "Watch her blink" },
-      img: "/assets/themes/selene_open.jpg"
+      img: "/assets/themes/anime-selene/open.jpg"
     },
     {
       id: "anime-vespera",
+      folder: "anime-vespera",
       group: "character",
       isCharacter: true,
       hasBlink: true,
       fr: { name: "Vespera — Cyber Sombre", desc: "Style cyber-noir monochrome, cheveux animés et regard clignant", previewBtn: "La voir cligner des yeux" },
       en: { name: "Vespera — Cyber Noir", desc: "Monochrome cyber-noir portrait, hair sway & eye blink", previewBtn: "Watch her blink" },
-      img: "/assets/themes/vespera_open.jpg"
+      img: "/assets/themes/anime-vespera/open.jpg"
     },
     {
       id: "anime-nyx",
+      folder: "anime-nyx",
       group: "character",
       isCharacter: true,
       hasBlink: true,
       fr: { name: "Nyx — Éclipse Gothique", desc: "Épingle croissant de lune, chevelure ondoyante et ciel étoilé derrière", previewBtn: "La voir cligner des yeux" },
       en: { name: "Nyx — Gothic Eclipse", desc: "Crescent hairpin, windswept waves & starry sky behind", previewBtn: "Watch her blink" },
-      img: "/assets/themes/nyx_open.jpg"
+      img: "/assets/themes/anime-nyx/open.jpg"
     },
     {
       id: "anime-kira",
+      folder: "anime-kira",
       group: "character",
       isCharacter: true,
       hasBlink: false,
       fr: { name: "Kira — Samouraï Astral", desc: "Queue de cheval argentée animée, haori sombre brodé et fond pur", previewBtn: "Aperçu de l'animation" },
       en: { name: "Kira — Astral Samurai", desc: "Silver high ponytail sway, dark embroidered haori & pure black backdrop", previewBtn: "Preview animation" },
-      img: "/assets/themes/kira_open.jpg"
+      img: "/assets/themes/anime-kira/open.jpg"
     },
     {
       id: "anime-lyra",
+      folder: "anime-lyra",
       group: "character",
       isCharacter: true,
       hasBlink: false,
       fr: { name: "Lyra — Néon Valkyrie", desc: "Coupe futuriste argent & sombre, oreillette tech et manteau ajusté", previewBtn: "Aperçu de l'animation" },
       en: { name: "Lyra — Neon Valkyrie", desc: "Sleek layered hair, futuristic earpiece & nocturnal tailored coat", previewBtn: "Preview animation" },
-      img: "/assets/themes/lyra_open.jpg"
+      img: "/assets/themes/anime-lyra/open.jpg"
     },
     {
       id: "cosmos-blackhole",
+      folder: "cosmos-blackhole",
       group: "cosmos",
       fr: { name: "Gargantua (60fps)", desc: "Disque d'accrétion procédural, 420 particules Kepler et lentille gravitationnelle", previewBtn: "Étoiles filantes" },
       en: { name: "Gargantua (60fps)", desc: "Procedural accretion disk, 420 Keplerian particles & lensing halo", previewBtn: "Shooting stars" },
@@ -76,6 +82,7 @@ window.STRYX_BRAND = {
     },
     {
       id: "cosmos-quasar",
+      folder: "cosmos-quasar",
       group: "cosmos",
       fr: { name: "Quasar Relativiste (60fps)", desc: "Vortex plasma incandescent, jets polaires jumeaux et ondes de choc", previewBtn: "Étoiles filantes" },
       en: { name: "Relativistic Quasar (60fps)", desc: "Blazing plasma vortex, twin polar jets & expanding shockwaves", previewBtn: "Shooting stars" },
@@ -83,6 +90,7 @@ window.STRYX_BRAND = {
     },
     {
       id: "cosmos-saturn",
+      folder: "cosmos-saturn",
       group: "cosmos",
       fr: { name: "Géante aux Anneaux (60fps)", desc: "Planète 3D animée, anneaux translucides en rotation et lunes en orbite", previewBtn: "Étoiles filantes" },
       en: { name: "Ringed Giant (60fps)", desc: "Animated 3D gas giant, rotating translucent rings & orbiting moons", previewBtn: "Shooting stars" },
@@ -90,13 +98,23 @@ window.STRYX_BRAND = {
     },
     {
       id: "cosmos-exoplanet",
+      folder: "cosmos-exoplanet",
       group: "cosmos",
-      fr: { name: "Exoplanète Nocturne (60fps)", desc: "Aurores polaires mouvantes, lumières nocturnes et atmosphère lumineuse", previewBtn: "Étoiles filantes" },
-      en: { name: "Night Exoplanet (60fps)", desc: "Shifting polar auroras, rotating night lights & glowing limb atmosphere", previewBtn: "Shooting stars" },
+      fr: { name: "Exoplanète Nocturne (60fps)", desc: "Planète sans anneaux avec aurores polaires mouvantes et lumières nocturnes", previewBtn: "Étoiles filantes" },
+      en: { name: "Night Exoplanet (60fps)", desc: "Ringless exoplanet with shifting polar auroras & glowing limb", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
+      id: "cosmos-iceplanet",
+      folder: "cosmos-iceplanet",
+      group: "cosmos",
+      fr: { name: "Planète Glacée (60fps)", desc: "Monde glaciaire sans anneaux, reflets givrés, cratères et débris orbitaux", previewBtn: "Étoiles filantes" },
+      en: { name: "Ice World (60fps)", desc: "Ringless frosted moon, crisp specular rim, craters & ice shards", previewBtn: "Shooting stars" },
       img: ""
     },
     {
       id: "cosmos-eclipse",
+      folder: "cosmos-eclipse",
       group: "cosmos",
       fr: { name: "Éclipse & Pulsar (60fps)", desc: "Faisceaux pulsar rotatifs, couronne solaire vivante et éclat diamant", previewBtn: "Étoiles filantes" },
       en: { name: "Eclipse & Pulsar (60fps)", desc: "Rotating pulsar beams, living solar corona & diamond-ring flare", previewBtn: "Shooting stars" },
@@ -104,14 +122,56 @@ window.STRYX_BRAND = {
     },
     {
       id: "cosmos-nebula",
+      folder: "cosmos-nebula",
       group: "cosmos",
       fr: { name: "Nébuleuse & Supernova (60fps)", desc: "Nuages cosmiques lumineux, étoile à neutrons pulsante et ondes de choc", previewBtn: "Étoiles filantes" },
       en: { name: "Nebula & Supernova (60fps)", desc: "Drifting cosmic gas clouds, pulsing neutron star & shockwave shells", previewBtn: "Shooting stars" },
       img: ""
     },
     {
+      id: "cosmos-binary",
+      folder: "cosmos-binary",
+      group: "cosmos",
+      fr: { name: "Étoiles Binaires (60fps)", desc: "Deux étoiles en orbite rapprochée, pont de plasma et halo gravitationnel", previewBtn: "Étoiles filantes" },
+      en: { name: "Binary Stars (60fps)", desc: "Orbiting twin stars, luminous plasma bridge & gravitational shimmer", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
+      id: "cosmos-wormhole",
+      folder: "cosmos-wormhole",
+      group: "cosmos",
+      fr: { name: "Trou de Ver Warp (60fps)", desc: "Tunnel spatial 3D en profondeur, anneaux relativistes et étoiles filantes", previewBtn: "Étoiles filantes" },
+      en: { name: "Warp Wormhole (60fps)", desc: "3D relativistic tunnel, concentric warp rings & starlight streaks", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
+      id: "scene-ronin",
+      folder: "scene-ronin",
+      group: "scenic",
+      fr: { name: "Sanctuaire Ronin (60fps)", desc: "Portail Torii monochrome, pleine lune, silhouette katana et pétales dérivants", previewBtn: "Étoiles filantes" },
+      en: { name: "Ronin Sanctuary (60fps)", desc: "Monochrome Torii gate, bright moon, katana silhouette & drifting petals", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
+      id: "scene-cybercity",
+      folder: "scene-cybercity",
+      group: "scenic",
+      fr: { name: "Néo-Tokyo Rain (60fps)", desc: "Gratte-ciel en parallaxe sombre, fenêtres allumées et pluie cyber oblique", previewBtn: "Étoiles filantes" },
+      en: { name: "Neo-Tokyo Rain (60fps)", desc: "Dark parallax skyline, glowing window grid & slanted cyber rain", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
+      id: "scene-aurora",
+      folder: "scene-aurora",
+      group: "scenic",
+      fr: { name: "Aurores & Sommets (60fps)", desc: "Montagnes d'obsidienne, rideaux d'aurores boréales soyeux et ciel étoilé", previewBtn: "Étoiles filantes" },
+      en: { name: "Aurora Peaks (60fps)", desc: "Obsidian ridges, flowing silk aurora curtains & deep starfield", previewBtn: "Shooting stars" },
+      img: ""
+    },
+    {
       id: "cyber-minimal",
-      group: "pro",
+      folder: "cyber-minimal",
+      group: "scenic",
       fr: { name: "Cyber Minimal Pro", desc: "Obsidienne pure, grille en perspective animée et impulsions radar", previewBtn: "Impulsion grille" },
       en: { name: "Cyber Minimal Pro", desc: "Pure obsidian, animated perspective grid & radar pulses", previewBtn: "Pulse grid" },
       img: ""
@@ -119,8 +179,8 @@ window.STRYX_BRAND = {
     {
       id: "custom",
       group: "pro",
-      fr: { name: "Fond personnalisé", desc: "Image ou vidéo en boucle (PNG, JPG, WebP, GIF, MP4, WebM)", previewBtn: "Changer le média" },
-      en: { name: "Custom Media", desc: "Local image or looping video (PNG, JPG, WebP, GIF, MP4, WebM)", previewBtn: "Choose media" },
+      fr: { name: "Fond personnalisé", desc: "Image, vidéo en boucle ou animation WebGL2 (avec clignement optionnel)", previewBtn: "Changer le média" },
+      en: { name: "Custom Media", desc: "Image, looping video or WebGL2 animation (optional blink frame)", previewBtn: "Choose media" },
       img: "/assets/custom-wallpaper"
     }
   ],

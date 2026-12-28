@@ -1,0 +1,14 @@
+{
+    "id":  "scene-cybercity",
+    "group":  "scenic",
+    "mode":  "scenic",
+    "engine":  "scene-cybercity",
+    "name":  {
+                 "fr":  "Néo-Tokyo Rain (60fps)",
+                 "en":  "Neo-Tokyo Rain (60fps)"
+             },
+    "desc":  {
+                 "fr":  "Gratte-ciel en parallaxe sombre, fenêtres allumées et pluie cyber oblique",
+                 "en":  "Dark parallax skyline, glowing window grid \u0026 slanted cyber rain"
+             }
+}

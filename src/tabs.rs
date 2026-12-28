@@ -117,9 +117,9 @@ impl BrowserApp {
         ));
 
         let mut web_context = WebContext::new(Some(store.profile_dir.clone()));
-        let custom_wp = store.custom_wallpaper_file();
+        let data_dir = store.data_dir.clone();
         let chrome_proxy = proxy.clone();
-        let chrome_wp = custom_wp.clone();
+        let chrome_dir = data_dir.clone();
 
         let splash_active = store.settings.show_intro;
         let chrome_h = if splash_active { win_h } else { CHROME_HEIGHT };
@@ -127,7 +127,7 @@ impl BrowserApp {
         let chrome = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_bounds(make_rect(0.0, 0.0, win_w, chrome_h))
             .with_custom_protocol("stryx".into(), move |_id, req| {
-                protocol::serve(chrome_wp.clone(), req)
+                protocol::serve(chrome_dir.clone(), req)
             })
             .with_background_color((10, 13, 20, 255))
             .with_url(&format!("{INTERNAL_ORIGIN}/chrome"))
@@ -194,7 +194,7 @@ impl BrowserApp {
         blocked_count: Arc<AtomicU64>,
         page_domain: Arc<RwLock<String>>,
     ) -> WebView {
-        let custom_wp = self.store.custom_wallpaper_file();
+        let data_dir = self.store.data_dir.clone();
         let cfg_json = json!({
             "stryxGoogleStyle": self.store.settings.stryx_google_style,
             "universalDarkMode": self.store.settings.universal_dark_mode,
@@ -223,7 +223,7 @@ impl BrowserApp {
         let wv = builder
             .with_bounds(make_rect(0.0, CHROME_HEIGHT, self.last_win_size.0, (self.last_win_size.1 - CHROME_HEIGHT).max(100.0)))
             .with_custom_protocol("stryx".into(), move |_id, req| {
-                protocol::serve(custom_wp.clone(), req)
+                protocol::serve(data_dir.clone(), req)
             })
             .with_background_color((0, 0, 0, 255))
             .with_initialization_script(&init_js)
@@ -531,11 +531,11 @@ impl BrowserApp {
         }
         self.panel_mode = Some(mode.to_string());
         if self.side_panel.is_none() {
-            let wp = self.store.custom_wallpaper_file();
+            let data_dir = self.store.data_dir.clone();
             let proxy = self.proxy.clone();
             let sp = WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_bounds(make_rect(self.last_win_size.0 - PANEL_WIDTH, CHROME_HEIGHT, PANEL_WIDTH, (self.last_win_size.1 - CHROME_HEIGHT).max(100.0)))
-                .with_custom_protocol("stryx".into(), move |_id, req| protocol::serve(wp.clone(), req))
+                .with_custom_protocol("stryx".into(), move |_id, req| protocol::serve(data_dir.clone(), req))
                 .with_background_color((10, 13, 20, 255))
                 .with_url(&format!("{INTERNAL_ORIGIN}/sidepanel"))
                 .with_ipc_handler(move |req| {
@@ -715,6 +715,8 @@ impl BrowserApp {
             "updater": self.updater_state,
             "tabs": tabs,
             "totalBlocked": total_blocked,
+            "userThemes": self.store.list_user_themes(),
+            "userSounds": self.store.list_user_sounds(),
             "triggerPreview": trigger_preview,
         });
         let js = format!("window.__stryxApplyState && window.__stryxApplyState({payload});");
@@ -870,15 +872,86 @@ impl BrowserApp {
         }
     }
 
+    pub fn pick_custom_closed_wallpaper(&mut self) {
+        let file = rfd::FileDialog::new()
+            .set_title("Choisir l'image yeux fermés (clignement)")
+            .add_filter("Images", &["png", "jpg", "jpeg", "webp"])
+            .pick_file();
+        let Some(src) = file else { return };
+        let dest = self.store.custom_wallpaper_closed_file();
+        if fs::copy(&src, &dest).is_ok() {
+            self.store.settings.custom_wallpaper_closed_path = Some(src.to_string_lossy().to_string());
+            self.store.settings.custom_animated = true;
+            self.store.settings.theme = "custom".into();
+            self.store.save_settings();
+            self.broadcast_internal_state(false);
+            self.push_panel_state();
+        }
+    }
+
     pub fn clear_custom_wallpaper(&mut self) {
         let _ = fs::remove_file(self.store.custom_wallpaper_file());
+        let _ = fs::remove_file(self.store.custom_wallpaper_closed_file());
         self.store.settings.custom_wallpaper_path = None;
+        self.store.settings.custom_wallpaper_closed_path = None;
+        self.store.settings.custom_animated = false;
         if self.store.settings.theme == "custom" {
             self.store.settings.theme = "anime-selene".into();
         }
         self.store.save_settings();
         self.broadcast_internal_state(false);
         self.push_panel_state();
+    }
+
+    pub fn import_theme_folder(&mut self) {
+        let folder = rfd::FileDialog::new()
+            .set_title("Importer un dossier de thème animé STRYX")
+            .pick_folder();
+        let Some(dir) = folder else { return };
+        if let Ok(pack) = self.store.import_user_theme_folder(&dir) {
+            self.store.settings.theme = pack.id;
+            self.store.save_settings();
+            self.broadcast_internal_state(false);
+            self.push_panel_state();
+        }
+    }
+
+    pub fn delete_user_theme(&mut self, id: &str) {
+        if self.store.delete_user_theme(id) {
+            if self.store.settings.theme == id {
+                self.store.settings.theme = "anime-selene".into();
+                self.store.save_settings();
+            }
+            self.broadcast_internal_state(false);
+            self.push_panel_state();
+        }
+    }
+
+    pub fn pick_custom_sound(&mut self) {
+        let file = rfd::FileDialog::new()
+            .set_title("Ajouter un son d'arrière-plan STRYX")
+            .add_filter("Audio", &["mp3", "wav", "ogg", "m4a", "flac", "webm"])
+            .pick_file();
+        let Some(src) = file else { return };
+        if let Ok(sound) = self.store.import_user_sound(&src) {
+            self.store.settings.ambient_sound_id = sound.id;
+            self.store.settings.ambient_sound_enabled = true;
+            self.store.save_settings();
+            self.broadcast_internal_state(false);
+            self.push_panel_state();
+        }
+    }
+
+    pub fn delete_user_sound(&mut self, filename: &str) {
+        let target_id = format!("user-sound:{filename}");
+        if self.store.delete_user_sound(filename) {
+            if self.store.settings.ambient_sound_id == target_id {
+                self.store.settings.ambient_sound_id = "cosmos-drift".into();
+                self.store.save_settings();
+            }
+            self.broadcast_internal_state(false);
+            self.push_panel_state();
+        }
     }
 
     pub fn active_webview(&self) -> Option<&WebView> {
@@ -896,10 +969,10 @@ pub fn make_rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
     }
 }
 
-pub fn run_updater_check(proxy: EventLoopProxy<UserEvent>) {
+pub fn run_updater_check(proxy: EventLoopProxy<UserEvent>, channel: String) {
     let _ = proxy.send_event(UserEvent::UpdaterEvent(UpdaterState::Checking));
     std::thread::spawn(move || {
-        let res = crate::updater::check_latest_release(APP_VERSION);
+        let res = crate::updater::check_latest_release(APP_VERSION, &channel);
         let _ = proxy.send_event(UserEvent::UpdaterEvent(res));
     });
 }

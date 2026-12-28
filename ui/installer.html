@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Installer STRYX</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #06090f; color: #f3f5f8;
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      overflow: hidden; user-select: none;
+      border: 1px solid rgba(255,255,255,0.09);
+      display: flex; flex-direction: column;
+    }
+    canvas#bg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+    .topbar {
+      position: relative; z-index: 10;
+      height: 36px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 6px 0 14px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9aa3b2; font-weight: 600; }
+    .topbar-left svg { width: 15px; height: 15px; color: #fff; }
+    .win-btns { display: flex; }
+    .win-btn {
+      width: 36px; height: 30px; background: none; border: none; color: #9aa3b2;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .win-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .win-btn.close:hover { background: #e81123; color: #fff; }
+
+    .wrap {
+      position: relative; z-index: 5; flex: 1;
+      padding: 12px 32px 26px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .hero { display: flex; align-items: center; gap: 16px; }
+    .badge-ico {
+      width: 58px; height: 58px; border-radius: 15px;
+      background: #0b0f17; border: 1px solid rgba(255,255,255,0.14);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.55); flex-shrink: 0;
+    }
+    .badge-ico svg { width: 38px; height: 38px; color: #fff; }
+    .hero-wm svg { width: 148px; height: auto; display: block; color: #fff; }
+    .hero-meta { font-size: 12px; color: #8b95a7; margin-top: 4px; }
+
+    .path-box {
+      padding: 10px 14px; border-radius: 10px;
+      background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08);
+      font-size: 12px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .path-box code { color: #e2e8f0; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; }
+    .path-box span { color: #7c879b; }
+
+    .options { display: flex; flex-direction: column; gap: 8px; }
+    .opt {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 13px; border-radius: 10px;
+      background: #0d121c; border: 1px solid rgba(255,255,255,0.065);
+      font-size: 12.8px; color: #e2e8f0;
+    }
+    .toggle {
+      position: relative; width: 36px; height: 20px; border-radius: 999px;
+      background: #232a36; border: 1px solid rgba(255,255,255,0.08);
+      cursor: pointer; transition: background 0.18s ease; flex-shrink: 0;
+    }
+    .toggle::after {
+      content: ""; position: absolute; left: 2px; top: 2px;
+      width: 14px; height: 14px; border-radius: 50%; background: #e2e8f0;
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+    .toggle.on { background: #ffffff; }
+    .toggle.on::after { transform: translateX(16px); background: #07090d; }
+
+    .progress-section { display: none; flex-direction: column; gap: 10px; margin: 14px 0; }
+    .progress-section.show { display: flex; }
+    .progress-label { font-size: 13px; color: #cbd5e1; display: flex; justify-content: space-between; }
+    .progress-track {
+      height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; width: 0%; background: #ffffff;
+      box-shadow: 0 0 12px rgba(255,255,255,0.5);
+      transition: width 0.25s ease;
+    }
+
+    .done-box { display: none; flex-direction: column; align-items: center; text-align: center; gap: 10px; margin: 10px 0; }
+    .done-box.show { display: flex; }
+    .done-check {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: rgba(110,231,183,0.14); border: 1px solid rgba(110,231,183,0.4);
+      color: #6ee7b7; display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 700;
+    }
+
+    .actions { margin-top: auto; display: flex; justify-content: flex-end; gap: 10px; }
+    .btn {
+      height: 38px; padding: 0 18px; border-radius: 999px;
+      font-size: 13.5px; font-weight: 600; cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: #f1f5f9;
+      transition: background 0.15s, transform 0.12s;
+    }
+    .btn:hover { background: rgba(255,255,255,0.1); }
+    .btn-primary { background: #ffffff; color: #07090d; border-color: transparent; }
+    .btn-primary:hover { background: #e8ecf2; }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="bg"></canvas>
+  <div class="topbar" id="dragBar">
+    <div class="topbar-left">
+      <svg viewBox="0 0 64 64" fill="none">
+        <path d="M11 11L56 11L50.6 21.5L23.4 21.5L20.6 28.5L5.2 28.5Z" fill="currentColor"/>
+        <path d="M26 26.5L41.5 26.5L38 37.5L22.5 37.5Z" fill="currentColor"/>
+        <path d="M53 53L8 53L13.4 42.5L40.6 42.5L43.4 35.5L58.8 35.5Z" fill="currentColor"/>
+      </svg>
+      <span>Programme d'installation STRYX</span>
+    </div>
+    <div class="win-btns">
+      <button class="win-btn" id="btnMin" title="Réduire">—</button>
+      <button class="win-btn close" id="btnClose" title="Fermer">×</button>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <div class="hero">
+      <div class="badge-ico">
+        <svg viewBox="0 0 64 64" fill="none">
+          <path d="M11 11L56 11L50.6 21.5L23.4 21.5L20.6 28.5L5.2 28.5Z" fill="currentColor"/>
+          <path d="M26 26.5L41.5 26.5L38 37.5L22.5 37.5Z" fill="currentColor"/>
+          <path d="M53 53L8 53L13.4 42.5L40.6 42.5L43.4 35.5L58.8 35.5Z" fill="currentColor"/>
+        </svg>
+      </div>
+      <div>
+        <div class="hero-wm">
+          <svg viewBox="0 0 380 56" fill="none">
+            <path d="M12 6H64L59 16H19C15.5 16 14 17.6 14 19.8C14 22 15.6 23.2 19.5 23.2H47C56.5 23.2 62 28.4 62 36.8C62 45.2 55.6 50 45.2 50H2L7 40H44.5C48.8 40 50.8 38.6 50.8 36.4C50.8 34.1 48.8 32.8 44.5 32.8H18.5C8.5 32.8 3 27.6 3 19.6C3 11.4 8.5 6 12 6Z" fill="currentColor"/>
+            <path d="M74 6H140L135 16H112.5V50H100.5V16H69L74 6Z" fill="currentColor"/>
+            <path d="M150 6H197C207.8 6 214.5 12 214.5 21.2C214.5 28.4 210 33.4 202.8 35.4L215.5 50H200.5L189.2 36.2H162V50H150V6ZM162 15.8V26.8H194.2C199.4 26.8 202.4 24.7 202.4 21.2C202.4 17.8 199.4 15.8 194.2 15.8H162Z" fill="currentColor"/>
+            <path d="M222 6H236L255.5 27.8L275 6H289L261.5 35.8V50H249.5V35.8L222 6Z" fill="currentColor"/>
+            <path d="M298 6H313.5L331.5 22.8L349.5 6H365L340 28L366.5 50H350.5L331.5 33.2L312.5 50H296.5L323 28L298 6Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="hero-meta" id="versionMeta">Version 0.3.0 • Fait par Astral</div>
+      </div>
+    </div>
+
+    <div id="setupView">
+      <div class="path-box" style="margin-bottom:12px;">
+        <span>Destination</span>
+        <code id="installPath">%LOCALAPPDATA%\STRYX</code>
+      </div>
+      <div class="options">
+        <div class="opt"><span>Créer un raccourci sur le Bureau</span><button class="toggle on" data-opt="desktop"></button></div>
+        <div class="opt"><span>Ajouter au Menu Démarrer</span><button class="toggle on" data-opt="startmenu"></button></div>
+        <div class="opt"><span>Enregistrer le protocole stryx:// &amp; Applications par défaut</span><button class="toggle on" data-opt="register"></button></div>
+        <div class="opt"><span>Lancer STRYX après l'installation</span><button class="toggle on" data-opt="launch"></button></div>
+      </div>
+    </div>
+
+    <div class="progress-section" id="progressView">
+      <div class="progress-label"><span id="progText">Préparation…</span><span id="progPct">0%</span></div>
+      <div class="progress-track"><div class="progress-fill" id="progFill"></div></div>
+    </div>
+
+    <div class="done-box" id="doneView">
+      <div class="done-check">✓</div>
+      <strong style="font-size:17px;">STRYX est prêt !</strong>
+      <p style="font-size:13px;color:#9aa3b2;">Installation réussie avec mises à jour automatiques (canal Stable par défaut, Bêta activable dans les paramètres).</p>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="btnCancel">Annuler</button>
+      <button class="btn btn-primary" id="btnInstall">Installer STRYX</button>
+      <button class="btn btn-primary hidden" id="btnLaunch">Lancer STRYX</button>
+    </div>
+  </main>
+
+  <script>
+    const send = (type, payload = {}) => window.ipc && window.ipc.postMessage(JSON.stringify({ type, ...payload }));
+    const opts = { desktop: true, startmenu: true, register: true, launch: true };
+
+    document.querySelectorAll(".toggle[data-opt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.opt;
+        opts[k] = !opts[k];
+        btn.classList.toggle("on", opts[k]);
+      });
+    });
+
+    document.getElementById("dragBar").addEventListener("mousedown", (e) => {
+      if (e.target.closest("button")) return;
+      send("drag");
+    });
+    document.getElementById("btnMin").addEventListener("click", () => send("minimize"));
+    document.getElementById("btnClose").addEventListener("click", () => send("close"));
+    document.getElementById("btnCancel").addEventListener("click", () => send("close"));
+    document.getElementById("btnLaunch").addEventListener("click", () => send("launch"));
+
+    document.getElementById("btnInstall").addEventListener("click", () => {
+      document.getElementById("setupView").classList.add("hidden");
+      document.getElementById("progressView").classList.add("show");
+      document.getElementById("btnInstall").disabled = true;
+      document.getElementById("btnCancel").disabled = true;
+      send("install", opts);
+    });
+
+    window.__setMeta = (info) => {
+      if (info.version) document.getElementById("versionMeta").textContent = `Version ${info.version} • Fait par Astral`;
+      if (info.path) document.getElementById("installPath").textContent = info.path;
+    };
+
+    window.__setProgress = (pct, msg) => {
+      document.getElementById("progPct").textContent = `${pct}%`;
+      document.getElementById("progFill").style.width = `${pct}%`;
+      document.getElementById("progText").textContent = msg;
+    };
+
+    window.__setDone = (autoLaunched) => {
+      document.getElementById("progressView").classList.remove("show");
+      document.getElementById("doneView").classList.add("show");
+      document.getElementById("btnInstall").classList.add("hidden");
+      document.getElementById("btnCancel").disabled = false;
+      document.getElementById("btnCancel").textContent = "Fermer";
+      if (!autoLaunched) document.getElementById("btnLaunch").classList.remove("hidden");
+    };
+
+    window.__setError = (msg) => {
+      document.getElementById("progText").textContent = msg;
+      document.getElementById("progText").style.color = "#f87171";
+      document.getElementById("btnCancel").disabled = false;
+      document.getElementById("btnCancel").textContent = "Fermer";
+    };
+
+    // Ambient starfield
+    const c = document.getElementById("bg"), ctx = c.getContext("2d");
+    const stars = Array.from({ length: 42 }, () => ({ x: Math.random(), y: Math.random(), r: 0.5 + Math.random() * 1.1, p: Math.random() * 6.28 }));
+    function resize() { c.width = innerWidth; c.height = innerHeight; }
+    resize(); addEventListener("resize", resize);
+    (function tick(t) {
+      ctx.clearRect(0, 0, c.width, c.height);
+      for (const s of stars) {
+        ctx.fillStyle = `rgba(255,255,255,${(0.18 + 0.35 * Math.sin(t * 0.0015 + s.p)).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(s.x * c.width, s.y * c.height, s.r, 0, 6.28); ctx.fill();
+      }
+      requestAnimationFrame(tick);
+    })(0);
+
+    send("ready");
+  </script>
+</body>
+</html>
+

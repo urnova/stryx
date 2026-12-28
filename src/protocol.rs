@@ -8,6 +8,7 @@ pub const INTERNAL_ORIGIN: &str = "http://stryx.localhost";
 const BASE_CSS: &str = include_str!("../ui/shared/base.css");
 const BRAND_JS: &str = include_str!("../ui/shared/brand.js");
 const LIVE_STAGE_JS: &str = include_str!("../ui/shared/live_stage.js");
+const AMBIENT_AUDIO_JS: &str = include_str!("../ui/shared/ambient_audio.js");
 const CHROME_HTML: &str = include_str!("../ui/chrome.html");
 const CHROME_CSS: &str = include_str!("../ui/chrome.css");
 const CHROME_JS: &str = include_str!("../ui/chrome.js");
@@ -25,18 +26,26 @@ const SIDEPANEL_CSS: &str = include_str!("../ui/sidepanel.css");
 const SIDEPANEL_JS: &str = include_str!("../ui/sidepanel.js");
 
 const LOGO_SVG: &str = include_str!("../assets/logo.svg");
-const SELENE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/selene_open.jpg");
-const SELENE_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/selene_closed.jpg");
-const VESPERA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/vespera_open.jpg");
-const VESPERA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/vespera_closed.jpg");
-const NYX_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/nyx_open.jpg");
-const NYX_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/nyx_closed.jpg");
-const KIRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/kira_open.jpg");
-const LYRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/lyra_open.jpg");
+const ASTRAL_LOGO_SVG: &str = include_str!("../assets/astral-logo.svg");
+const SELENE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-selene/open.jpg");
+const SELENE_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-selene/closed.jpg");
+const VESPERA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-vespera/open.jpg");
+const VESPERA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-vespera/closed.jpg");
+const NYX_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-nyx/open.jpg");
+const NYX_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-nyx/closed.jpg");
+const KIRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kira/open.jpg");
+const LYRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-lyra/open.jpg");
 
 pub const SEARCH_THEME_JS: &str = include_str!("../ui/inject/search_theme.js");
 
-pub fn serve(custom_wallpaper_path: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+pub fn is_safe_segment(s: &str) -> bool {
+    !s.is_empty()
+        && !s.contains("..")
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
+pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let raw_path = request.uri().path();
     let path = raw_path.split('?').next().unwrap_or(raw_path);
 
@@ -59,22 +68,66 @@ pub fn serve(custom_wallpaper_path: PathBuf, request: Request<Vec<u8>>) -> Respo
         "/shared/base.css" => (StatusCode::OK, "text/css; charset=utf-8", Cow::Borrowed(BASE_CSS.as_bytes())),
         "/shared/brand.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(BRAND_JS.as_bytes())),
         "/shared/live_stage.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(LIVE_STAGE_JS.as_bytes())),
+        "/shared/ambient_audio.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(AMBIENT_AUDIO_JS.as_bytes())),
         "/assets/logo.svg" => (StatusCode::OK, "image/svg+xml", Cow::Borrowed(LOGO_SVG.as_bytes())),
-        "/assets/themes/selene_open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SELENE_OPEN_JPG)),
-        "/assets/themes/selene_closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SELENE_CLOSED_JPG)),
-        "/assets/themes/vespera_open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(VESPERA_OPEN_JPG)),
-        "/assets/themes/vespera_closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(VESPERA_CLOSED_JPG)),
-        "/assets/themes/nyx_open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_OPEN_JPG)),
-        "/assets/themes/nyx_closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_CLOSED_JPG)),
-        "/assets/themes/kira_open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KIRA_OPEN_JPG)),
-        "/assets/themes/lyra_open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LYRA_OPEN_JPG)),
-        "/assets/custom-wallpaper" => match fs::read(&custom_wallpaper_path) {
+        "/assets/astral-logo.svg" => (StatusCode::OK, "image/svg+xml", Cow::Borrowed(ASTRAL_LOGO_SVG.as_bytes())),
+        "/assets/themes/anime-selene/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SELENE_OPEN_JPG)),
+        "/assets/themes/anime-selene/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SELENE_CLOSED_JPG)),
+        "/assets/themes/anime-vespera/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(VESPERA_OPEN_JPG)),
+        "/assets/themes/anime-vespera/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(VESPERA_CLOSED_JPG)),
+        "/assets/themes/anime-nyx/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_OPEN_JPG)),
+        "/assets/themes/anime-nyx/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_CLOSED_JPG)),
+        "/assets/themes/anime-kira/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KIRA_OPEN_JPG)),
+        "/assets/themes/anime-lyra/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LYRA_OPEN_JPG)),
+        "/assets/custom-wallpaper" => match fs::read(data_dir.join("custom-wallpaper")) {
             Ok(bytes) => {
                 let mime = sniff_media_mime(&bytes);
                 (StatusCode::OK, mime, Cow::Owned(bytes))
             }
             Err(_) => (StatusCode::NOT_FOUND, "text/plain", Cow::Borrowed(b"No custom wallpaper")),
         },
+        "/assets/custom-wallpaper-closed" => match fs::read(data_dir.join("custom-wallpaper-closed")) {
+            Ok(bytes) => {
+                let mime = sniff_media_mime(&bytes);
+                (StatusCode::OK, mime, Cow::Owned(bytes))
+            }
+            Err(_) => (StatusCode::NOT_FOUND, "text/plain", Cow::Borrowed(b"No closed frame")),
+        },
+        p if p.starts_with("/assets/user-themes/") => {
+            let rest = &p["/assets/user-themes/".len()..];
+            match rest.split_once('/') {
+                Some((pack_id, filename)) if is_safe_segment(pack_id) && is_safe_segment(filename) => {
+                    let target = data_dir.join("themes").join(pack_id).join(filename);
+                    match fs::read(&target) {
+                        Ok(bytes) => {
+                            let mime = mime_for_ext_or_bytes(filename, &bytes);
+                            (StatusCode::OK, mime, Cow::Owned(bytes))
+                        }
+                        Err(_) => (StatusCode::NOT_FOUND, "text/plain", Cow::Borrowed(b"Not found")),
+                    }
+                }
+                _ => (StatusCode::BAD_REQUEST, "text/plain", Cow::Borrowed(b"Invalid path")),
+            }
+        }
+        p if p.starts_with("/assets/user-sounds/") => {
+            let filename = &p["/assets/user-sounds/".len()..];
+            let decoded = url::form_urlencoded::parse(format!("f={filename}").as_bytes())
+                .find(|(k, _)| k == "f")
+                .map(|(_, v)| v.to_string())
+                .unwrap_or_else(|| filename.to_string());
+            if is_safe_segment(&decoded) {
+                let target = data_dir.join("sounds").join(&decoded);
+                match fs::read(&target) {
+                    Ok(bytes) => {
+                        let mime = mime_for_ext_or_bytes(&decoded, &bytes);
+                        (StatusCode::OK, mime, Cow::Owned(bytes))
+                    }
+                    Err(_) => (StatusCode::NOT_FOUND, "text/plain", Cow::Borrowed(b"Not found")),
+                }
+            } else {
+                (StatusCode::BAD_REQUEST, "text/plain", Cow::Borrowed(b"Invalid path"))
+            }
+        }
         _ => (StatusCode::NOT_FOUND, "text/plain; charset=utf-8", Cow::Borrowed(b"Not found")),
     };
 
@@ -83,6 +136,31 @@ pub fn serve(custom_wallpaper_path: PathBuf, request: Request<Vec<u8>>) -> Respo
         .header(CONTENT_TYPE, mime)
         .body(body)
         .unwrap()
+}
+
+fn mime_for_ext_or_bytes(filename: &str, bytes: &[u8]) -> &'static str {
+    let ext = filename.rsplit('.').next().unwrap_or("").to_lowercase();
+    match ext.as_str() {
+        "json" => "application/json; charset=utf-8",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "flac" => "audio/flac",
+        "m4a" => "audio/mp4",
+        "webm" => {
+            if bytes.len() > 16 && bytes.windows(4).take(4096).any(|w| w == b"V_VP" || w == b"V_AV") {
+                "video/webm"
+            } else {
+                "audio/webm"
+            }
+        }
+        "mp4" => "video/mp4",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "jpg" | "jpeg" => "image/jpeg",
+        _ => sniff_media_mime(bytes),
+    }
 }
 
 fn sniff_media_mime(bytes: &[u8]) -> &'static str {
@@ -216,5 +294,28 @@ mod tests {
             resolve_omnibox_input("stryx://updates", &s),
             "http://stryx.localhost/updates"
         );
+    }
+
+    #[test]
+    fn rejects_path_traversal_segments() {
+        assert!(is_safe_segment("anime-selene"));
+        assert!(is_safe_segment("open.jpg"));
+        assert!(!is_safe_segment(""));
+        assert!(!is_safe_segment(".."));
+        assert!(!is_safe_segment("../secret"));
+        assert!(!is_safe_segment("a/b"));
+        assert!(!is_safe_segment("a\\b"));
+    }
+
+    #[test]
+    fn theme_folder_routes_serve_expected_assets() {
+        let req = Request::builder()
+            .uri("http://stryx.localhost/assets/themes/anime-selene/open.jpg")
+            .body(Vec::new())
+            .unwrap();
+        let resp = serve(PathBuf::from("."), req);
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(resp.headers().get(CONTENT_TYPE).unwrap(), "image/jpeg");
+        assert!(!resp.body().is_empty());
     }
 }

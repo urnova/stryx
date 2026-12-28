@@ -16,6 +16,7 @@
   const checkBtn = document.getElementById("checkBtn");
   const downloadBtn = document.getElementById("downloadBtn");
   const installBtn = document.getElementById("installBtn");
+  const betaToggle = document.getElementById("betaToggle");
 
   function syncThemeArt() {
     const lang = settings.language || "fr";
@@ -47,7 +48,8 @@
     } else if (s.status === "up_to_date") {
       updaterStatus.textContent = window.t("upToDate", lang);
     } else if (s.status === "available") {
-      updaterStatus.textContent = `${window.t("updateAvailable", lang)} : v${s.version}`;
+      const chTag = s.is_prerelease ? " [BÊTA]" : " [Stable]";
+      updaterStatus.textContent = `${window.t("updateAvailable", lang)}${chTag} : v${s.version}`;
       if (s.notes) {
         releaseNotes.textContent = s.notes;
         releaseNotes.classList.remove("hidden");
@@ -85,6 +87,11 @@
       btn.setAttribute("aria-checked", String(val));
       btn.classList.toggle("on", val);
     });
+    if (betaToggle) {
+      const isBeta = settings.update_channel === "beta";
+      betaToggle.setAttribute("aria-checked", String(isBeta));
+      betaToggle.classList.toggle("on", isBeta);
+    }
     syncThemeArt();
     syncUpdater();
   }
@@ -108,6 +115,15 @@
   });
   document.getElementById("previewBtn").addEventListener("click", () => send("preview_home_animation"));
   checkBtn.addEventListener("click", () => send("check_updates"));
+  if (betaToggle) {
+    betaToggle.addEventListener("click", () => {
+      const next = settings.update_channel === "beta" ? "stable" : "beta";
+      settings.update_channel = next;
+      betaToggle.setAttribute("aria-checked", String(next === "beta"));
+      betaToggle.classList.toggle("on", next === "beta");
+      send("update_settings", { patch: { update_channel: next } });
+    });
+  }
   downloadBtn.addEventListener("click", () => send("download_update"));
   installBtn.addEventListener("click", () => send("install_update"));
   document.getElementById("manageBtn").addEventListener("click", () => send("open_install_folder"));

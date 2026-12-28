@@ -1,0 +1,21 @@
+{
+    "id":  "anime-lyra",
+    "group":  "character",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Lyra — Néon Valkyrie",
+                 "en":  "Lyra — Neon Valkyrie"
+             },
+    "desc":  {
+                 "fr":  "Coupe futuriste argent \u0026 sombre, oreillette tech et manteau ajusté",
+                 "en":  "Sleek layered hair, futuristic earpiece \u0026 nocturnal tailored coat"
+             },
+    "open":  "open.jpg",
+    "closed":  null,
+    "hasBlink":  false,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.27,
+                       0.35
+                   ]
+}

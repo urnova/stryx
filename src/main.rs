@@ -53,9 +53,10 @@ fn main() {
 
     // Background ticker for tab sleeping & silent startup update check
     let ticker_proxy = proxy.clone();
+    let initial_channel = app.store.settings.update_channel.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(4));
-        let res = updater::check_latest_release(state::APP_VERSION);
+        let res = updater::check_latest_release(state::APP_VERSION, &initial_channel);
         if matches!(res, UpdaterState::Available { .. }) {
             let _ = ticker_proxy.send_event(UserEvent::UpdaterEvent(res));
         }
@@ -278,6 +279,7 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
         }
         "update_settings" => {
             if let Some(patch) = val.get("patch") {
+                let prev_channel = app.store.settings.update_channel.clone();
                 app.store.settings.apply_patch(patch);
                 app.store.save_settings();
                 app.adblock
@@ -290,6 +292,9 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
                 app.broadcast_internal_state(false);
                 app.sync_web_tab_config(None);
                 app.push_panel_state();
+                if app.store.settings.update_channel != prev_channel {
+                    tabs::run_updater_check(app.proxy.clone(), app.store.settings.update_channel.clone());
+                }
             }
         }
         "toggle_adblock_whitelist" => {
@@ -317,8 +322,27 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
         "pick_custom_wallpaper" => {
             app.pick_custom_wallpaper();
         }
+        "pick_custom_closed" => {
+            app.pick_custom_closed_wallpaper();
+        }
         "clear_custom_wallpaper" => {
             app.clear_custom_wallpaper();
+        }
+        "import_theme_folder" => {
+            app.import_theme_folder();
+        }
+        "delete_user_theme" => {
+            if let Some(id) = val.get("id").and_then(|v| v.as_str()) {
+                app.delete_user_theme(id);
+            }
+        }
+        "pick_custom_sound" => {
+            app.pick_custom_sound();
+        }
+        "delete_user_sound" => {
+            if let Some(filename) = val.get("filename").and_then(|v| v.as_str()) {
+                app.delete_user_sound(filename);
+            }
         }
         "sleep_inactive_tabs" => {
             app.sleep_inactive_tabs(true);
@@ -338,7 +362,7 @@ fn handle_ipc(app: &mut BrowserApp, raw: &str, control_flow: &mut ControlFlow) {
             app.broadcast_internal_state(true);
         }
         "check_updates" => {
-            tabs::run_updater_check(app.proxy.clone());
+            tabs::run_updater_check(app.proxy.clone(), app.store.settings.update_channel.clone());
         }
         "download_update" => {
             if let UpdaterState::Available {

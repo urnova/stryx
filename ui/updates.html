@@ -30,7 +30,7 @@
     <!-- Hero Banner -->
     <section class="hero-card">
       <div class="hero-art" id="heroArt">
-        <img id="heroImg" src="/assets/themes/anime_open.jpg" alt="">
+        <img id="heroImg" src="/assets/themes/anime-selene/open.jpg" alt="">
       </div>
       <div class="hero-fade"></div>
       <div class="hero-content">
@@ -40,9 +40,12 @@
         </div>
         <div class="hero-brand-row">
           <span class="hero-wordmark" id="heroWordmark"></span>
-          <span class="hero-version" id="heroVersion">0.2.0</span>
+          <span class="hero-version" id="heroVersion">0.3.0</span>
         </div>
-        <p class="hero-tagline" data-i18n="updatesTagline">Un navigateur Rust natif avec son propre ciel</p>
+        <p class="hero-tagline" style="display:flex;align-items:center;gap:8px;">
+          <span data-i18n="updatesTagline">Un navigateur Rust natif avec son propre ciel</span>
+          <img src="/assets/astral-logo.svg" alt="Astral" style="height:14px;filter:brightness(0) invert(1);opacity:0.88;">
+        </p>
         <button class="btn btn-primary preview-btn" id="previewBtn">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
           <span id="previewBtnText">La voir cligner des yeux</span>
@@ -57,8 +60,8 @@
           <span data-i18n="whatsNew">Nouveau</span>
         </div>
         <div class="notes-card">
-          <h3>STRYX 0.2.0 — Studio, 13 thèmes & moteurs de recherche</h3>
-          <p>Fait par Astral. Étoiles et halo désormais derrière les personnages (cheveux seuls animés sans ondulation du corps), correctif menu moteurs de recherche, Studio de personnalisation live dans Paramètres, 5 personnages 3/4 + 6 cosmos 60fps, et style STRYX compatible Google, DuckDuckGo, Bing, Brave, Ecosia et Startpage.</p>
+          <h3>STRYX 0.3.0 — Nouveau logo F3, 19 thèmes en dossiers, assistant &amp; ambiance sonore</h3>
+          <p>Fait par Astral. Emblème officiel F3 Stealth Blade S, thèmes rangés par dossier avec import de packs animés, assistant de premier démarrage, 5 ambiances sonores + import audio (désactivées par défaut), installateur/désinstallateur WebView2 et mises à jour Stable / Bêta.</p>
         </div>
         <div class="setting-card">
           <div class="meta"><strong data-i18n="shootingStars">Étoiles filantes</strong></div>
@@ -85,6 +88,14 @@
         </div>
         <div class="updater-card">
           <p data-i18n="getUpdateDesc">STRYX vérifie lui-même les releases GitHub, les télécharge et les installe proprement. Vos onglets, favoris et paramètres sont conservés.</p>
+
+          <div class="channel-box">
+            <div class="channel-meta">
+              <strong>Canal Bêta (pré-releases)</strong>
+              <small>Désactivé par défaut. Activez pour recevoir les versions bêta en avant-première.</small>
+            </div>
+            <button class="toggle" role="switch" id="betaToggle" aria-checked="false"></button>
+          </div>
 
           <div class="updater-status" id="updaterStatus">Prêt à vérifier sur GitHub (urnova/stryx).</div>
 

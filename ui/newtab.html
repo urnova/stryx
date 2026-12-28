@@ -50,13 +50,22 @@
   </main>
 
   <!-- Bottom Controls -->
-  <button class="anim-toggle" id="animToggle" title="Mettre en pause les animations">
-    <svg id="animIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-    <svg id="animIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
-  </button>
+  <div class="bottom-left-controls">
+    <button class="anim-toggle" id="animToggle" title="Mettre en pause les animations">
+      <svg id="animIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      <svg id="animIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
+    </button>
+    <button class="anim-toggle" id="soundToggle" title="Ambiance sonore (désactivée par défaut)">
+      <svg id="soundIconOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6"/></svg>
+      <svg id="soundIconOn" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+    </button>
+  </div>
 
   <footer class="bottom-bar">
-    <span class="credit" id="brandCredit">Fait par Astral</span>
+    <span class="credit" id="brandCredit">
+      <span id="brandCreditText">Fait par</span>
+      <img src="/assets/astral-logo.svg" alt="Astral" class="astral-logo-white">
+    </span>
     <button class="round-btn" id="openBookmarksBtn" title="Favoris">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z"/><path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z"/></svg>
     </button>
@@ -88,8 +97,99 @@
     </form>
   </div>
 
+  <!-- First-Launch Setup Wizard -->
+  <div class="wizard-backdrop hidden" id="onboardingOverlay">
+    <div class="wizard-card">
+      <div class="wizard-head">
+        <div class="wizard-brand">
+          <img src="/assets/logo.svg" alt="STRYX" width="22" height="22">
+          <span>Bienvenue dans STRYX</span>
+        </div>
+        <div class="wizard-steps-indicator" id="wizStepsDots">
+          <span class="dot active" data-step="0"></span>
+          <span class="dot" data-step="1"></span>
+          <span class="dot" data-step="2"></span>
+        </div>
+      </div>
+
+      <!-- Step 1: Theme & Accent -->
+      <div class="wizard-step active" data-step="0">
+        <h2>Choisis ton univers</h2>
+        <p class="wiz-sub">L'arrière-plan s'anime en direct derrière cette fenêtre.</p>
+        <div class="wiz-themes" id="wizThemesGrid"></div>
+        <div class="wiz-accent-row">
+          <span>Couleur d'accent</span>
+          <div class="wiz-swatches" id="wizSwatches"></div>
+        </div>
+      </div>
+
+      <!-- Step 2: Ambient Audio (OFF by default) -->
+      <div class="wizard-step" data-step="1">
+        <h2>Ambiance sonore</h2>
+        <p class="wiz-sub">Désactivée par défaut. Active-la si tu veux un fond sonore relaxant ou ajoute ton propre fichier audio.</p>
+        <div class="wiz-toggle-card">
+          <div>
+            <strong>Activer le son d'arrière-plan</strong>
+            <small>Lecture douce sur la page d'accueil</small>
+          </div>
+          <button type="button" class="wiz-toggle" id="wizSoundEnable"></button>
+        </div>
+        <div class="wiz-sounds" id="wizSoundsGrid"></div>
+        <div class="wiz-audio-controls">
+          <label class="wiz-vol">
+            <span>Volume</span>
+            <input type="range" id="wizSoundVolume" min="0" max="100" value="35">
+            <span id="wizVolVal">35%</span>
+          </label>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn" id="wizTestSound">Tester</button>
+            <button type="button" class="btn" id="wizAddSound">Ajouter un son…</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Search & Privacy -->
+      <div class="wizard-step" data-step="2">
+        <h2>Recherche &amp; Confidentialité</h2>
+        <p class="wiz-sub">Tout reste modifiable à tout moment dans Paramètres.</p>
+        <div class="wiz-toggle-card">
+          <div><strong>Moteur de recherche par défaut</strong><small>Thème STRYX appliqué automatiquement</small></div>
+          <select class="wiz-select" id="wizEngine">
+            <option value="google">Google</option>
+            <option value="duckduckgo">DuckDuckGo</option>
+            <option value="bing">Bing</option>
+            <option value="brave">Brave Search</option>
+            <option value="ecosia">Ecosia</option>
+            <option value="startpage">Startpage</option>
+          </select>
+        </div>
+        <div class="wiz-toggle-card">
+          <div><strong>Style STRYX sur les moteurs</strong><small>Thème sombre obsidienne + logo STRYX</small></div>
+          <button type="button" class="wiz-toggle on" id="wizGoogleStyle"></button>
+        </div>
+        <div class="wiz-toggle-card">
+          <div><strong>Bouclier antipub &amp; traceurs</strong><small>Blocage natif sans extension</small></div>
+          <button type="button" class="wiz-toggle on" id="wizAdblock"></button>
+        </div>
+        <div class="wiz-toggle-card">
+          <div><strong>Canal Bêta (pré-releases)</strong><small>Désactivé par défaut — canal Stable recommandé</small></div>
+          <button type="button" class="wiz-toggle" id="wizBeta"></button>
+        </div>
+      </div>
+
+      <div class="wizard-foot">
+        <button type="button" class="btn" id="wizSkip">Passer</button>
+        <div class="wiz-nav">
+          <button type="button" class="btn hidden" id="wizBack">Retour</button>
+          <button type="button" class="btn btn-primary" id="wizNext">Suivant</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/shared/brand.js"></script>
   <script src="/shared/live_stage.js"></script>
+  <script src="/shared/ambient_audio.js"></script>
   <script src="/newtab.js"></script>
 </body>
 </html>

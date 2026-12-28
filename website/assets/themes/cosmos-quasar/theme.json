@@ -1,0 +1,14 @@
+{
+    "id":  "cosmos-quasar",
+    "group":  "cosmos",
+    "mode":  "cosmos",
+    "engine":  "cosmos-quasar",
+    "name":  {
+                 "fr":  "Quasar Relativiste (60fps)",
+                 "en":  "Relativistic Quasar (60fps)"
+             },
+    "desc":  {
+                 "fr":  "Vortex plasma incandescent, jets polaires jumeaux et ondes de choc",
+                 "en":  "Blazing plasma vortex, twin polar jets \u0026 expanding shockwaves"
+             }
+}

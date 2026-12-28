@@ -1,0 +1,14 @@
+{
+    "id":  "cosmos-exoplanet",
+    "group":  "cosmos",
+    "mode":  "cosmos",
+    "engine":  "cosmos-exoplanet",
+    "name":  {
+                 "fr":  "Exoplanète Nocturne (60fps)",
+                 "en":  "Night Exoplanet (60fps)"
+             },
+    "desc":  {
+                 "fr":  "Planète sans anneaux avec aurores polaires mouvantes et lumières nocturnes",
+                 "en":  "Ringless exoplanet with shifting polar auroras \u0026 glowing limb"
+             }
+}

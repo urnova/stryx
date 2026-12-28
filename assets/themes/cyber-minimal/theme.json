@@ -1,0 +1,14 @@
+{
+    "id":  "cyber-minimal",
+    "group":  "scenic",
+    "mode":  "pro",
+    "engine":  "cyber-minimal",
+    "name":  {
+                 "fr":  "Cyber Minimal Pro",
+                 "en":  "Cyber Minimal Pro"
+             },
+    "desc":  {
+                 "fr":  "Obsidienne pure, grille en perspective animée et impulsions radar",
+                 "en":  "Pure obsidian, animated perspective grid \u0026 radar pulses"
+             }
+}

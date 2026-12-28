@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -8,6 +8,27 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct QuickShortcut {
     pub title: String,
     pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserThemePack {
+    pub id: String,
+    pub name: String,
+    pub desc: String,
+    pub mode: String, // "character" | "media"
+    pub open_file: String,
+    pub closed_file: Option<String>,
+    pub sound_file: Option<String>,
+    pub has_blink: bool,
+    pub hair_sway: bool,
+    pub face_center: [f32; 2],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserSound {
+    pub id: String,
+    pub name: String,
+    pub filename: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,7 +51,14 @@ pub struct Settings {
     pub adblock_enabled: bool,
     pub adblock_whitelist: Vec<String>,
     pub https_only: bool,
+    pub update_channel: String,
+    pub onboarding_completed: bool,
+    pub ambient_sound_enabled: bool,
+    pub ambient_sound_id: String,
+    pub ambient_volume: f32,
+    pub custom_animated: bool,
     pub custom_wallpaper_path: Option<String>,
+    pub custom_wallpaper_closed_path: Option<String>,
     pub shortcuts: Vec<QuickShortcut>,
 }
 
@@ -54,7 +82,14 @@ impl Default for Settings {
             adblock_enabled: true,
             adblock_whitelist: Vec::new(),
             https_only: false,
+            update_channel: "stable".into(),
+            onboarding_completed: false,
+            ambient_sound_enabled: false,
+            ambient_sound_id: "cosmos-drift".into(),
+            ambient_volume: 0.35,
+            custom_animated: false,
             custom_wallpaper_path: None,
+            custom_wallpaper_closed_path: None,
             shortcuts: vec![
                 QuickShortcut {
                     title: "YouTube".into(),
@@ -129,6 +164,26 @@ impl Settings {
         }
         if let Some(v) = obj.get("https_only").and_then(|v| v.as_bool()) {
             self.https_only = v;
+        }
+        if let Some(v) = obj.get("update_channel").and_then(|v| v.as_str()) {
+            self.update_channel = if v == "beta" { "beta".into() } else { "stable".into() };
+        }
+        if let Some(v) = obj.get("onboarding_completed").and_then(|v| v.as_bool()) {
+            self.onboarding_completed = v;
+        }
+        if let Some(v) = obj.get("ambient_sound_enabled").and_then(|v| v.as_bool()) {
+            self.ambient_sound_enabled = v;
+        }
+        if let Some(v) = obj.get("ambient_sound_id").and_then(|v| v.as_str()) {
+            if !v.trim().is_empty() {
+                self.ambient_sound_id = v.to_string();
+            }
+        }
+        if let Some(v) = obj.get("ambient_volume").and_then(|v| v.as_f64()) {
+            self.ambient_volume = (v as f32).clamp(0.0, 1.0);
+        }
+        if let Some(v) = obj.get("custom_animated").and_then(|v| v.as_bool()) {
+            self.custom_animated = v;
         }
         if let Some(v) = obj.get("adblock_whitelist") {
             if let Ok(list) = serde_json::from_value::<Vec<String>>(v.clone()) {
@@ -297,6 +352,313 @@ impl AppStore {
     pub fn custom_wallpaper_file(&self) -> PathBuf {
         self.data_dir.join("custom-wallpaper")
     }
+
+    pub fn custom_wallpaper_closed_file(&self) -> PathBuf {
+        self.data_dir.join("custom-wallpaper-closed")
+    }
+
+    pub fn user_themes_dir(&self) -> PathBuf {
+        self.data_dir.join("themes")
+    }
+
+    pub fn user_sounds_dir(&self) -> PathBuf {
+        self.data_dir.join("sounds")
+    }
+
+    pub fn list_user_themes(&self) -> Vec<UserThemePack> {
+        let dir = self.user_themes_dir();
+        let Ok(entries) = fs::read_dir(&dir) else { return Vec::new() };
+        let mut packs = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let manifest = path.join("theme.json");
+            if let Ok(raw) = fs::read_to_string(&manifest) {
+                if let Ok(pack) = serde_json::from_str::<UserThemePack>(&raw) {
+                    if is_safe_id(&pack.id) && path.join(&pack.open_file).is_file() {
+                        packs.push(pack);
+                    }
+                }
+            }
+        }
+        packs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        packs
+    }
+
+    pub fn import_user_theme_folder(&self, src_dir: &Path) -> Result<UserThemePack, String> {
+        if !src_dir.is_dir() {
+            return Err("Dossier invalide.".into());
+        }
+        let folder_name = src_dir
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("custom-theme");
+        let base_slug = sanitize_slug(folder_name);
+        let themes_root = self.user_themes_dir();
+        let _ = fs::create_dir_all(&themes_root);
+
+        let mut id = format!("user-{base_slug}");
+        let mut n = 2usize;
+        while themes_root.join(&id).exists() {
+            id = format!("user-{base_slug}-{n}");
+            n += 1;
+        }
+        let dest = themes_root.join(&id);
+        fs::create_dir_all(&dest).map_err(|e| format!("Création dossier échouée: {e}"))?;
+
+        let mut files: Vec<PathBuf> = fs::read_dir(src_dir)
+            .map_err(|e| format!("Lecture dossier échouée: {e}"))?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .collect();
+        files.sort();
+
+        let is_img = |p: &Path| {
+            matches!(
+                p.extension().and_then(|e| e.to_str()).map(|s| s.to_lowercase()).as_deref(),
+                Some("jpg" | "jpeg" | "png" | "webp" | "gif")
+            )
+        };
+        let is_vid = |p: &Path| {
+            matches!(
+                p.extension().and_then(|e| e.to_str()).map(|s| s.to_lowercase()).as_deref(),
+                Some("mp4" | "webm")
+            )
+        };
+        let is_aud = |p: &Path| {
+            matches!(
+                p.extension().and_then(|e| e.to_str()).map(|s| s.to_lowercase()).as_deref(),
+                Some("mp3" | "wav" | "ogg" | "m4a" | "flac")
+            )
+        };
+
+        let stem_lc = |p: &Path| {
+            p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase()
+        };
+
+        // Optional existing theme.json metadata
+        let meta_val: Option<serde_json::Value> = fs::read_to_string(src_dir.join("theme.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok());
+
+        let open_src = files
+            .iter()
+            .find(|p| is_img(p) && stem_lc(p) == "open")
+            .or_else(|| files.iter().find(|p| is_vid(p)))
+            .or_else(|| files.iter().find(|p| is_img(p) && !stem_lc(p).contains("closed") && !stem_lc(p).contains("blink")))
+            .or_else(|| files.iter().find(|p| is_img(p)))
+            .cloned()
+            .ok_or_else(|| {
+                let _ = fs::remove_dir_all(&dest);
+                "Aucune image ou vidéo trouvée dans ce dossier.".to_string()
+            })?;
+
+        let closed_src = if is_img(&open_src) {
+            files
+                .iter()
+                .find(|p| is_img(p) && *p != &open_src && (stem_lc(p) == "closed" || stem_lc(p).contains("closed") || stem_lc(p).contains("blink")))
+                .cloned()
+        } else {
+            None
+        };
+
+        let sound_src = files
+            .iter()
+            .find(|p| is_aud(p) && stem_lc(p).contains("ambient"))
+            .or_else(|| files.iter().find(|p| is_aud(p)))
+            .cloned();
+
+        let ext_of = |p: &Path| {
+            p.extension().and_then(|e| e.to_str()).unwrap_or("jpg").to_lowercase()
+        };
+        let open_name = format!("open.{}", ext_of(&open_src));
+        fs::copy(&open_src, dest.join(&open_name)).map_err(|e| format!("Copie média échouée: {e}"))?;
+
+        let closed_file = if let Some(cs) = closed_src {
+            let cname = format!("closed.{}", ext_of(&cs));
+            fs::copy(&cs, dest.join(&cname)).ok().map(|_| cname)
+        } else {
+            None
+        };
+
+        let sound_file = if let Some(ss) = sound_src {
+            let sname = format!("ambient.{}", ext_of(&ss));
+            fs::copy(&ss, dest.join(&sname)).ok().map(|_| sname)
+        } else {
+            None
+        };
+
+        let default_mode = if is_vid(&open_src) { "media" } else { "character" };
+        let name = meta_val
+            .as_ref()
+            .and_then(|v| v.get("name"))
+            .and_then(|n| n.as_str().or_else(|| n.get("fr").and_then(|x| x.as_str())))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| folder_name.to_string());
+        let desc = meta_val
+            .as_ref()
+            .and_then(|v| v.get("desc"))
+            .and_then(|d| d.as_str().or_else(|| d.get("fr").and_then(|x| x.as_str())))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| {
+                if closed_file.is_some() {
+                    "Pack dossier importé — cheveux WebGL2 & clignement".into()
+                } else if is_vid(&open_src) {
+                    "Pack dossier importé — vidéo animée en boucle".into()
+                } else {
+                    "Pack dossier importé — fond animé STRYX".into()
+                }
+            });
+        let mode = meta_val
+            .as_ref()
+            .and_then(|v| v.get("mode").and_then(|m| m.as_str()))
+            .unwrap_or(default_mode)
+            .to_string();
+        let hair_sway = meta_val
+            .as_ref()
+            .and_then(|v| v.get("hairSway").and_then(|b| b.as_bool()))
+            .unwrap_or(mode == "character");
+        let face_center = meta_val
+            .as_ref()
+            .and_then(|v| v.get("faceCenter").and_then(|a| a.as_array()))
+            .and_then(|arr| {
+                if arr.len() == 2 {
+                    Some([arr[0].as_f64()? as f32, arr[1].as_f64()? as f32])
+                } else {
+                    None
+                }
+            })
+            .unwrap_or([0.27, 0.35]);
+
+        let has_blink = closed_file.is_some()
+            && meta_val
+                .as_ref()
+                .and_then(|v| v.get("hasBlink").and_then(|b| b.as_bool()))
+                .unwrap_or(true);
+
+        let pack = UserThemePack {
+            id,
+            name,
+            desc,
+            mode,
+            open_file: open_name,
+            closed_file,
+            sound_file,
+            has_blink,
+            hair_sway,
+            face_center,
+        };
+        save_json(&dest.join("theme.json"), &pack);
+        Ok(pack)
+    }
+
+    pub fn delete_user_theme(&self, id: &str) -> bool {
+        if !id.starts_with("user-") || !is_safe_id(id) {
+            return false;
+        }
+        let target = self.user_themes_dir().join(id);
+        if target.is_dir() {
+            fs::remove_dir_all(target).is_ok()
+        } else {
+            false
+        }
+    }
+
+    pub fn list_user_sounds(&self) -> Vec<UserSound> {
+        let dir = self.user_sounds_dir();
+        let Ok(entries) = fs::read_dir(&dir) else { return Vec::new() };
+        let mut list = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+            if !matches!(ext.as_str(), "mp3" | "wav" | "ogg" | "m4a" | "flac" | "webm") {
+                continue;
+            }
+            let Some(filename) = path.file_name().and_then(|n| n.to_str()).map(|s| s.to_string()) else {
+                continue;
+            };
+            let display = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&filename)
+                .replace(['-', '_'], " ");
+            list.push(UserSound {
+                id: format!("user-sound:{filename}"),
+                name: display,
+                filename,
+            });
+        }
+        list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        list
+    }
+
+    pub fn import_user_sound(&self, src: &Path) -> Result<UserSound, String> {
+        if !src.is_file() {
+            return Err("Fichier audio introuvable.".into());
+        }
+        let ext = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("mp3")
+            .to_lowercase();
+        if !matches!(ext.as_str(), "mp3" | "wav" | "ogg" | "m4a" | "flac" | "webm") {
+            return Err("Format audio non supporté.".into());
+        }
+        let raw_stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("ambiance");
+        let base = sanitize_slug(raw_stem);
+        let dir = self.user_sounds_dir();
+        let _ = fs::create_dir_all(&dir);
+        let mut filename = format!("{base}.{ext}");
+        let mut n = 2usize;
+        while dir.join(&filename).exists() {
+            filename = format!("{base}-{n}.{ext}");
+            n += 1;
+        }
+        fs::copy(src, dir.join(&filename)).map_err(|e| format!("Copie audio échouée: {e}"))?;
+        let display = raw_stem.replace(['-', '_'], " ");
+        Ok(UserSound {
+            id: format!("user-sound:{filename}"),
+            name: display,
+            filename,
+        })
+    }
+
+    pub fn delete_user_sound(&self, filename: &str) -> bool {
+        if !is_safe_id(filename) {
+            return false;
+        }
+        let target = self.user_sounds_dir().join(filename);
+        if target.is_file() {
+            fs::remove_file(target).is_ok()
+        } else {
+            false
+        }
+    }
+}
+
+fn sanitize_slug(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+        } else if (ch == '-' || ch == '_' || ch == ' ') && !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let trimmed = out.trim_matches('-').to_string();
+    if trimmed.is_empty() { "pack".into() } else { trimmed }
+}
+
+fn is_safe_id(s: &str) -> bool {
+    !s.is_empty()
+        && !s.contains("..")
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
 }
 
 pub fn normalize_theme_id(id: &str) -> &str {
@@ -338,6 +700,8 @@ mod tests {
         assert_eq!(s.theme, "anime-selene");
         assert!(s.stryx_google_style);
         assert!(s.adblock_enabled);
+        assert!(!s.ambient_sound_enabled);
+        assert!(!s.onboarding_completed);
         assert_eq!(s.search_url("rust lang"), "https://www.google.com/search?q=rust+lang");
     }
 

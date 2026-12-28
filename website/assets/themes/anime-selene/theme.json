@@ -1,0 +1,21 @@
+{
+    "id":  "anime-selene",
+    "group":  "character",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Sélène — Anime Céleste",
+                 "en":  "Sélène — Celestial Anime"
+             },
+    "desc":  {
+                 "fr":  "Profil 3/4 argenté, cheveux externes animés au vent (WebGL2) et clignement des yeux",
+                 "en":  "3/4 silver side glance, outer hair wind sway and eye blinking"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.27,
+                       0.36
+                   ]
+}

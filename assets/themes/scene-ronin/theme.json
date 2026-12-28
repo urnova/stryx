@@ -1,0 +1,14 @@
+{
+    "id":  "scene-ronin",
+    "group":  "scenic",
+    "mode":  "scenic",
+    "engine":  "scene-ronin",
+    "name":  {
+                 "fr":  "Sanctuaire Ronin (60fps)",
+                 "en":  "Ronin Sanctuary (60fps)"
+             },
+    "desc":  {
+                 "fr":  "Portail Torii monochrome, pleine lune, silhouette katana et pétales dérivants",
+                 "en":  "Monochrome Torii gate, bright moon, katana silhouette \u0026 drifting petals"
+             }
+}

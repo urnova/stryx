@@ -27,7 +27,7 @@ jobs:
       - name: Run unit tests
         run: cargo test
 
-      - name: Build release binaries & installer
+      - name: Build STRYX Setup installer
         shell: pwsh
         run: .\scripts\build-release.ps1
 
@@ -36,7 +36,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref, '-') }}
           files: |
             dist/STRYX-Setup-x64.exe
-            dist/stryx-portable-x64.exe
-

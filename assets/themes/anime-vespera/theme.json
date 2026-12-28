@@ -1,0 +1,21 @@
+{
+    "id":  "anime-vespera",
+    "group":  "character",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Vespera — Cyber Sombre",
+                 "en":  "Vespera — Cyber Noir"
+             },
+    "desc":  {
+                 "fr":  "Style cyber-noir monochrome, cheveux animés et regard clignant",
+                 "en":  "Monochrome cyber-noir portrait, hair sway \u0026 eye blink"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.27,
+                       0.35
+                   ]
+}

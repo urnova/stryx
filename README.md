@@ -30,8 +30,11 @@
 ## Installation
 
 Téléchargez depuis [la page des Releases](https://github.com/urnova/stryx/releases/latest) ou le [site officiel](https://urnova.github.io/stryx/) :
-- **`STRYX-Setup-x64.exe`** — Installateur Windows complet (raccourcis, protocole `stryx://`, navigateur par défaut).
-- **`stryx-portable-x64.exe`** — Exécutable portable autonome.
+- **`STRYX-Setup-x64.exe`** — Installateur & désinstallateur Windows personnalisés STRYX (raccourcis, protocole `stryx://`, navigateur par défaut, mises à jour automatiques **Stable** ou **Bêta** opt-in).
+
+## Déploiement Web (Vercel / GitHub Pages)
+
+Le dossier `website/` est déployé automatiquement sur GitHub Pages et prêt pour Vercel grâce à `vercel.json` (`outputDirectory: "website"`).
 
 ## Compiler depuis les sources
 

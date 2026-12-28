@@ -1,0 +1,14 @@
+{
+    "id":  "cosmos-eclipse",
+    "group":  "cosmos",
+    "mode":  "cosmos",
+    "engine":  "cosmos-eclipse",
+    "name":  {
+                 "fr":  "Éclipse \u0026 Pulsar (60fps)",
+                 "en":  "Eclipse \u0026 Pulsar (60fps)"
+             },
+    "desc":  {
+                 "fr":  "Faisceaux pulsar rotatifs, couronne solaire vivante et éclat diamant",
+                 "en":  "Rotating pulsar beams, living solar corona \u0026 diamond-ring flare"
+             }
+}

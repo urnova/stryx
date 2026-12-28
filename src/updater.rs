@@ -17,6 +17,7 @@ pub enum UpdaterState {
         notes: String,
         download_url: String,
         asset_name: String,
+        is_prerelease: bool,
     },
     Downloading {
         version: String,
@@ -31,21 +32,53 @@ pub enum UpdaterState {
     },
 }
 
-#[derive(Deserialize)]
-struct GhRelease {
-    tag_name: String,
-    body: Option<String>,
-    assets: Vec<GhAsset>,
+#[derive(Debug, Clone, Deserialize)]
+pub struct GhRelease {
+    pub tag_name: String,
+    pub body: Option<String>,
+    #[serde(default)]
+    pub prerelease: bool,
+    #[serde(default)]
+    pub draft: bool,
+    pub assets: Vec<GhAsset>,
 }
 
-#[derive(Deserialize)]
-struct GhAsset {
-    name: String,
-    browser_download_url: String,
+#[derive(Debug, Clone, Deserialize)]
+pub struct GhAsset {
+    pub name: String,
+    pub browser_download_url: String,
 }
 
-pub fn check_latest_release(current_version: &str) -> UpdaterState {
-    let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
+pub fn select_best_release<'a>(
+    releases: &'a [GhRelease],
+    current: &Version,
+    channel: &str,
+) -> Option<(&'a GhRelease, Version)> {
+    let allow_beta = channel.eq_ignore_ascii_case("beta");
+    let mut best: Option<(&'a GhRelease, Version)> = None;
+
+    for rel in releases {
+        if rel.draft {
+            continue;
+        }
+        if !allow_beta && rel.prerelease {
+            continue;
+        }
+        let Ok(ver) = Version::parse(rel.tag_name.trim_start_matches('v')) else {
+            continue;
+        };
+        if ver <= *current {
+            continue;
+        }
+        if best.as_ref().map(|(_, bv)| ver > *bv).unwrap_or(true) {
+            best = Some((rel, ver));
+        }
+    }
+    best
+}
+
+pub fn check_latest_release(current_version: &str, channel: &str) -> UpdaterState {
+    let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=20");
     let resp = ureq::get(&url)
         .header("User-Agent", &format!("STRYX/{current_version}"))
         .header("Accept", "application/vnd.github+json")
@@ -60,7 +93,7 @@ pub fn check_latest_release(current_version: &str) -> UpdaterState {
         }
     };
 
-    let release: GhRelease = match response.body_mut().read_json() {
+    let releases: Vec<GhRelease> = match response.body_mut().read_json() {
         Ok(r) => r,
         Err(e) => {
             return UpdaterState::Error {
@@ -69,33 +102,29 @@ pub fn check_latest_release(current_version: &str) -> UpdaterState {
         }
     };
 
-    let latest_clean = release.tag_name.trim_start_matches('v').to_string();
-    let cur = Version::parse(current_version.trim_start_matches('v')).unwrap_or_else(|_| Version::new(0, 1, 0));
-    let latest = match Version::parse(&latest_clean) {
-        Ok(v) => v,
-        Err(_) => return UpdaterState::UpToDate,
-    };
+    let cur = Version::parse(current_version.trim_start_matches('v'))
+        .unwrap_or_else(|_| Version::new(0, 3, 0));
 
-    if latest <= cur {
+    let Some((release, latest)) = select_best_release(&releases, &cur, channel) else {
         return UpdaterState::UpToDate;
-    }
+    };
 
     let preferred = release
         .assets
         .iter()
-        .find(|a| a.name.eq_ignore_ascii_case("stryx-portable-x64.exe"))
-        .or_else(|| release.assets.iter().find(|a| a.name.eq_ignore_ascii_case("STRYX-Setup-x64.exe")))
+        .find(|a| a.name.eq_ignore_ascii_case("STRYX-Setup-x64.exe"))
         .or_else(|| release.assets.iter().find(|a| a.name.ends_with(".exe")));
 
     match preferred {
         Some(asset) => UpdaterState::Available {
-            version: latest_clean,
-            notes: release.body.unwrap_or_default(),
+            version: latest.to_string(),
+            notes: release.body.clone().unwrap_or_default(),
             download_url: asset.browser_download_url.clone(),
             asset_name: asset.name.clone(),
+            is_prerelease: release.prerelease,
         },
         None => UpdaterState::Error {
-            message: format!("Release v{latest_clean} trouvée sans exécutable Windows."),
+            message: format!("Release v{latest} trouvée sans installateur Windows."),
         },
     }
 }
@@ -147,30 +176,8 @@ pub fn download_asset<F: Fn(u8)>(
 }
 
 pub fn launch_update_installer(downloaded_path: &Path) -> Result<(), String> {
-    let name = downloaded_path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or_default()
-        .to_lowercase();
-
-    if name.contains("setup") {
-        std::process::Command::new(downloaded_path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        return Ok(());
-    }
-
-    // Portable self-replace via helper process waiting for current PID to exit
-    let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let pid = std::process::id();
-    let ps_script = format!(
-        "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; Copy-Item -LiteralPath '{}' -Destination '{}' -Force; Start-Process -FilePath '{}'",
-        downloaded_path.display().to_string().replace('\'', "''"),
-        current_exe.display().to_string().replace('\'', "''"),
-        current_exe.display().to_string().replace('\'', "''"),
-    );
-    std::process::Command::new("powershell")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
+    std::process::Command::new(downloaded_path)
+        .arg("--silent")
         .spawn()
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -180,11 +187,46 @@ pub fn launch_update_installer(downloaded_path: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn mk_rel(tag: &str, prerelease: bool, draft: bool) -> GhRelease {
+        GhRelease {
+            tag_name: tag.into(),
+            body: None,
+            prerelease,
+            draft,
+            assets: vec![GhAsset {
+                name: "STRYX-Setup-x64.exe".into(),
+                browser_download_url: format!("https://example.com/{tag}/STRYX-Setup-x64.exe"),
+            }],
+        }
+    }
+
     #[test]
-    fn semver_comparison_works() {
-        let cur = Version::parse("0.1.0").unwrap();
-        let next = Version::parse("0.2.0").unwrap();
-        assert!(next > cur);
+    fn stable_channel_skips_prereleases() {
+        let cur = Version::parse("0.3.0").unwrap();
+        let list = vec![
+            mk_rel("v0.4.0-beta.1", true, false),
+            mk_rel("v0.3.1", false, false),
+            mk_rel("v0.5.0", false, true), // draft ignored
+        ];
+        let picked = select_best_release(&list, &cur, "stable").unwrap();
+        assert_eq!(picked.1.to_string(), "0.3.1");
+    }
+
+    #[test]
+    fn beta_channel_picks_highest_semver_including_prerelease() {
+        let cur = Version::parse("0.3.0").unwrap();
+        let list = vec![
+            mk_rel("v0.4.0-beta.1", true, false),
+            mk_rel("v0.3.1", false, false),
+        ];
+        let picked = select_best_release(&list, &cur, "beta").unwrap();
+        assert_eq!(picked.1.to_string(), "0.4.0-beta.1");
+
+        let list_with_final = vec![
+            mk_rel("v0.4.0-beta.1", true, false),
+            mk_rel("v0.4.0", false, false),
+        ];
+        let picked2 = select_best_release(&list_with_final, &cur, "beta").unwrap();
+        assert_eq!(picked2.1.to_string(), "0.4.0");
     }
 }
-

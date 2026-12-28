@@ -213,12 +213,43 @@
       this.activeCharKey = null;
 
       this.charConfigs = {
-        "anime-selene": { open: "selene_open.jpg", closed: "selene_closed.jpg", face: [0.27, 0.36], hasBlink: true },
-        "anime-vespera": { open: "vespera_open.jpg", closed: "vespera_closed.jpg", face: [0.27, 0.35], hasBlink: true },
-        "anime-nyx": { open: "nyx_open.jpg", closed: "nyx_closed.jpg", face: [0.26, 0.36], hasBlink: true },
-        "anime-kira": { open: "kira_open.jpg", closed: "kira_open.jpg", face: [0.27, 0.35], hasBlink: false },
-        "anime-lyra": { open: "lyra_open.jpg", closed: "lyra_open.jpg", face: [0.27, 0.35], hasBlink: false }
+        "anime-selene": { open: "anime-selene/open.jpg", closed: "anime-selene/closed.jpg", face: [0.27, 0.36], hasBlink: true },
+        "anime-vespera": { open: "anime-vespera/open.jpg", closed: "anime-vespera/closed.jpg", face: [0.27, 0.35], hasBlink: true },
+        "anime-nyx": { open: "anime-nyx/open.jpg", closed: "anime-nyx/closed.jpg", face: [0.26, 0.36], hasBlink: true },
+        "anime-kira": { open: "anime-kira/open.jpg", closed: "anime-kira/open.jpg", face: [0.27, 0.35], hasBlink: false },
+        "anime-lyra": { open: "anime-lyra/open.jpg", closed: "anime-lyra/open.jpg", face: [0.27, 0.35], hasBlink: false }
       };
+
+      // Procedural pools for new 60fps scenes
+      this.petals = Array.from({ length: this.compact ? 22 : 42 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        vx: 0.015 + Math.random() * 0.025,
+        vy: 0.022 + Math.random() * 0.032,
+        r: 2.2 + Math.random() * 3.4,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 1.4,
+        phase: Math.random() * Math.PI * 2
+      }));
+      this.rainDrops = Array.from({ length: this.compact ? 65 : 130 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        len: 10 + Math.random() * 18,
+        speed: 0.45 + Math.random() * 0.55,
+        a: 0.14 + Math.random() * 0.32
+      }));
+      this.skyline = Array.from({ length: 18 }, (_, i) => ({
+        x: i * 0.042,
+        w: 0.03 + (i % 3) * 0.014,
+        h: 0.24 + ((i * 37) % 100) / 210,
+        seed: i * 19 + 7
+      }));
+      this.iceShards = Array.from({ length: this.compact ? 18 : 34 }, () => ({
+        angle: Math.random() * Math.PI * 2,
+        dist: 1.24 + Math.random() * 0.56,
+        speed: 0.14 + Math.random() * 0.24,
+        size: 1.2 + Math.random() * 2.4
+      }));
 
       this.initGL();
       this.resize();
@@ -315,6 +346,36 @@
       this.glReady = true;
     }
 
+    resolveAssetUrl(src) {
+      if (!src) return "";
+      if (src.startsWith("/") || src.startsWith("http://") || src.startsWith("https://") || src.startsWith("./") || src.startsWith("data:")) {
+        return src;
+      }
+      return `${this.characterBasePath}/${src}`;
+    }
+
+    registerCustomTheme(id, opts) {
+      const next = {
+        open: opts.openUrl,
+        closed: opts.closedUrl || opts.openUrl,
+        face: Array.isArray(opts.face) && opts.face.length === 2 ? opts.face : [0.27, 0.35],
+        hasBlink: !!opts.hasBlink
+      };
+      const prev = this.charConfigs[id];
+      const changed = !prev || prev.open !== next.open || prev.closed !== next.closed;
+      this.charConfigs[id] = next;
+      if (changed && this.textures[id]) {
+        if (this.gl) {
+          if (this.textures[id].openTex) this.gl.deleteTexture(this.textures[id].openTex);
+          if (this.textures[id].closedTex) this.gl.deleteTexture(this.textures[id].closedTex);
+        }
+        delete this.textures[id];
+      }
+      if (this.theme === id && changed) {
+        this.loadCharTextures(id);
+      }
+    }
+
     loadCharTextures(themeId) {
       const cfg = this.charConfigs[themeId];
       if (!cfg || this.textures[themeId]) return;
@@ -357,8 +418,8 @@
       entry.imgClosed.crossOrigin = "anonymous";
       entry.imgOpen.onload = () => upload(entry.imgOpen, true);
       entry.imgClosed.onload = () => upload(entry.imgClosed, false);
-      entry.imgOpen.src = `${this.characterBasePath}/${cfg.open}`;
-      entry.imgClosed.src = `${this.characterBasePath}/${cfg.closed}`;
+      entry.imgOpen.src = this.resolveAssetUrl(cfg.open);
+      entry.imgClosed.src = this.resolveAssetUrl(cfg.closed);
     }
 
     setTheme(themeId) {
@@ -1075,6 +1136,350 @@
       drawFourPointStar(ctx, cx, cy, baseR * 0.48 * p, this.time * 0.14, "#ffffff", 0.96);
     }
 
+    renderIcePlanet(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      const cx = this.w * 0.27 + this.mouse.x * 10;
+      const cy = this.h * 0.51 + this.mouse.y * 7;
+      const r = Math.min(this.w, this.h) * (this.compact ? 0.30 : 0.26);
+
+      // Atmospheric frost halo
+      const halo = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, r * 1.9);
+      halo.addColorStop(0, `rgba(${ar},${ag},${ab},0.22)`);
+      halo.addColorStop(0.55, `rgba(180,220,255,0.06)`);
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ringless ice globe
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+
+      const body = ctx.createRadialGradient(cx - r * 0.36, cy - r * 0.38, r * 0.08, cx, cy, r * 1.15);
+      body.addColorStop(0, "#eef6ff");
+      body.addColorStop(0.32, "#9cb2c9");
+      body.addColorStop(0.68, "#1e2736");
+      body.addColorStop(1, "#04060a");
+      ctx.fillStyle = body;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+      // Slowly drifting glacial bands & craters
+      const shift = (this.time * 0.05) % 1;
+      for (let i = 0; i < 9; i++) {
+        const bx = cx - r * 1.2 + (((i * 0.29 + shift) % 1) * r * 2.4);
+        const by = cy + Math.sin(i * 2.1) * r * 0.62;
+        const cr = r * (0.07 + (i % 3) * 0.045);
+        ctx.strokeStyle = "rgba(255,255,255,0.16)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, cr, cr * 0.72, 0.3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Specular crescent rim
+      ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.55)`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, Math.PI * 0.85, Math.PI * 1.65);
+      ctx.stroke();
+
+      // Orbiting ice shards
+      for (const s of this.iceShards) {
+        const a = s.angle + this.time * s.speed;
+        const sx = cx + Math.cos(a) * r * s.dist;
+        const sy = cy + Math.sin(a) * r * s.dist * 0.42;
+        const alpha = 0.35 + 0.5 * (Math.sin(a) * 0.5 + 0.5);
+        drawFourPointStar(ctx, sx, sy, s.size * 1.6, a, "#ffffff", alpha);
+      }
+    }
+
+    renderBinaryStars(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      const cx = this.w * 0.27 + this.mouse.x * 12;
+      const cy = this.h * 0.50 + this.mouse.y * 8;
+      const orbit = Math.min(this.w, this.h) * (this.compact ? 0.19 : 0.15);
+      const ang = this.time * 0.52;
+
+      const x1 = cx + Math.cos(ang) * orbit;
+      const y1 = cy + Math.sin(ang) * orbit * 0.45;
+      const x2 = cx - Math.cos(ang) * orbit;
+      const y2 = cy - Math.sin(ang) * orbit * 0.45;
+
+      // Gravitational glow field
+      const field = ctx.createRadialGradient(cx, cy, orbit * 0.2, cx, cy, orbit * 2.5);
+      field.addColorStop(0, `rgba(${ar},${ag},${ab},0.16)`);
+      field.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = field;
+      ctx.beginPath();
+      ctx.arc(cx, cy, orbit * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Luminous tidal plasma bridge between twin stars
+      const bridge = ctx.createLinearGradient(x1, y1, x2, y2);
+      bridge.addColorStop(0, "rgba(255,255,255,0.85)");
+      bridge.addColorStop(0.5, `rgba(${ar},${ag},${ab},0.28)`);
+      bridge.addColorStop(1, "rgba(255,255,255,0.85)");
+      ctx.strokeStyle = bridge;
+      ctx.lineWidth = this.compact ? 4 : 7;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(cx + Math.sin(this.time * 1.6) * 28, cy + Math.cos(this.time * 1.3) * 28, x2, y2);
+      ctx.stroke();
+
+      // Orbit ring trace
+      ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.14)`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, orbit, orbit * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Draw twin stars
+      const drawStar = (sx, sy, sr, tint) => {
+        const g = ctx.createRadialGradient(sx, sy, sr * 0.1, sx, sy, sr * 3.1);
+        g.addColorStop(0, "#ffffff");
+        g.addColorStop(0.28, tint);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr * 3.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      const baseR = this.compact ? 14 : 21;
+      drawStar(x1, y1, baseR * 1.08, `rgba(${ar},${ag},${ab},0.75)`);
+      drawStar(x2, y2, baseR * 0.82, "rgba(200,225,255,0.75)");
+    }
+
+    renderWormhole(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      const cx = this.w * 0.27 + this.mouse.x * 16;
+      const cy = this.h * 0.50 + this.mouse.y * 12;
+      const maxR = Math.min(this.w, this.h) * (this.compact ? 0.52 : 0.48);
+
+      const core = ctx.createRadialGradient(cx, cy, 4, cx, cy, maxR);
+      core.addColorStop(0, "#000000");
+      core.addColorStop(0.18, `rgba(${ar},${ag},${ab},0.28)`);
+      core.addColorStop(0.55, `rgba(${ar},${ag},${ab},0.06)`);
+      core.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = core;
+      ctx.fillRect(0, 0, this.w, this.h);
+
+      const ringCount = this.compact ? 14 : 22;
+      for (let i = 0; i < ringCount; i++) {
+        const t = ((i / ringCount) + this.time * 0.28) % 1;
+        const rr = Math.pow(t, 2.2) * maxR;
+        const alpha = Math.sin(t * Math.PI) * 0.52;
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${alpha.toFixed(3)})`;
+        ctx.lineWidth = 0.8 + t * 2.2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rr * 1.06, rr * 0.82, this.time * 0.14 + i * 0.18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Radial warp streaks
+      for (let i = 0; i < (this.compact ? 24 : 44); i++) {
+        const ang = (i / (this.compact ? 24 : 44)) * Math.PI * 2 + this.time * 0.08;
+        const t = ((i * 0.17) + this.time * 0.65) % 1;
+        const r0 = Math.pow(t, 1.9) * maxR * 0.85;
+        const r1 = r0 + 14 + t * 34;
+        ctx.strokeStyle = `rgba(255,255,255,${((1 - Math.abs(t - 0.5) * 2) * 0.45).toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0 * 0.82);
+        ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1 * 0.82);
+        ctx.stroke();
+      }
+    }
+
+    renderRoninScene(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      const mx = this.w * 0.27 + this.mouse.x * 8;
+      const my = this.h * 0.36 + this.mouse.y * 5;
+      const mr = Math.min(this.w, this.h) * (this.compact ? 0.24 : 0.22);
+
+      // Luminous monochrome moon behind Torii gate
+      const moonHalo = ctx.createRadialGradient(mx, my, mr * 0.7, mx, my, mr * 2.1);
+      moonHalo.addColorStop(0, `rgba(${ar},${ag},${ab},0.28)`);
+      moonHalo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = moonHalo;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      const moon = ctx.createRadialGradient(mx - mr * 0.25, my - mr * 0.25, 4, mx, my, mr);
+      moon.addColorStop(0, "#ffffff");
+      moon.addColorStop(0.75, "#cfd6e3");
+      moon.addColorStop(1, "#7c879b");
+      ctx.fillStyle = moon;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Torii Gate silhouette centered in front of moon
+      const groundY = this.h * 0.82;
+      const gx = this.w * 0.27 + this.mouse.x * 12;
+      const gw = Math.min(this.w * 0.28, 320);
+      const gh = this.h * 0.44;
+      const topY = groundY - gh;
+
+      ctx.fillStyle = "#04060a";
+      // Pillars
+      ctx.fillRect(gx - gw * 0.31, topY + gh * 0.14, gw * 0.075, gh * 0.86);
+      ctx.fillRect(gx + gw * 0.235, topY + gh * 0.14, gw * 0.075, gh * 0.86);
+      // Lower crossbeam (nuki)
+      ctx.fillRect(gx - gw * 0.44, topY + gh * 0.24, gw * 0.88, gh * 0.06);
+      // Curved upper lintel (kasagi)
+      ctx.beginPath();
+      ctx.moveTo(gx - gw * 0.56, topY + gh * 0.02);
+      ctx.quadraticCurveTo(gx, topY + gh * 0.12, gx + gw * 0.56, topY + gh * 0.02);
+      ctx.lineTo(gx + gw * 0.52, topY + gh * 0.13);
+      ctx.quadraticCurveTo(gx, topY + gh * 0.19, gx - gw * 0.52, topY + gh * 0.13);
+      ctx.closePath();
+      ctx.fill();
+      // Center tablet
+      ctx.fillRect(gx - gw * 0.045, topY + gh * 0.14, gw * 0.09, gh * 0.14);
+
+      // Subtle planted katana silhouette on right of gate
+      ctx.save();
+      ctx.translate(gx + gw * 0.48, groundY - 4);
+      ctx.rotate(-0.18);
+      ctx.fillRect(-1.5, -gh * 0.38, 3, gh * 0.38);
+      ctx.fillRect(-9, -gh * 0.29, 18, 3.5);
+      ctx.restore();
+
+      // Low horizon ground & drifting mist
+      const mist = ctx.createLinearGradient(0, groundY - 40, 0, this.h);
+      mist.addColorStop(0, "rgba(0,0,0,0)");
+      mist.addColorStop(0.5, `rgba(${ar},${ag},${ab},0.10)`);
+      mist.addColorStop(1, "#04060a");
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, groundY - 40, this.w, this.h - groundY + 40);
+
+      // Drifting 60fps sakura / ash petals
+      for (const p of this.petals) {
+        if (!this.paused) {
+          p.x = (p.x + p.vx * 0.008 + Math.sin(this.time * 1.4 + p.phase) * 0.0008 + 1) % 1;
+          p.y = (p.y + p.vy * 0.008) % 1;
+          p.rot += p.vrot * 0.016;
+        }
+        const px = p.x * this.w * 0.72;
+        const py = p.y * this.h;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = `rgba(${ar},${ag},${ab},0.65)`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.r, p.r * 0.46, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    renderCyberCity(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      // Soft atmospheric city glow
+      const glow = ctx.createLinearGradient(0, this.h * 0.35, 0, this.h);
+      glow.addColorStop(0, "rgba(0,0,0,0)");
+      glow.addColorStop(0.75, `rgba(${ar},${ag},${ab},0.12)`);
+      glow.addColorStop(1, `rgba(${ar},${ag},${ab},0.22)`);
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, this.w * 0.75, this.h);
+
+      // Parallax skyscrapers on left
+      for (const b of this.skyline) {
+        const bx = b.x * this.w - this.mouse.x * (8 + (b.seed % 14));
+        const bw = b.w * this.w;
+        const bh = b.h * this.h;
+        const by = this.h - bh;
+        ctx.fillStyle = "#080b12";
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.12)`;
+        ctx.strokeRect(bx, by, bw, bh);
+
+        // Glowing sparse window grid
+        const cols = Math.max(2, Math.floor(bw / 10));
+        const rows = Math.max(4, Math.floor(bh / 14));
+        for (let r = 1; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const hash = Math.sin(b.seed + r * 12.9 + c * 78.2) * 43758.5;
+            if ((hash - Math.floor(hash)) > 0.72) {
+              const flicker = 0.25 + 0.35 * Math.sin(this.time * 1.1 + r + c + b.seed);
+              ctx.fillStyle = `rgba(${ar},${ag},${ab},${flicker.toFixed(3)})`;
+              ctx.fillRect(bx + 4 + c * 9, by + r * 12, 4, 6);
+            }
+          }
+        }
+      }
+
+      // Slanted cyber rain
+      ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.24)`;
+      ctx.lineWidth = 1;
+      for (const d of this.rainDrops) {
+        if (!this.paused) {
+          d.y = (d.y + d.speed * 0.018) % 1;
+          d.x = (d.x - d.speed * 0.002 + 1) % 1;
+        }
+        const rx = d.x * this.w * 0.78;
+        const ry = d.y * this.h;
+        ctx.globalAlpha = d.a;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - d.len * 0.16, ry + d.len);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    renderAuroraScene(ctx) {
+      const [ar, ag, ab] = this.accentRgb;
+      // Undulating silk aurora curtains
+      for (let band = 0; band < 3; band++) {
+        ctx.save();
+        ctx.beginPath();
+        const baseY = this.h * (0.28 + band * 0.09);
+        ctx.moveTo(0, baseY);
+        for (let x = 0; x <= this.w; x += 24) {
+          const wave = Math.sin(x * 0.0045 + this.time * (0.45 + band * 0.15) + band * 2.1) * (36 + band * 14);
+          const wave2 = Math.cos(x * 0.009 - this.time * 0.35 + band) * 16;
+          ctx.lineTo(x, baseY + wave + wave2);
+        }
+        ctx.lineTo(this.w, baseY + 180);
+        ctx.lineTo(0, baseY + 180);
+        ctx.closePath();
+
+        const g = ctx.createLinearGradient(0, baseY - 40, 0, baseY + 170);
+        const col = band === 1 ? "110,231,183" : `${ar},${ag},${ab}`;
+        g.addColorStop(0, `rgba(${col},0)`);
+        g.addColorStop(0.28, `rgba(${col},${(0.20 - band * 0.04).toFixed(3)})`);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Obsidian mountain ridge silhouette
+      const drawRidge = (pts, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, this.h);
+        for (const [px, py] of pts) {
+          ctx.lineTo(px * this.w - this.mouse.x * 10, py * this.h);
+        }
+        ctx.lineTo(this.w, this.h);
+        ctx.closePath();
+        ctx.fill();
+      };
+      drawRidge([[0, 0.78], [0.12, 0.62], [0.24, 0.72], [0.38, 0.56], [0.54, 0.74], [0.72, 0.66], [0.88, 0.77], [1, 0.71]], "#0c111b");
+      drawRidge([[0, 0.86], [0.16, 0.73], [0.31, 0.82], [0.46, 0.69], [0.64, 0.84], [0.84, 0.75], [1, 0.86]], "#04060a");
+    }
+
     renderCyberGrid(ctx) {
       const [ar, ag, ab] = this.accentRgb;
       const horizonY = this.h * 0.62;
@@ -1219,10 +1624,22 @@
         this.renderSaturn(ctx);
       } else if (this.theme === "cosmos-exoplanet") {
         this.renderExoplanet(ctx);
+      } else if (this.theme === "cosmos-iceplanet") {
+        this.renderIcePlanet(ctx);
       } else if (this.theme === "cosmos-eclipse") {
         this.renderEclipse(ctx);
       } else if (this.theme === "cosmos-nebula") {
         this.renderNebula(ctx);
+      } else if (this.theme === "cosmos-binary") {
+        this.renderBinaryStars(ctx);
+      } else if (this.theme === "cosmos-wormhole") {
+        this.renderWormhole(ctx);
+      } else if (this.theme === "scene-ronin") {
+        this.renderRoninScene(ctx);
+      } else if (this.theme === "scene-cybercity") {
+        this.renderCyberCity(ctx);
+      } else if (this.theme === "scene-aurora") {
+        this.renderAuroraScene(ctx);
       } else if (this.theme === "cyber-minimal") {
         this.renderCyberGrid(ctx);
       }

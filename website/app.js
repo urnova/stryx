@@ -63,41 +63,85 @@
     accentDots.appendChild(b);
   });
 
-  // Fetch live GitHub Release
+  // Fetch live GitHub Releases with Dual-Channel selector (Stable default / Beta opt-in)
   function fmtSize(bytes) {
     if (!bytes) return "";
     return `(${(bytes / 1048576).toFixed(1)} Mo)`;
   }
 
-  fetch("https://api.github.com/repos/urnova/stryx/releases/latest")
-    .then((r) => (r.ok ? r.json() : null))
-    .then((rel) => {
-      if (!rel || !rel.tag_name) return;
-      const ver = rel.tag_name;
-      const dateStr = rel.published_at
-        ? new Date(rel.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
-        : "";
-      document.getElementById("heroVersionText").textContent = `${ver} — Windows 10/11 x64`;
-      document.getElementById("mockVersionPill").textContent = `✦ ${ver.replace(/^v/, "")}`;
-      document.getElementById("releaseMeta").textContent = `Version ${ver}${dateStr ? " • Publiée le " + dateStr : ""} — GitHub Releases`;
+  let allReleases = [];
+  let activeChannel = "stable";
 
-      const setup = (rel.assets || []).find((a) => /setup/i.test(a.name));
-      const portable = (rel.assets || []).find((a) => /portable/i.test(a.name));
-      if (setup) {
-        document.getElementById("setupLink").href = setup.browser_download_url;
-        document.getElementById("setupSize").textContent = fmtSize(setup.size);
+  function renderDownloadChannel() {
+    const betaNote = document.getElementById("betaNote");
+    const badge = document.getElementById("dlChannelBadge");
+    const verEl = document.getElementById("dlVersion");
+    const sizeEl = document.getElementById("setupSize");
+    const linkEl = document.getElementById("setupLink");
+    const notesBox = document.getElementById("releaseNotesBox");
+    const metaEl = document.getElementById("releaseMeta");
+
+    betaNote.classList.add("hidden");
+    const valid = allReleases.filter((r) => !r.draft);
+    let chosen = null;
+
+    if (activeChannel === "beta") {
+      chosen = valid.find((r) => r.prerelease) || valid[0] || null;
+      if (chosen && !chosen.prerelease) {
+        betaNote.textContent = "Aucune pré-release bêta active pour le moment — affichage de la dernière version stable.";
+        betaNote.classList.remove("hidden");
       }
-      if (portable) {
-        document.getElementById("portableLink").href = portable.browser_download_url;
-        document.getElementById("portableSize").textContent = fmtSize(portable.size);
-      }
-      if (rel.body && rel.body.trim()) {
-        document.getElementById("releaseNotesTitle").textContent = `Notes de version — ${ver}`;
-        document.getElementById("releaseNotesBody").textContent = rel.body.trim();
-        document.getElementById("releaseNotesBox").classList.remove("hidden");
+      badge.textContent = chosen && chosen.prerelease ? "Canal Bêta (Pré-release)" : "Canal Stable";
+    } else {
+      chosen = valid.find((r) => !r.prerelease) || null;
+      badge.textContent = "Canal Stable";
+    }
+
+    if (!chosen) return;
+    const ver = chosen.tag_name;
+    const dateStr = chosen.published_at
+      ? new Date(chosen.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
+      : "";
+    verEl.textContent = ver;
+    document.getElementById("heroVersionText").textContent = `${ver} — Fait par Astral`;
+    document.getElementById("mockVersionPill").textContent = `✦ ${ver.replace(/^v/, "")}`;
+    metaEl.textContent = `Version ${ver}${dateStr ? " • Publiée le " + dateStr : ""} — GitHub Releases`;
+
+    const setup = (chosen.assets || []).find((a) => /setup/i.test(a.name)) || (chosen.assets || []).find((a) => /\.exe$/i.test(a.name));
+    if (setup) {
+      linkEl.href = setup.browser_download_url;
+      sizeEl.textContent = fmtSize(setup.size);
+    } else {
+      linkEl.href = chosen.html_url || "https://github.com/urnova/stryx/releases/latest";
+      sizeEl.textContent = "";
+    }
+    if (chosen.body && chosen.body.trim()) {
+      document.getElementById("releaseNotesTitle").textContent = `Notes de version — ${ver}`;
+      document.getElementById("releaseNotesBody").textContent = chosen.body.trim();
+      notesBox.classList.remove("hidden");
+    } else {
+      notesBox.classList.add("hidden");
+    }
+  }
+
+  document.querySelectorAll("#channelSwitch .ch-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#channelSwitch .ch-pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeChannel = btn.dataset.channel;
+      renderDownloadChannel();
+    });
+  });
+
+  fetch("https://api.github.com/repos/urnova/stryx/releases?per_page=20")
+    .then((r) => (r.ok ? r.json() : []))
+    .then((list) => {
+      if (Array.isArray(list) && list.length) {
+        allReleases = list;
+        renderDownloadChannel();
       }
     })
-    .catch(() => { });
+    .catch(() => {});
 
   // Ambient Starfield + Shooting Stars
   const canvas = document.getElementById("starCanvas");

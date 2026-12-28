@@ -1,0 +1,21 @@
+{
+    "id":  "anime-nyx",
+    "group":  "character",
+    "mode":  "character",
+    "name":  {
+                 "fr":  "Nyx — Éclipse Gothique",
+                 "en":  "Nyx — Gothic Eclipse"
+             },
+    "desc":  {
+                 "fr":  "Épingle croissant de lune, chevelure ondoyante et ciel étoilé derrière",
+                 "en":  "Crescent hairpin, windswept waves \u0026 starry sky behind"
+             },
+    "open":  "open.jpg",
+    "closed":  "closed.jpg",
+    "hasBlink":  true,
+    "hairSway":  true,
+    "faceCenter":  [
+                       0.26,
+                       0.36
+                   ]
+}

@@ -1,61 +1,191 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
+use tao::dpi::LogicalSize;
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+use tao::window::WindowBuilder;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+};
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
+use wry::WebViewBuilder;
 
 const STRYX_EXE: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/stryx.exe"));
 const UNINSTALL_EXE: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/stryx-uninstall.exe"));
+const INSTALLER_HTML: &str = include_str!("../../ui/installer.html");
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn main() {
-    let silent = std::env::args().any(|a| a == "--silent" || a == "/S");
+#[derive(Debug, Clone)]
+enum SetupEvent {
+    Ipc(String),
+    Progress(u8, String),
+    Done(bool),
+    Error(String),
+}
 
-    if !silent {
-        let res = rfd::MessageDialog::new()
-            .set_title("Installer STRYX Browser")
-            .set_description(&format!(
-                "Installer STRYX Browser v{APP_VERSION} pour votre compte Windows ?\n\n\
-                Emplacement : %LOCALAPPDATA%\\STRYX\n\
-                Inclut : raccourci Bureau, Menu Démarrer, protocole stryx:// et mises à jour automatiques."
-            ))
-            .set_buttons(rfd::MessageButtons::OkCancel)
-            .show();
-        if res != rfd::MessageDialogResult::Ok {
-            return;
-        }
-    }
+fn install_dir() -> Option<PathBuf> {
+    std::env::var("LOCALAPPDATA").ok().map(|l| PathBuf::from(l).join("STRYX"))
+}
 
-    let Ok(local) = std::env::var("LOCALAPPDATA") else { return };
-    let install_dir = PathBuf::from(local).join("STRYX");
-    if fs::create_dir_all(&install_dir).is_err() {
-        return;
-    }
-
-    let exe_path = install_dir.join("stryx.exe");
-    let uninstall_path = install_dir.join("uninstall.exe");
-
-    // Terminate running STRYX before overwriting
+fn perform_install(
+    desktop: bool,
+    startmenu: bool,
+    register: bool,
+    launch: bool,
+    progress: impl Fn(u8, &str),
+) -> Result<PathBuf, String> {
+    let dir = install_dir().ok_or("LOCALAPPDATA introuvable.")?;
+    progress(12, "Arrêt des instances STRYX en cours…");
     let _ = std::process::Command::new("taskkill")
         .args(["/F", "/IM", "stryx.exe"])
         .status();
+    std::thread::sleep(std::time::Duration::from_millis(250));
 
-    if let Err(err) = fs::write(&exe_path, STRYX_EXE) {
-        if !silent {
-            let _ = rfd::MessageDialog::new()
-                .set_title("Erreur d'installation")
-                .set_description(&format!("Impossible d'écrire stryx.exe : {err}"))
-                .show();
-        }
-        return;
-    }
+    fs::create_dir_all(&dir).map_err(|e| format!("Création dossier impossible : {e}"))?;
+    let exe_path = dir.join("stryx.exe");
+    let uninstall_path = dir.join("uninstall.exe");
+
+    progress(42, "Extraction de STRYX Browser…");
+    fs::write(&exe_path, STRYX_EXE).map_err(|e| format!("Écriture stryx.exe impossible : {e}"))?;
+
+    progress(68, "Installation du désinstallateur…");
     let _ = fs::write(&uninstall_path, UNINSTALL_EXE);
 
-    register_windows_integration(&exe_path, &uninstall_path, &install_dir);
-    create_shortcuts(&exe_path);
+    if register {
+        progress(82, "Enregistrement Windows (stryx:// & Programmes)…");
+        register_windows_integration(&exe_path, &uninstall_path, &dir);
+    }
 
-    let _ = std::process::Command::new(&exe_path).spawn();
+    if desktop || startmenu {
+        progress(92, "Création des raccourcis…");
+        create_shortcuts(&exe_path, desktop, startmenu);
+    }
+
+    progress(100, "Installation terminée !");
+    if launch {
+        let _ = std::process::Command::new(&exe_path).spawn();
+    }
+    Ok(exe_path)
+}
+
+fn main() {
+    let silent = std::env::args().any(|a| a == "--silent" || a == "/S");
+    if silent {
+        let _ = perform_install(true, true, true, true, |_, _| {});
+        return;
+    }
+
+    let event_loop = EventLoopBuilder::<SetupEvent>::with_user_event().build();
+    let proxy: EventLoopProxy<SetupEvent> = event_loop.create_proxy();
+
+    let window = WindowBuilder::new()
+        .with_title("Installer STRYX")
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_inner_size(LogicalSize::new(560.0, 470.0))
+        .build(&event_loop)
+        .expect("Failed to create installer window");
+
+    {
+        use tao::platform::windows::WindowExtWindows;
+        let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
+        let pref = DWMWCP_ROUND;
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &pref as *const _ as *const _,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+
+    let ipc_proxy = proxy.clone();
+    let webview = WebViewBuilder::new()
+        .with_html(INSTALLER_HTML)
+        .with_background_color((6, 9, 15, 255))
+        .with_ipc_handler(move |req| {
+            let _ = ipc_proxy.send_event(SetupEvent::Ipc(req.body().to_string()));
+        })
+        .build(&window)
+        .expect("Failed to create installer WebView");
+
+    let mut installed_exe: Option<PathBuf> = None;
+
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        match event {
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                *control_flow = ControlFlow::Exit;
+            }
+            Event::UserEvent(ev) => match ev {
+                SetupEvent::Progress(pct, msg) => {
+                    let msg_js = serde_json::to_string(&msg).unwrap_or_else(|_| "\"\"".into());
+                    let _ = webview.evaluate_script(&format!("window.__setProgress({pct}, {msg_js});"));
+                }
+                SetupEvent::Done(auto_launched) => {
+                    installed_exe = install_dir().map(|d| d.join("stryx.exe"));
+                    let _ = webview.evaluate_script(&format!("window.__setDone({auto_launched});"));
+                    if auto_launched {
+                        *control_flow = ControlFlow::Exit;
+                    }
+                }
+                SetupEvent::Error(msg) => {
+                    let msg_js = serde_json::to_string(&msg).unwrap_or_else(|_| "\"Erreur\"".into());
+                    let _ = webview.evaluate_script(&format!("window.__setError({msg_js});"));
+                }
+                SetupEvent::Ipc(raw) => {
+                    let Ok(val) = serde_json::from_str::<Value>(&raw) else { return };
+                    match val.get("type").and_then(|v| v.as_str()) {
+                        Some("ready") => {
+                            let path_str = install_dir()
+                                .map(|p| p.to_string_lossy().to_string())
+                                .unwrap_or_else(|| "%LOCALAPPDATA%\\STRYX".into());
+                            let meta = json!({ "version": APP_VERSION, "path": path_str });
+                            let _ = webview.evaluate_script(&format!("window.__setMeta({meta});"));
+                        }
+                        Some("drag") => { let _ = window.drag_window(); }
+                        Some("minimize") => window.set_minimized(true),
+                        Some("close") => *control_flow = ControlFlow::Exit,
+                        Some("launch") => {
+                            if let Some(p) = installed_exe.clone().or_else(|| install_dir().map(|d| d.join("stryx.exe"))) {
+                                let _ = std::process::Command::new(p).spawn();
+                            }
+                            *control_flow = ControlFlow::Exit;
+                        }
+                        Some("install") => {
+                            let desktop = val.get("desktop").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let startmenu = val.get("startmenu").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let register = val.get("register").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let launch = val.get("launch").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let p = proxy.clone();
+                            std::thread::spawn(move || {
+                                let res = perform_install(desktop, startmenu, register, launch, |pct, msg| {
+                                    let _ = p.send_event(SetupEvent::Progress(pct, msg.to_string()));
+                                });
+                                match res {
+                                    Ok(_) => {
+                                        std::thread::sleep(std::time::Duration::from_millis(350));
+                                        let _ = p.send_event(SetupEvent::Done(launch));
+                                    }
+                                    Err(err) => {
+                                        let _ = p.send_event(SetupEvent::Error(err));
+                                    }
+                                }
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+            },
+            _ => {}
+        }
+    });
 }
 
 fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_dir: &Path) {
@@ -63,42 +193,27 @@ fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_
     let exe_str = exe_path.to_string_lossy().to_string();
     let cmd = format!("\"{exe_str}\" \"%1\"");
 
-    // Custom protocol stryx://
     if let Ok((key, _)) = hkcu.create_subkey(r"Software\Classes\stryx") {
         let _ = key.set_value("", &"URL:STRYX Protocol");
         let _ = key.set_value("URL Protocol", &"");
-        if let Ok((ic, _)) = key.create_subkey("DefaultIcon") {
-            let _ = ic.set_value("", &format!("{exe_str},0"));
-        }
-        if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") {
-            let _ = sc.set_value("", &cmd);
-        }
+        if let Ok((ic, _)) = key.create_subkey("DefaultIcon") { let _ = ic.set_value("", &format!("{exe_str},0")); }
+        if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") { let _ = sc.set_value("", &cmd); }
     }
 
-    // URL/HTML ProgID
     if let Ok((key, _)) = hkcu.create_subkey(r"Software\Classes\STRYXHTML") {
         let _ = key.set_value("", &"STRYX Web Document");
-        if let Ok((ic, _)) = key.create_subkey("DefaultIcon") {
-            let _ = ic.set_value("", &format!("{exe_str},0"));
-        }
-        if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") {
-            let _ = sc.set_value("", &cmd);
-        }
+        if let Ok((ic, _)) = key.create_subkey("DefaultIcon") { let _ = ic.set_value("", &format!("{exe_str},0")); }
+        if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") { let _ = sc.set_value("", &cmd); }
     }
 
-    // StartMenuInternet / Default Apps registration
     let client_path = r"Software\Clients\StartMenuInternet\STRYX";
     if let Ok((key, _)) = hkcu.create_subkey(client_path) {
         let _ = key.set_value("", &"STRYX");
-        if let Ok((ic, _)) = key.create_subkey("DefaultIcon") {
-            let _ = ic.set_value("", &format!("{exe_str},0"));
-        }
-        if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") {
-            let _ = sc.set_value("", &format!("\"{exe_str}\""));
-        }
+        if let Ok((ic, _)) = key.create_subkey("DefaultIcon") { let _ = ic.set_value("", &format!("{exe_str},0")); }
+        if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") { let _ = sc.set_value("", &format!("\"{exe_str}\"")); }
         if let Ok((cap, _)) = key.create_subkey("Capabilities") {
             let _ = cap.set_value("ApplicationName", &"STRYX");
-            let _ = cap.set_value("ApplicationDescription", &"Un navigateur Rust natif avec son propre ciel");
+            let _ = cap.set_value("ApplicationDescription", &"Navigateur Rust natif avec son propre ciel — Fait par Astral");
             let _ = cap.set_value("ApplicationIcon", &format!("{exe_str},0"));
             if let Ok((ua, _)) = cap.create_subkey("URLAssociations") {
                 let _ = ua.set_value("http", &"STRYXHTML");
@@ -116,11 +231,11 @@ fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_
         let _ = reg_apps.set_value("STRYX", &r"Software\Clients\StartMenuInternet\STRYX\Capabilities");
     }
 
-    // Add / Remove Programs
     if let Ok((uninst, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\STRYX") {
         let _ = uninst.set_value("DisplayName", &"STRYX Browser");
         let _ = uninst.set_value("DisplayVersion", &APP_VERSION);
         let _ = uninst.set_value("Publisher", &"Astral");
+        let _ = uninst.set_value("URLInfoAbout", &"https://www.astraltechnologie.fr");
         let _ = uninst.set_value("DisplayIcon", &format!("{exe_str},0"));
         let _ = uninst.set_value("InstallLocation", &install_dir.to_string_lossy().to_string());
         let _ = uninst.set_value("UninstallString", &format!("\"{}\"", uninstall_path.to_string_lossy()));
@@ -129,15 +244,21 @@ fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_
     }
 }
 
-fn create_shortcuts(exe_path: &Path) {
+fn create_shortcuts(exe_path: &Path, desktop: bool, startmenu: bool) {
     let exe_esc = exe_path.to_string_lossy().replace('\'', "''");
+    let mut dirs = Vec::new();
+    if desktop { dirs.push("'Desktop'"); }
+    if startmenu { dirs.push("'Programs'"); }
+    if dirs.is_empty() { return; }
+    let list = dirs.join(", ");
     let script = format!(
         "$ws = New-Object -ComObject WScript.Shell; \
-        foreach ($p in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {{ \
+        foreach ($d in @({list})) {{ \
+          $p = [Environment]::GetFolderPath($d); \
           $lnk = $ws.CreateShortcut((Join-Path $p 'STRYX.lnk')); \
           $lnk.TargetPath = '{exe_esc}'; \
           $lnk.IconLocation = '{exe_esc},0'; \
-          $lnk.Description = 'STRYX Browser'; \
+          $lnk.Description = 'STRYX Browser — Fait par Astral'; \
           $lnk.Save(); \
         }}"
     );
@@ -145,4 +266,3 @@ fn create_shortcuts(exe_path: &Path) {
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
         .status();
 }
-

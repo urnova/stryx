@@ -511,3 +511,72 @@ kbd {
 @media (max-width: 820px) {
   .two-col, .themes-grid { grid-template-columns: 1fr; }
 }
+
+/* Ambient Sound Studio Card */
+.sound-studio-card {
+  margin-top: 18px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: #0b1019;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sound-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.sound-head strong { display: block; font-size: 14.5px; color: #f8fafc; }
+.sound-head small { display: block; font-size: 12px; color: #8b95a7; margin-top: 2px; }
+.sound-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 9px;
+}
+.sound-tile {
+  position: relative;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.sound-tile:hover { background: rgba(255, 255, 255, 0.075); }
+.sound-tile.active { border-color: var(--accent, #fff); background: rgba(var(--accent-rgb), 0.14); color: #fff; }
+.sound-tile strong { display: block; font-size: 12.5px; }
+.sound-tile small { display: block; font-size: 11px; color: #8b95a7; margin-top: 2px; }
+.sound-del-btn {
+  position: absolute;
+  top: 6px; right: 6px;
+  width: 20px; height: 20px;
+  border-radius: 50%; border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0; font-size: 12px; cursor: pointer;
+}
+.sound-del-btn:hover { background: #dc2626; color: #fff; }
+.sound-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.sound-vol-wrap {
+  display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; color: #cbd5e1;
+}
+.theme-card-del {
+  position: absolute; top: 8px; right: 8px; z-index: 6;
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.22);
+  background: rgba(0,0,0,0.68); color: #fff;
+  font-size: 13px; cursor: pointer;
+}
+.theme-card-del:hover { background: #dc2626; border-color: transparent; }
+.theme-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.theme-actions .btn { height: 29px; padding: 0 10px; font-size: 11.5px; }
+.theme-mini-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 8px; font-size: 11.5px; color: #cbd5e1;
+}

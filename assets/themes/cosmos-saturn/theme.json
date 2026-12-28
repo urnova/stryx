@@ -1,0 +1,14 @@
+{
+    "id":  "cosmos-saturn",
+    "group":  "cosmos",
+    "mode":  "cosmos",
+    "engine":  "cosmos-saturn",
+    "name":  {
+                 "fr":  "Géante aux Anneaux (60fps)",
+                 "en":  "Ringed Giant (60fps)"
+             },
+    "desc":  {
+                 "fr":  "Planète 3D animée, anneaux translucides en rotation et lunes en orbite",
+                 "en":  "Animated 3D gas giant, rotating translucent rings \u0026 orbiting moons"
+             }
+}
