@@ -486,13 +486,13 @@
     if (el) { el.remove(); if (observer) observer.takeRecords(); }
   }
 
-  // Google/Bing suivent prefers-color-scheme : si le webview est en sombre et la palette sombre,
-  // on laisse le theme NATIF (tous les composants, panneaux IA, puces de citation corrects) au lieu de forcer des classes.
+  // Google suit prefers-color-scheme : si le webview est en sombre et la palette sombre, on laisse le theme NATIF
+  // (panneaux IA, puces de citation corrects). Bing NE le suit PAS (reste blanc) -> toujours le mode palette pour Bing.
   function prefersDark() {
     try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (_) { return false; }
   }
   function useNativeTheme() {
-    if (!engine || (engine.id !== "google" && engine.id !== "bing")) return false;
+    if (!engine || engine.id !== "google") return false;
     if (currentCfg.forcePalette) return false;
     return (activePalette().scheme === "dark") === prefersDark();
   }
@@ -609,9 +609,16 @@
       let u;
       try { u = new URL(a.getAttribute("href"), location.href); } catch (_) { continue; }
       if (u.hostname !== location.hostname && !(engine.id === "google" && /(^|\.)google\./.test(u.hostname))) continue;
-      if (!ROOT_PATHS.test(u.pathname) || /(^|[?&])(q|query|udm|tbm)=/i.test(u.search)) continue;
+      if (/(^|[?&])(q|query|udm|tbm)=/i.test(u.search)) continue;
+      const relaxed = engine.id === "startpage" || engine.id === "brave";
       const r = a.getBoundingClientRect();
-      if (r.width < 18 || r.width > 220 || r.height < 12 || r.height > 72 || r.top < -2 || r.top > 130 || r.left > 300) continue;
+      if (relaxed) {
+        if (r.width < 60 || r.width > 220 || r.height < 12 || r.height > 72 || r.top < -2 || r.top > 130 || r.left > 200) continue;
+        if (a.closest && a.closest("form")) continue;
+      } else {
+        if (!ROOT_PATHS.test(u.pathname)) continue;
+        if (r.width < 18 || r.width > 220 || r.height < 12 || r.height > 72 || r.top < -2 || r.top > 130 || r.left > 300) continue;
+      }
       replaceElementWithLogo(a, false, r.width < 72);
     }
   }
