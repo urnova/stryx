@@ -1,11 +1,9 @@
 /**
- * STRYX Live Stage Engine v5.0 — Per-Theme Lighting, Particles & Real FFT Audio Reactivity
- * Every single theme defines its own bespoke atmosphere:
- *   - ZERO generic halo circle slapped on landscapes or planets!
- *   - Zero wave/ripple distortion on buildings, rings, horizons, or faces.
- *   - Real bass/mid/high FFT energy drives unique per-theme music visuals
- *     (lunar silk waves, accretion flares, aurora curtains, rocket embers,
- *      sweeping lighthouse beam, cherry-blossom bursts, neon rain tempo).
+ * STRYX Live Stage Engine v6.0 — Clean Ambient FX & REAL Windows WASAPI 24-Band FFT Visualizer
+ *   - ZERO fake sine-wave audio reactivity! Bars react strictly to real Windows system audio.
+ *   - ZERO clipped green aurora blobs, cheesy tilted rings, or rubbery hair distortion.
+ *   - Unified minimalist 24-bar visualizer positioned cleanly right of the bottom-left controls.
+ *   - Subtle, tasteful ambient particles per theme + natural character eye blink.
  */
 (function () {
   const VERT_SRC = `
@@ -26,6 +24,7 @@
     uniform float uBlink;
     uniform float uMode;      // 0.0 = character, 1.0 = cosmos, 2.0 = scenic
     uniform float uSwayScale; // bespoke hair/motion intensity per character
+    uniform float uPaperMode; // 1.0 = light paper mode (use baked scanline alpha, keep black ink intact!)
     uniform float uBass;      // real audio bass energy 0..1
     uniform float uMid;       // real audio mid energy 0..1
     uniform float uHigh;      // real audio high energy 0..1
@@ -59,32 +58,32 @@
       float coreOpaque = 0.0;
 
       if (uMode < 0.5) {
-        // CHARACTER MODE: Face, neck, shoulders & torso stay 100% locked; outer hair flows smoothly.
-        float headDist = length((baseUv - uFaceCenter) * vec2(1.55, 1.18));
-        float torsoDist = length((baseUv - vec2(uFaceCenter.x - 0.015, 0.72)) * vec2(1.38, 0.92));
+        // CHARACTER MODE: Face, neck, shoulders & torso stay 100% locked; ultra-gentle feathered edge breeze (zero rubbery seam!).
+        float headDist = length((baseUv - uFaceCenter) * vec2(1.45, 1.12));
+        float torsoDist = length((baseUv - vec2(uFaceCenter.x - 0.015, 0.72)) * vec2(1.32, 0.88));
 
         float bodySolid = max(
-          1.0 - smoothstep(0.105, 0.185, headDist),
-          1.0 - smoothstep(0.145, 0.235, torsoDist)
+          1.0 - smoothstep(0.115, 0.255, headDist),
+          1.0 - smoothstep(0.155, 0.295, torsoDist)
         );
         float outsideBody = 1.0 - bodySolid;
 
-        float leftCascade = smoothstep(0.22, 0.06, baseUv.x) * smoothstep(0.74, 0.56, baseUv.y) * outsideBody;
-        float rightTips = smoothstep(0.29, 0.46, baseUv.x) * smoothstep(0.12, 0.42, baseUv.y) * outsideBody;
-        float crown = smoothstep(0.20, 0.04, baseUv.y) * outsideBody;
-        float swayMask = clamp(leftCascade * 1.15 + rightTips * 1.05 + crown * 0.65, 0.0, 1.0);
+        float leftCascade = smoothstep(0.24, 0.04, baseUv.x) * smoothstep(0.78, 0.52, baseUv.y) * outsideBody;
+        float rightTips = smoothstep(0.28, 0.48, baseUv.x) * smoothstep(0.10, 0.44, baseUv.y) * outsideBody;
+        float crown = smoothstep(0.22, 0.02, baseUv.y) * outsideBody;
+        float swayMask = clamp(leftCascade * 0.9 + rightTips * 0.85 + crown * 0.45, 0.0, 1.0);
+        swayMask = swayMask * swayMask;
 
-        float speedBoost = 1.0 + uBass * 0.35;
-        float w1 = sin(baseUv.y * 4.5 - uTime * 1.38 * speedBoost + baseUv.x * 1.8);
-        float w2 = sin(baseUv.y * 7.2 - uTime * 2.02 * speedBoost + baseUv.x * 2.6) * 0.24;
-        float amp = (0.0044 * uSwayScale) * (1.0 + uBass * 0.25) * swayMask;
-        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.20), 0.0, 1.0);
+        float w1 = sin(baseUv.y * 3.1 - uTime * 0.95 + baseUv.x * 1.4);
+        float w2 = sin(baseUv.y * 5.0 - uTime * 1.38 + baseUv.x * 2.1) * 0.22;
+        float amp = (0.0014 * uSwayScale) * swayMask;
+        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.12), 0.0, 1.0);
 
         float dressCore = (1.0 - smoothstep(0.13, 0.22, torsoDist)) * smoothstep(0.46, 0.56, baseUv.y);
         coreOpaque = max(1.0 - smoothstep(0.09, 0.14, headDist), dressCore);
       } else if (uMode < 1.5) {
-        // COSMOS MODE: Distortion-free cinematic breathing zoom (gentle bass expansion)
-        float zoom = 1.0 - sin(uTime * 0.20) * 0.0055 - uBass * 0.012;
+        // COSMOS MODE: Distortion-free cinematic slow breathing zoom
+        float zoom = 1.0 - sin(uTime * 0.18) * 0.004;
         vec2 centered = (baseUv - uFaceCenter) * zoom + uFaceCenter;
         float d = length(centered - uFaceCenter);
         sampleUv = clamp(centered, 0.0, 1.0);
@@ -95,34 +94,42 @@
         coreOpaque = 0.0;
       }
 
-      vec3 cOpen = texture2D(uTexOpen, sampleUv).rgb;
-      vec3 cClosed = texture2D(uTexClosed, sampleUv).rgb;
-      vec3 col = mix(cOpen, cClosed, clamp(uBlink, 0.0, 1.0));
+      vec4 tOpen = texture2D(uTexOpen, sampleUv);
+      vec4 tClosed = texture2D(uTexClosed, sampleUv);
+      vec3 col = mix(tOpen.rgb, tClosed.rgb, clamp(uBlink, 0.0, 1.0));
+      float bakedAlpha = mix(tOpen.a, tClosed.a, clamp(uBlink, 0.0, 1.0));
 
-      float maxC = max(col.r, max(col.g, col.b));
-      float keyedAlpha = smoothstep(0.02, 0.16, maxC);
-      float alpha = max(keyedAlpha, coreOpaque);
+      float alpha = 0.0;
+      if (uPaperMode > 0.5) {
+        // Light manga-paper mode: exact scanline exterior alpha preserves 100% of black dress, outlines & eyes!
+        alpha = bakedAlpha;
+      } else {
+        float maxC = max(col.r, max(col.g, col.b));
+        float keyedAlpha = smoothstep(0.02, 0.16, maxC);
+        alpha = max(keyedAlpha, coreOpaque);
+      }
 
-      // Soft right-edge fade into dark void behind search bar
+      // Soft right-edge fade into void/paper behind search bar
       alpha *= (1.0 - smoothstep(0.47, 0.62, baseUv.x));
 
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
       vec3 tintMix = mix(uThemeTint, uAccent, 0.35);
 
       if (uMode < 0.5) {
-        // Characters: delicate silk hair-highlight sweep + subtle bass rim pulse
-        float sweep = sin(baseUv.x * 4.2 + baseUv.y * 2.5 - uTime * 0.90);
-        float sheen = smoothstep(0.70, 1.0, sweep) * lum * (0.065 + uHigh * 0.14);
-        float rimGlow = lum * (0.035 + uBass * 0.10) * smoothstep(0.14, 0.46, baseUv.x);
-        col += tintMix * (rimGlow + sheen);
+        if (uPaperMode < 0.5) {
+          // Dark mode characters: delicate pure-ambient silk sheen
+          float sweep = sin(baseUv.x * 4.0 + baseUv.y * 2.2 - uTime * 0.80);
+          float sheen = smoothstep(0.76, 1.0, sweep) * lum * 0.042;
+          float rimGlow = lum * 0.015 * smoothstep(0.16, 0.46, baseUv.x);
+          col += tintMix * (rimGlow + sheen);
+        }
       } else if (uMode < 1.5) {
-        // Cosmos: gentle core brightness bloom synced to bass/mids
-        float breath = 0.97 + 0.03 * sin(uTime * 0.72) + uBass * 0.11;
+        // Cosmos: gentle natural starlight breath (NO music reactivity!)
+        float breath = 0.988 + 0.012 * sin(uTime * 0.55);
         col *= breath;
-        col += tintMix * (lum * (0.04 + uMid * 0.08));
       } else {
-        // Scenic: preserve crisp contrast, add only gentle atmospheric sheen on high energy
-        col += tintMix * (lum * (0.015 + uHigh * 0.045));
+        // Scenic: preserve crisp original contrast
+        col += tintMix * (lum * 0.01);
       }
 
       gl_FragColor = vec4(col, alpha);
@@ -182,12 +189,17 @@
       this.shootingStars = opts.shootingStars !== false;
       this.homeBlink = opts.homeBlink !== false;
       this.cursorSparkles = opts.cursorSparkles !== false;
+      this.paperMode = !!opts.paperMode;
       this.paused = false;
       this.audioPlaying = false;
       this.compact = !!opts.compact;
       this.characterBasePath = opts.characterBasePath || "/assets/themes";
 
-      // Real FFT energy targets + smoothed values (0..1)
+      // REAL Windows WASAPI loopback 24-band FFT spectrum (zero fake sine waves!)
+      this.realBands = new Float32Array(24);
+      this.realSmooth = new Float32Array(24);
+      this.realAt = 0;
+      this.realActive = false;
       this.fftTarget = { bass: 0, mid: 0, high: 0, at: 0 };
       this.fft = { bass: 0, mid: 0, high: 0 };
 
@@ -426,6 +438,22 @@
       this.audioPlaying = !!isPlaying;
     }
 
+    setRealSpectrum(bands, bass, mid, high) {
+      if (Array.isArray(bands)) {
+        const len = Math.min(24, bands.length);
+        for (let i = 0; i < len; i++) {
+          this.realBands[i] = Math.max(0, Math.min(1, Number(bands[i]) || 0));
+        }
+      }
+      this.fftTarget = {
+        bass: Math.max(0, Math.min(1, Number(bass) || 0)),
+        mid: Math.max(0, Math.min(1, Number(mid) || 0)),
+        high: Math.max(0, Math.min(1, Number(high) || 0)),
+        at: performance.now()
+      };
+      this.realAt = this.fftTarget.at;
+    }
+
     setAudioBands(bass, mid, high) {
       this.fftTarget = {
         bass: Math.max(0, Math.min(1, Number(bass) || 0)),
@@ -436,20 +464,24 @@
     }
 
     updateAudioBands(now) {
-      if (!this.audioPlaying) {
-        this.fft.bass += (0 - this.fft.bass) * 0.08;
-        this.fft.mid += (0 - this.fft.mid) * 0.08;
-        this.fft.high += (0 - this.fft.high) * 0.08;
-        return;
+      // Strictly driven by real WASAPI system audio — NEVER synthesizes fake sine-wave motion!
+      const fresh = (now - this.realAt) < 380;
+      let maxVal = 0;
+      for (let i = 0; i < 24; i++) {
+        const target = fresh ? this.realBands[i] : 0;
+        const alpha = target > this.realSmooth[i] ? 0.50 : 0.18;
+        this.realSmooth[i] += (target - this.realSmooth[i]) * alpha;
+        if (this.realSmooth[i] < 0.004) this.realSmooth[i] = 0;
+        if (this.realSmooth[i] > maxVal) maxVal = this.realSmooth[i];
       }
-      // Use real FFT whenever fresh (< 500ms); otherwise gentle organic multi-harmonic pulse
-      const fresh = now - this.fftTarget.at < 500;
-      const tb = fresh ? this.fftTarget.bass : (0.34 + 0.28 * Math.pow(0.5 + 0.5 * Math.sin(this.time * 4.3), 2));
-      const tm = fresh ? this.fftTarget.mid : (0.28 + 0.22 * (0.5 + 0.5 * Math.sin(this.time * 6.7 + 1.1)));
-      const th = fresh ? this.fftTarget.high : (0.22 + 0.20 * (0.5 + 0.5 * Math.cos(this.time * 10.2 + 0.4)));
-      const atk = tb > this.fft.bass ? 0.34 : 0.11;
+      this.realActive = maxVal > 0.008;
+
+      const tb = fresh ? this.fftTarget.bass : 0;
+      const tm = fresh ? this.fftTarget.mid : 0;
+      const th = fresh ? this.fftTarget.high : 0;
+      const atk = tb > this.fft.bass ? 0.42 : 0.14;
       this.fft.bass += (tb - this.fft.bass) * atk;
-      this.fft.mid += (tm - this.fft.mid) * 0.2;
+      this.fft.mid += (tm - this.fft.mid) * 0.22;
       this.fft.high += (th - this.fft.high) * 0.24;
     }
 
@@ -494,6 +526,7 @@
         blink: gl.getUniformLocation(prog, "uBlink"),
         mode: gl.getUniformLocation(prog, "uMode"),
         swayScale: gl.getUniformLocation(prog, "uSwayScale"),
+        paperMode: gl.getUniformLocation(prog, "uPaperMode"),
         bass: gl.getUniformLocation(prog, "uBass"),
         mid: gl.getUniformLocation(prog, "uMid"),
         high: gl.getUniformLocation(prog, "uHigh"),
@@ -542,30 +575,124 @@
       if (this.theme === id && changed) this.loadCharTextures(id);
     }
 
+    buildPaperCanvas(img) {
+      const tw = img.naturalWidth || 1376;
+      const th = img.naturalHeight || 774;
+      // Scale moderately (max 960px wide) so 4-way scanline cutout executes in <15ms with crisp edges
+      const sc = Math.min(1, 960 / tw);
+      const W = Math.max(1, Math.round(tw * sc));
+      const H = Math.max(1, Math.round(th * sc));
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, W, H);
+      const idata = ctx.getImageData(0, 0, W, H);
+      const d = idata.data;
+      const lum = (i) => { const k = i * 4; return Math.max(d[k], d[k + 1], d[k + 2]); };
+      const THR = 28;
+      const bg = new Uint8Array(W * H);
+
+      for (let y = 0; y < H; y++) {
+        for (let x = W - 1; x >= 0; x--) {
+          const i = y * W + x;
+          if (lum(i) <= THR) bg[i] = 1;
+          else break;
+        }
+      }
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          if (bg[i]) break;
+          if (lum(i) <= THR) bg[i] = 1;
+          else break;
+        }
+      }
+      for (let x = 0; x < W; x++) {
+        for (let y = 0; y < H; y++) {
+          const i = y * W + x;
+          if (bg[i]) continue;
+          if (lum(i) <= THR) bg[i] = 1;
+          else break;
+        }
+      }
+      const alpha = new Float32Array(W * H);
+      for (let i = 0; i < W * H; i++) alpha[i] = bg[i] ? 0 : 1;
+      for (let pass = 0; pass < 2; pass++) {
+        const prev = alpha.slice();
+        for (let y = 1; y < H - 1; y++) {
+          for (let x = 1; x < W - 1; x++) {
+            const i = y * W + x;
+            if (prev[i] === 0) continue;
+            const adj = prev[i - 1] < 0.2 || prev[i + 1] < 0.2 || prev[i - W] < 0.2 || prev[i + W] < 0.2;
+            if (!adj) continue;
+            const l = lum(i);
+            if (l < 42) alpha[i] = 0;
+            else if (l < 78) alpha[i] = Math.min(prev[i], (l - 30) / 70);
+          }
+        }
+      }
+      for (let i = 0; i < W * H; i++) d[i * 4 + 3] = Math.round(alpha[i] * 255);
+      ctx.putImageData(idata, 0, 0);
+      return c;
+    }
+
+    uploadEntryTexture(entry, isOpen, cfg) {
+      if (!this.glReady || !this.gl) return;
+      const img = isOpen ? entry.imgOpen : entry.imgClosed;
+      if (!img || !img.complete || !img.naturalWidth) return;
+      const wantPaper = !!(this.paperMode && cfg && cfg.mode === 0.0);
+      let source = img;
+      if (wantPaper) {
+        if (isOpen) {
+          if (!entry.paperOpen) entry.paperOpen = this.buildPaperCanvas(img);
+          source = entry.paperOpen;
+        } else {
+          if (!entry.paperClosed) entry.paperClosed = this.buildPaperCanvas(img);
+          source = entry.paperClosed;
+        }
+      }
+      const gl = this.gl;
+      const prevTex = isOpen ? entry.openTex : entry.closedTex;
+      if (prevTex) gl.deleteTexture(prevTex);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      if (isOpen) {
+        entry.openTex = tex;
+        entry.paperTexOpen = wantPaper;
+      } else {
+        entry.closedTex = tex;
+        entry.paperTexClosed = wantPaper;
+      }
+    }
+
     loadCharTextures(themeId) {
       const cfg = this.charConfigs[themeId];
-      if (!cfg || this.textures[themeId]) return;
+      if (!cfg) return;
+      if (this.textures[themeId]) {
+        const entry = this.textures[themeId];
+        const wantPaper = !!(this.paperMode && cfg.mode === 0.0);
+        if (entry.readyOpen && entry.paperTexOpen !== wantPaper) this.uploadEntryTexture(entry, true, cfg);
+        if (entry.readyClosed && entry.paperTexClosed !== wantPaper) this.uploadEntryTexture(entry, false, cfg);
+        return;
+      }
 
       const entry = {
         openTex: null, closedTex: null,
+        paperOpen: null, paperClosed: null,
+        paperTexOpen: false, paperTexClosed: false,
         imgOpen: new Image(), imgClosed: new Image(),
         texW: 1376, texH: 774, readyOpen: false, readyClosed: false
       };
       this.textures[themeId] = entry;
 
-      const upload = (img, isOpen) => {
-        if (this.glReady && this.gl) {
-          const gl = this.gl;
-          const tex = gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-          if (isOpen) entry.openTex = tex;
-          else entry.closedTex = tex;
-        }
+      const onLoad = (isOpen) => {
+        const img = isOpen ? entry.imgOpen : entry.imgClosed;
         if (isOpen) {
           entry.texW = img.naturalWidth || 1376;
           entry.texH = img.naturalHeight || 774;
@@ -573,12 +700,13 @@
         } else {
           entry.readyClosed = true;
         }
+        this.uploadEntryTexture(entry, isOpen, cfg);
       };
 
       entry.imgOpen.crossOrigin = "anonymous";
       entry.imgClosed.crossOrigin = "anonymous";
-      entry.imgOpen.onload = () => upload(entry.imgOpen, true);
-      entry.imgClosed.onload = () => upload(entry.imgClosed, false);
+      entry.imgOpen.onload = () => onLoad(true);
+      entry.imgClosed.onload = () => onLoad(false);
       entry.imgOpen.src = this.resolveAssetUrl(cfg.open);
       entry.imgClosed.src = this.resolveAssetUrl(cfg.closed);
     }
@@ -618,6 +746,10 @@
       if (typeof opts.shootingStars === "boolean") this.shootingStars = opts.shootingStars;
       if (typeof opts.homeBlink === "boolean") this.homeBlink = opts.homeBlink;
       if (typeof opts.cursorSparkles === "boolean") this.cursorSparkles = opts.cursorSparkles;
+      if (typeof opts.paperMode === "boolean" && opts.paperMode !== this.paperMode) {
+        this.paperMode = opts.paperMode;
+        if (this.activeCharKey) this.loadCharTextures(this.activeCharKey);
+      }
       if (typeof opts.paused === "boolean") {
         const wasPaused = this.paused;
         this.paused = opts.paused;
@@ -711,7 +843,15 @@
       this.blinkValue = v;
     }
 
+    isInkPaper() {
+      const cfg = this.charConfigs[this.activeCharKey];
+      return !!(this.paperMode && cfg && cfg.mode === 0.0);
+    }
+
     themeTint(cfg) {
+      if (this.paperMode && cfg && cfg.mode === 0.0) {
+        return [20, 22, 28];
+      }
       return mixRgb(cfg && cfg.tint ? cfg.tint : [220, 226, 255], this.accentRgb, 0.35);
     }
 
@@ -731,122 +871,24 @@
     }
 
     /**
-     * Bespoke BEHIND-subject atmosphere & music visuals (never slapped uniformly on every theme!).
+     * Subtle BEHIND-subject soft ambient rim halo ONLY where it belongs (never slapped on landscapes!).
      */
     renderAtmosphereBehind(ctx) {
       const cfg = this.charConfigs[this.activeCharKey];
-      if (!cfg) return;
+      if (!cfg || !cfg.halo || this.isInkPaper()) return;
       const [tr, tg, tb] = this.themeTint(cfg);
-      const { bass, mid, high } = this.fft;
-
-      // 1. Placed glow ONLY on themes where rim lighting belongs (zero circle on landscapes!)
-      if (cfg.halo) {
-        const hp = this.texToScreen(cfg.halo.pos[0], cfg.halo.pos[1]);
-        const hx = hp.x;
-        const hy = hp.y;
-        const baseR = Math.min(this.w, this.h) * cfg.halo.rad;
-        const rad = baseR * (1.0 + bass * 0.22 + 0.04 * Math.sin(this.time * 1.1));
-        const peak = Math.min(0.55, cfg.halo.peak * (0.9 + 0.1 * Math.sin(this.time * 1.1) + bass * 0.95));
-        const halo = ctx.createRadialGradient(hx, hy, rad * 0.06, hx, hy, rad);
-        halo.addColorStop(0, `rgba(${tr},${tg},${tb},${peak.toFixed(3)})`);
-        halo.addColorStop(0.45, `rgba(${tr},${tg},${tb},${(peak * 0.38).toFixed(3)})`);
-        halo.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(hx, hy, rad, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // 2. Per-theme music visual (NO generic spinning ring!)
-      if (!this.audioPlaying || this.compact) return;
-      const cp = this.texToScreen(cfg.halo ? cfg.halo.pos[0] : cfg.face[0], cfg.halo ? cfg.halo.pos[1] : cfg.face[1]);
-      const cx = cp.x;
-      const cy = cp.y;
-      const minD = Math.min(this.w, this.h);
-
-      if (cfg.music === "lunar_waves") {
-        ctx.save();
-        for (let k = 0; k < 3; k++) {
-          const ph = (this.time * 0.42 + k * 0.33) % 1;
-          const r = minD * (0.16 + ph * 0.32 + bass * 0.06);
-          const a = (1 - ph) * (0.14 + bass * 0.34);
-          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${a.toFixed(3)})`;
-          ctx.lineWidth = 1.1 + bass * 1.8;
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else if (cfg.music === "accretion" || cfg.music === "ring_pulse") {
-        const tilt = typeof cfg.tilt === "number" ? cfg.tilt : -0.46;
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(tilt);
-        ctx.globalCompositeOperation = "lighter";
-        for (let k = 0; k < 2; k++) {
-          const rx = minD * ((cfg.music === "accretion" ? 0.42 : 0.46) + k * 0.055 + bass * 0.04);
-          const ry = rx * (cfg.music === "accretion" ? 0.16 : 0.25);
-          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${((0.12 + bass * 0.28) * (k === 0 ? 1 : 0.5)).toFixed(3)})`;
-          ctx.lineWidth = (k === 0 ? 3.5 : 1.8) + bass * 2.5;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else if (cfg.music === "cloud_bloom") {
-        for (let k = 0; k < 3; k++) {
-          const ox = cx + Math.sin(this.time * 0.5 + k * 2.1) * minD * 0.09;
-          const oy = cy + Math.cos(this.time * 0.4 + k * 2.4) * minD * 0.09;
-          const r = minD * (0.20 + bass * 0.14);
-          const g = ctx.createRadialGradient(ox, oy, 4, ox, oy, r);
-          g.addColorStop(0, `rgba(${tr},${tg},${tb},${(0.10 + mid * 0.18).toFixed(3)})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(ox, oy, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (cfg.music === "thruster") {
-        // Starship Raptor plume aligned to exact engine bells [0.236, 0.652] — smooth zero-edge fade!
-        const ep = this.texToScreen(0.236, 0.652);
-        const r = minD * (0.16 + bass * 0.14);
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
-        ctx.translate(ep.x, ep.y);
-        ctx.rotate(1.18);
-        ctx.scale(1.8, 0.58);
-        const g = ctx.createRadialGradient(r * 0.16, 0, 1, r * 0.16, 0, r * 0.55);
-        g.addColorStop(0.0, `rgba(240,248,255,${(0.45 + bass * 0.42).toFixed(3)})`);
-        g.addColorStop(0.32, `rgba(148,198,255,${(0.22 + mid * 0.24).toFixed(3)})`);
-        g.addColorStop(0.75, `rgba(110,165,245,${(0.05 + bass * 0.08).toFixed(3)})`);
-        g.addColorStop(1.0, "rgba(0,0,0,0)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(r * 0.16, 0, r * 0.55, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      } else if (cfg.music === "aurora_curtain") {
-        const bands = 2;
-        for (let b = 0; b < bands; b++) {
-          const grad = ctx.createLinearGradient(0, this.h * 0.04, 0, this.h * 0.48);
-          grad.addColorStop(0, "rgba(0,0,0,0)");
-          grad.addColorStop(0.5, `rgba(${tr},${tg},${tb},${(0.11 + mid * 0.22 + bass * 0.14).toFixed(3)})`);
-          grad.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          const baseH = this.h * (0.20 + b * 0.08);
-          ctx.moveTo(0, baseH);
-          for (let x = 0; x <= this.w * 0.58; x += 24) {
-            const y = baseH + Math.sin(x * 0.008 + this.time * (0.9 + b * 0.35)) * (20 + bass * 34)
-              + Math.cos(x * 0.017 - this.time * 0.7) * (8 + high * 14);
-            ctx.lineTo(x, y);
-          }
-          ctx.lineTo(this.w * 0.58, this.h * 0.48);
-          ctx.lineTo(0, this.h * 0.48);
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
+      const hp = this.texToScreen(cfg.halo.pos[0], cfg.halo.pos[1]);
+      const baseR = Math.min(this.w, this.h) * cfg.halo.rad;
+      const rad = baseR * (1.0 + 0.022 * Math.sin(this.time * 0.85));
+      const peak = Math.min(0.28, cfg.halo.peak * (0.90 + 0.08 * Math.sin(this.time * 0.85)));
+      const halo = ctx.createRadialGradient(hp.x, hp.y, rad * 0.06, hp.x, hp.y, rad);
+      halo.addColorStop(0, `rgba(${tr},${tg},${tb},${peak.toFixed(3)})`);
+      halo.addColorStop(0.45, `rgba(${tr},${tg},${tb},${(peak * 0.32).toFixed(3)})`);
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(hp.x, hp.y, rad, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     renderCharacterGL() {
@@ -871,6 +913,7 @@
         gl.uniform1f(this.uLoc.blink, cfg.hasBlink ? this.blinkValue : 0.0);
         gl.uniform1f(this.uLoc.mode, typeof cfg.mode === "number" ? cfg.mode : 0.0);
         gl.uniform1f(this.uLoc.swayScale, typeof cfg.sway === "number" ? cfg.sway : 1.0);
+        gl.uniform1f(this.uLoc.paperMode, this.isInkPaper() ? 1.0 : 0.0);
         gl.uniform1f(this.uLoc.bass, this.fft.bass);
         gl.uniform1f(this.uLoc.mid, this.fft.mid);
         gl.uniform1f(this.uLoc.high, this.fft.high);
@@ -890,46 +933,44 @@
     }
 
     /**
-     * Bespoke FOREGROUND theme particles & music-reactive elements.
+     * Pure subtle ambient theme particles + the ONE unified real WASAPI 24-bar audio visualizer.
      */
     renderScenicOverlay(ctx) {
       const cfg = this.charConfigs[this.activeCharKey];
       if (!cfg) return;
       const [tr, tg, tb] = this.themeTint(cfg);
-      const { bass, mid, high } = this.fft;
-      const speedMult = 1.0 + bass * 1.45;
 
-      // Per-theme signature ambient motion
+      // Per-theme signature ambient motion (strictly non-musical!)
       if (cfg.fx === "torii") {
         for (const p of this.petals) {
           if (!this.paused) {
-            p.x = (p.x + p.vx * 0.008 * speedMult + Math.sin(this.time * 1.4 + p.phase) * 0.0009 + 0.56) % 0.56;
-            p.y = (p.y + p.vy * 0.008 * speedMult) % 1;
-            p.rot += p.vrot * 0.016 * speedMult;
+            p.x = (p.x + p.vx * 0.008 + Math.sin(this.time * 1.4 + p.phase) * 0.0009 + 0.56) % 0.56;
+            p.y = (p.y + p.vy * 0.008) % 1;
+            p.rot += p.vrot * 0.016;
           }
           ctx.save();
           ctx.translate(p.x * this.w, p.y * this.h);
           ctx.rotate(p.rot);
-          ctx.fillStyle = `rgba(${tr},${tg},${tb},${(0.45 + high * 0.42).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${tr},${tg},${tb},0.48)`;
           ctx.beginPath();
           ctx.ellipse(0, 0, p.r, p.r * 0.45, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
       } else if (cfg.fx === "cybercity") {
-        ctx.strokeStyle = `rgba(${tr},${tg},${tb},${(0.24 + high * 0.25).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${tr},${tg},${tb},0.26)`;
         ctx.lineWidth = 1;
         for (const d of this.rainDrops) {
           if (!this.paused) {
-            d.y = (d.y + d.speed * 0.018 * (1 + bass * 0.7)) % 1;
+            d.y = (d.y + d.speed * 0.018) % 1;
             d.x = (d.x - d.speed * 0.002 + 0.58) % 0.58;
           }
           const rx = d.x * this.w;
           const ry = d.y * this.h;
-          ctx.globalAlpha = Math.min(1, d.a * (1 + bass * 0.6));
+          ctx.globalAlpha = d.a;
           ctx.beginPath();
           ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - d.len * 0.16, ry + d.len * (1 + bass * 0.25));
+          ctx.lineTo(rx - d.len * 0.16, ry + d.len);
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
@@ -937,95 +978,67 @@
         // Gentle alpine snow / polar mist wisps
         for (const s of this.snowMist) {
           if (!this.paused) {
-            s.x = (s.x + s.vx * 0.005 * (1 + mid * 0.9) + Math.sin(this.time + s.phase) * 0.0005 + 0.58) % 0.58;
-            s.y = (s.y + s.vy * 0.005 * (1 + bass * 0.6)) % 1;
+            s.x = (s.x + s.vx * 0.005 + Math.sin(this.time + s.phase) * 0.0005 + 0.58) % 0.58;
+            s.y = (s.y + s.vy * 0.005) % 1;
           }
-          ctx.fillStyle = `rgba(${tr},${tg},${tb},${(s.a * (0.65 + high * 0.55)).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${tr},${tg},${tb},${(s.a * 0.72).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(s.x * this.w, s.y * this.h, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (cfg.fx === "lighthouse") {
-        // Exact pixel-locked lantern dome [0.114, 0.606] via texToScreen()!
-        // Soft atmospheric Fresnel glow + dual feathered misty beam (zero hard triangle edges!)
+        // Delicate pixel-locked lantern lens glow & glint at [0.114, 0.606] (zero musical FX!)
         const lp = this.texToScreen(0.114, 0.606);
-        const len = Math.min(this.w, this.h) * (0.44 + bass * 0.08);
-        const sweep = -0.10 + Math.sin(this.time * 0.52) * 0.18;
-        const flareR = (this.compact ? 14 : 26) + bass * 16;
-
+        const flareR = this.compact ? 12 : 22;
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-
-        // 1) Rotating soft volumetric beam (two layered feathered cones, fading smoothly to zero)
-        const drawSoftBeam = (angle, reach, alphaPeak) => {
-          ctx.save();
-          ctx.translate(lp.x, lp.y);
-          ctx.rotate(angle);
-          const halfSpread = reach * 0.115;
-          const beam = ctx.createRadialGradient(0, 0, 2, 0, 0, reach);
-          beam.addColorStop(0.0, `rgba(245,248,255,${alphaPeak.toFixed(3)})`);
-          beam.addColorStop(0.28, `rgba(225,234,250,${(alphaPeak * 0.42).toFixed(3)})`);
-          beam.addColorStop(0.68, `rgba(205,216,238,${(alphaPeak * 0.11).toFixed(3)})`);
-          beam.addColorStop(1.0, "rgba(0,0,0,0)");
-          // Vertical feather mask via soft rounded cone layers
-          ctx.fillStyle = beam;
-          for (const mult of [1.0, 0.58]) {
-            ctx.globalAlpha = mult === 1.0 ? 0.55 : 0.72;
-            ctx.beginPath();
-            ctx.moveTo(0, -1.5);
-            ctx.quadraticCurveTo(reach * 0.45, -halfSpread * mult, reach, -halfSpread * mult * 1.15);
-            ctx.arc(0, 0, reach, -Math.atan2(halfSpread * mult * 1.15, reach), Math.atan2(halfSpread * mult * 1.15, reach));
-            ctx.quadraticCurveTo(reach * 0.45, halfSpread * mult, 0, 1.5);
-            ctx.closePath();
-            ctx.fill();
-          }
-          ctx.restore();
-        };
-
-        const intensity = 0.22 + 0.08 * Math.sin(this.time * 1.04) + bass * 0.18;
-        drawSoftBeam(sweep, len, intensity);
-        drawSoftBeam(sweep + Math.PI, len * 0.42, intensity * 0.45);
-
-        // 2) Crisp lantern lens bloom + subtle glint right on the real tower dome
-        ctx.globalAlpha = 1;
         const flare = ctx.createRadialGradient(lp.x, lp.y, 1, lp.x, lp.y, flareR);
-        flare.addColorStop(0, `rgba(255,255,255,${(0.55 + bass * 0.35).toFixed(3)})`);
-        flare.addColorStop(0.32, `rgba(220,232,255,${(0.20 + mid * 0.18).toFixed(3)})`);
+        flare.addColorStop(0, "rgba(255,255,255,0.48)");
+        flare.addColorStop(0.35, "rgba(220,232,255,0.16)");
         flare.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = flare;
         ctx.beginPath();
         ctx.arc(lp.x, lp.y, flareR, 0, Math.PI * 2);
         ctx.fill();
-        drawFourPointStar(ctx, lp.x, lp.y, this.compact ? 6 : 11 + high * 7, 0, "#ffffff", 0.58 + high * 0.32);
-
-        // 3) Occasional faint storm-cloud shimmer behind lightning on strong music bass drops
-        if (this.audioPlaying && bass > 0.45) {
-          const skyPt = this.texToScreen(0.08, 0.34);
-          const flash = ctx.createRadialGradient(skyPt.x, skyPt.y, 8, skyPt.x, skyPt.y, Math.min(this.w, this.h) * 0.38);
-          flash.addColorStop(0, `rgba(235,242,255,${((bass - 0.45) * 0.32).toFixed(3)})`);
-          flash.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = flash;
-          ctx.beginPath();
-          ctx.arc(skyPt.x, skyPt.y, Math.min(this.w, this.h) * 0.38, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        drawFourPointStar(ctx, lp.x, lp.y, this.compact ? 5 : 9, 0, "#ffffff", 0.52);
         ctx.restore();
-      } else if (cfg.fx === "starship" || cfg.fx === "vespera") {
-        // Rising embers (aligned around Raptor engine [0.236, 0.652] for Starship, velvet motes for Vespera)
-        const baseColor = cfg.fx === "starship" ? [204, 228, 255] : [tr, tg, tb];
+      } else if (cfg.fx === "starship") {
+        // Subtle pixel-locked Raptor bell glow glint + gentle ambient sparks
+        const ep = this.texToScreen(0.236, 0.652);
+        const r = Math.min(this.w, this.h) * 0.045;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(ep.x, ep.y, 1, ep.x, ep.y, r);
+        g.addColorStop(0, "rgba(235,246,255,0.34)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ep.x, ep.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         for (const e of this.embers) {
           if (!this.paused) {
-            e.y = (e.y - e.vy * 0.012 * (1 + bass * 1.4) + 1) % 1;
-            e.x += Math.sin(this.time * 1.4 + e.phase) * e.drift * 0.01;
+            e.y = (e.y - e.vy * 0.008 + 1) % 1;
+            e.x += Math.sin(this.time * 1.2 + e.phase) * e.drift * 0.006;
           }
-          const alpha = e.a * (0.45 + bass * 0.65);
-          ctx.fillStyle = `rgba(${baseColor[0]},${baseColor[1]},${baseColor[2]},${Math.min(1, alpha).toFixed(3)})`;
+          ctx.fillStyle = `rgba(204,228,255,${(e.a * 0.35).toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(e.x * this.w, e.y * this.h, e.r * (1 + bass * 0.35), 0, Math.PI * 2);
+          ctx.arc(e.x * this.w, e.y * this.h, e.r * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (cfg.fx === "vespera") {
+        for (const e of this.embers) {
+          if (!this.paused) {
+            e.y = (e.y - e.vy * 0.006 + 1) % 1;
+            e.x += Math.sin(this.time * 1.1 + e.phase) * e.drift * 0.006;
+          }
+          ctx.fillStyle = `rgba(${tr},${tg},${tb},${(e.a * 0.32).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(e.x * this.w, e.y * this.h, e.r * 0.7, 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (cfg.fx === "blackhole" || cfg.fx === "saturn") {
-        // Orbiting dust/lensing sparks locked to EXACT center & tilt angle via texToScreen()!
+        // Orbiting dust sparks locked to exact center & tilt angle via texToScreen()!
         const cp = this.texToScreen(cfg.face[0], cfg.face[1]);
         const tilt = typeof cfg.tilt === "number" ? cfg.tilt : -0.34;
         const minD = Math.min(this.w, this.h);
@@ -1033,15 +1046,15 @@
         ctx.translate(cp.x, cp.y);
         ctx.rotate(tilt);
         for (const o of this.orbits) {
-          if (!this.paused) o.ang += o.speed * 0.009 * (1 + bass * 1.1);
+          if (!this.paused) o.ang += o.speed * 0.009;
           const rx = minD * (cfg.fx === "blackhole" ? 0.36 : 0.40) * o.rad;
           const ry = rx * (cfg.fx === "blackhole" ? 0.16 : 0.25);
           const px = Math.cos(o.ang) * rx;
           const py = Math.sin(o.ang) * ry;
           if (Math.sin(o.ang) < 0 && cfg.fx === "saturn") continue;
-          ctx.fillStyle = `rgba(${tr},${tg},${tb},${Math.min(1, o.a * (0.55 + high * 0.7)).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${tr},${tg},${tb},${(o.a * 0.58).toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(px, py, o.r * (1 + bass * 0.35), 0, Math.PI * 2);
+          ctx.arc(px, py, o.r, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -1049,14 +1062,14 @@
         // Delicate drifting stardust motes floating upward gently
         for (const m of this.motes) {
           if (!this.paused) {
-            m.y = (m.y - m.vy * 0.012 * (1 + mid * 0.9) + 1) % 1;
+            m.y = (m.y - m.vy * 0.012 + 1) % 1;
           }
           const mx = (m.x + Math.sin(this.time * 0.8 + m.phase) * 0.012) * this.w;
           const my = m.y * this.h;
-          const alpha = m.a * (0.4 + high * 0.65);
-          if (m.r > 1.8) drawFourPointStar(ctx, mx, my, m.r * (1.2 + high * 0.5), this.time * 0.4, `rgb(${tr},${tg},${tb})`, alpha);
+          const alpha = m.a * 0.46;
+          if (m.r > 1.8) drawFourPointStar(ctx, mx, my, m.r * 1.2, this.time * 0.4, `rgb(${tr},${tg},${tb})`, alpha);
           else {
-            ctx.fillStyle = `rgba(${tr},${tg},${tb},${Math.min(1, alpha).toFixed(3)})`;
+            ctx.fillStyle = `rgba(${tr},${tg},${tb},${alpha.toFixed(3)})`;
             ctx.beginPath();
             ctx.arc(mx, my, m.r, 0, Math.PI * 2);
             ctx.fill();
@@ -1064,46 +1077,28 @@
         }
       }
 
-      // Bespoke music foreground filaments (silk bars, cyber wave, telemetry, horizon silk)
-      if (!this.audioPlaying || this.compact) return;
-      if (cfg.music === "cyber_wave" || cfg.music === "jetstream") {
-        // Smooth dual sine waveform across lower-left reacting to bass/mid/high
-        ctx.save();
-        for (let line = 0; line < 2; line++) {
-          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${(line === 0 ? 0.32 + bass * 0.42 : 0.16 + high * 0.32).toFixed(3)})`;
-          ctx.lineWidth = line === 0 ? 1.8 : 1.1;
-          ctx.beginPath();
-          const baseY = this.h * (cfg.music === "jetstream" ? 0.50 + line * 0.04 : 0.87 + line * 0.02);
-          const maxW = this.w * 0.46;
-          for (let x = 20; x <= maxW; x += 6) {
-            const env = Math.sin(((x - 20) / (maxW - 20)) * Math.PI);
-            const amp = (8 + bass * 28 + mid * 14) * env * (line === 0 ? 1 : 0.62);
-            const y = baseY + Math.sin(x * (0.028 + line * 0.015) - this.time * (5.2 - line)) * amp;
-            if (x === 20) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else if (cfg.music === "silk_bars" || cfg.music === "telemetry" || cfg.music === "horizon_silk") {
-        // Clean minimalist vertical/horizontal harmonic silk bars along bottom-left (NOT a circle!)
-        const count = cfg.music === "telemetry" ? 28 : 22;
-        const startX = 28;
-        const span = Math.min(this.w * 0.38, 420);
-        const gap = span / count;
-        const baseY = this.h - 26;
+      // Unified minimalist 24-bar REAL Windows WASAPI FFT visualizer:
+      // Positioned cleanly RIGHT of the circular || & mute controls (startX = 126px — zero overlap!).
+      // Collapses to zero when silent — ZERO fake animation!
+      if (!this.compact && this.realActive) {
+        const count = 24;
+        const startX = 126;
+        const maxSpan = Math.min(276, Math.max(120, this.w * 0.25));
+        const gap = maxSpan / (count - 1);
+        const baseY = this.h - 24;
         ctx.save();
         ctx.lineCap = "round";
+        ctx.lineWidth = 2.6;
         for (let i = 0; i < count; i++) {
-          const norm = i / count;
-          const bandEnergy = norm < 0.33 ? bass : (norm < 0.68 ? mid : high);
-          const wave = Math.abs(Math.sin(this.time * 4.2 + i * 0.48)) * 0.55 + 0.45;
-          const barH = 3 + (18 + 38 * bandEnergy) * wave * (0.35 + bandEnergy);
-          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${(0.18 + bandEnergy * 0.55).toFixed(3)})`;
-          ctx.lineWidth = cfg.music === "telemetry" ? 2.0 : 2.6;
+          const v = this.realSmooth[i];
+          if (v <= 0.008) continue;
+          const barH = 3 + Math.pow(v, 0.92) * 38;
+          const alpha = Math.min(0.88, 0.22 + v * 0.66);
+          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${alpha.toFixed(3)})`;
+          const x = startX + i * gap;
           ctx.beginPath();
-          ctx.moveTo(startX + i * gap, baseY);
-          ctx.lineTo(startX + i * gap, baseY - barH);
+          ctx.moveTo(x, baseY);
+          ctx.lineTo(x, baseY - barH);
           ctx.stroke();
         }
         ctx.restore();
@@ -1112,23 +1107,23 @@
 
     renderSkyBehind(ctx) {
       const cfg = this.charConfigs[this.activeCharKey];
+      const ink = this.isInkPaper();
       const [ar, ag, ab] = this.themeTint(cfg);
-      const musicBoost = this.audioPlaying ? (1.0 + this.fft.bass * 0.55 + this.fft.high * 0.35) : 1.0;
+      const starRgb = ink ? "20,22,28" : "255,255,255";
+      const starHex = ink ? "#14161c" : "#ffffff";
       for (const s of this.stars) {
-        const alpha = Math.min(1, s.a * (0.48 + 0.52 * Math.sin(this.time * s.speed * (this.audioPlaying ? 1.55 : 1.0) + s.phase)) * musicBoost);
+        const alpha = Math.min(1, s.a * (ink ? 0.42 : 1.0) * (0.48 + 0.52 * Math.sin(this.time * s.speed + s.phase)));
         const px = (s.x - this.mouse.x * 16 * s.depth + this.w) % this.w;
         const py = (s.y - this.mouse.y * 10 * s.depth + this.h) % this.h;
-        const rNow = s.r * (this.audioPlaying ? (1.0 + this.fft.high * 0.25) : 1.0);
-        if (s.diamond) drawFourPointStar(ctx, px, py, rNow, s.phase + this.time * 0.08, "#ffffff", alpha);
+        if (s.diamond) drawFourPointStar(ctx, px, py, s.r, s.phase + this.time * 0.08, starHex, alpha);
         else {
-          ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
+          ctx.fillStyle = `rgba(${starRgb},${alpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(px, py, rNow, 0, Math.PI * 2);
+          ctx.arc(px, py, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
       }
-      const meteorChance = this.audioPlaying ? (0.015 + this.fft.high * 0.032) : 0.012;
-      if (!this.paused && this.shootingStars && Math.random() < meteorChance && this.meteors.length < (this.audioPlaying ? 4 : 3)) {
+      if (!this.paused && this.shootingStars && Math.random() < 0.012 && this.meteors.length < 3) {
         this.spawnShootingStar();
       }
       for (let i = this.meteors.length - 1; i >= 0; i--) {
@@ -1146,7 +1141,7 @@
         const nx = m.vx / mag;
         const ny = m.vy / mag;
         const grad = ctx.createLinearGradient(m.x, m.y, m.x - nx * m.len, m.y - ny * m.len);
-        grad.addColorStop(0, `rgba(${ar},${ag},${ab},${(m.life * 0.96).toFixed(3)})`);
+        grad.addColorStop(0, `rgba(${ar},${ag},${ab},${(m.life * (ink ? 0.65 : 0.96)).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${ar},${ag},${ab},0)`);
         ctx.strokeStyle = grad;
         ctx.lineWidth = this.compact ? 1.3 : 1.7;
@@ -1155,12 +1150,13 @@
         ctx.moveTo(m.x, m.y);
         ctx.lineTo(m.x - nx * m.len, m.y - ny * m.len);
         ctx.stroke();
-        drawFourPointStar(ctx, m.x, m.y, this.compact ? 2.5 : 3.6, this.time, "#ffffff", m.life);
+        drawFourPointStar(ctx, m.x, m.y, this.compact ? 2.5 : 3.6, this.time, starHex, m.life * (ink ? 0.72 : 1.0));
       }
     }
 
     renderSparklesOnTop(ctx) {
-      const [ar, ag, ab] = this.accentRgb;
+      const ink = this.isInkPaper();
+      const [ar, ag, ab] = ink ? [20, 22, 28] : this.accentRgb;
       const accentColor = `rgb(${ar},${ag},${ab})`;
       for (let i = this.sparkles.length - 1; i >= 0; i--) {
         const p = this.sparkles[i];
@@ -1191,7 +1187,7 @@
       }
       const now = performance.now();
       // Adaptive FPS pacing: 60fps during audio/cursor sparkles, silky 30fps ambient idle (cuts GPU/CPU in half!)
-      const activeMotion = this.audioPlaying || (now - this.lastInteractionAt < 1200) || this.sparkles.length > 0 || this.blinkQueue.length > 0;
+      const activeMotion = this.realActive || (now - this.lastInteractionAt < 1200) || this.sparkles.length > 0 || this.blinkQueue.length > 0;
       const minDeltaMs = activeMotion ? 16 : 33;
       if (now - this.lastRenderAt < minDeltaMs) {
         this._raf = requestAnimationFrame(() => this.loop());

@@ -32,8 +32,9 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION,
     COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
-    COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
-    COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED,
+    COREWEBVIEW2_PERMISSION_STATE_DENY,
+    COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+    COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED,
     COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BASIC, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE,
     COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
 };
@@ -143,6 +144,8 @@ pub enum UserEvent {
     TrayQuit,
     ExternalMediaUpdate(ExternalMediaSource),
     ExternalMediaRemove(String),
+    AudioSpectrum(crate::audio_viz::AudioSpectrumFrame),
+    BubbleAnimStep { seq: u64, w: i32, h: i32 },
     PruneMedia,
     Tick,
 }
@@ -298,6 +301,9 @@ pub struct BrowserApp {
     pub media_bubble_visible: bool,
     pub media_bubble_dismissed: bool,
     pub media_bubble_eq_open: bool,
+    pub media_bubble_compact: bool,
+    pub media_bubble_anim_seq: u64,
+    pub media_bubble_size: (i32, i32),
     pub web_apps: Vec<WebAppEntry>,
     pub cached_browsers: Vec<DetectedBrowser>,
     pub cached_extensions: Vec<DetectedExtension>,
@@ -427,6 +433,9 @@ impl BrowserApp {
             media_bubble_visible: false,
             media_bubble_dismissed: false,
             media_bubble_eq_open: false,
+            media_bubble_compact: false,
+            media_bubble_anim_seq: 0,
+            media_bubble_size: (448, 104),
             web_apps,
             cached_browsers: Vec::new(),
             cached_extensions: Vec::new(),
@@ -649,11 +658,14 @@ impl BrowserApp {
     }
 
     fn build_tab_cfg_json(&self) -> serde_json::Value {
+        let resolved_ui = state::resolve_ui_theme(&self.store.settings.ui_theme);
         json!({
             "stryxGoogleStyle": self.store.settings.stryx_google_style,
             "universalDarkMode": self.store.settings.universal_dark_mode,
             "darkModeWhitelist": self.store.settings.dark_mode_whitelist,
             "accent": self.store.settings.accent_color,
+            "uiTheme": self.store.settings.ui_theme,
+            "resolvedUiTheme": resolved_ui,
             "audioEq": self.store.settings.audio_eq,
         })
     }
@@ -815,15 +827,15 @@ impl BrowserApp {
     }
 
     pub fn apply_preferred_color_scheme_to(&self, wv: &WebView) {
-        let want_dark = self.store.settings.universal_dark_mode || self.store.settings.stryx_google_style;
+        let resolved_ui = state::resolve_ui_theme(&self.store.settings.ui_theme);
+        let scheme = if resolved_ui == "light" {
+            COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT
+        } else {
+            COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
+        };
         unsafe {
             if let Ok(wv13) = wv.webview().cast::<ICoreWebView2_13>() {
                 if let Ok(profile) = wv13.Profile() {
-                    let scheme = if want_dark {
-                        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
-                    } else {
-                        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO
-                    };
                     let _ = profile.SetPreferredColorScheme(scheme);
                 }
             }
@@ -1467,13 +1479,15 @@ impl BrowserApp {
         }
         let bubble_proxy = self.proxy.clone();
         let bubble_dir = self.store.data_dir.clone();
+        let resolved_ui = state::resolve_ui_theme(&self.store.settings.ui_theme);
+        let ((br, bg, bb), _, _) = state::ui_theme_palette_rgb(resolved_ui);
         let wv = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_bounds(make_rect(0.0, 0.0, 448.0, 104.0))
             .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(bubble_dir.clone(), req)
             })
-            .with_background_color((20, 21, 25, 255))
+            .with_background_color((br, bg, bb, 255))
             .with_url(&format!("{INTERNAL_ORIGIN}/media-bubble"))
             .with_ipc_handler(move |req| {
                 let _ = bubble_proxy.send_event(UserEvent::Ipc {
@@ -1736,12 +1750,18 @@ impl BrowserApp {
         let mode = self.panel_mode.as_deref().unwrap_or("menu");
 
         if mode == "context" || mode == "tab_context" || mode == "edit_context" || mode == "chrome_context" {
-            let pw = if mode == "edit_context" { 226.0 } else { 246.0 };
+            let pw = if mode == "edit_context" { 216.0 } else { 236.0 };
             let default_h = match mode {
-                "edit_context" => 176.0,
-                "chrome_context" => 210.0,
-                "tab_context" => 310.0,
-                _ => 320.0,
+                "edit_context" => 136.0,
+                "chrome_context" => 186.0,
+                "tab_context" => 286.0,
+                _ => {
+                    if self.context_data.as_ref().map(|c| c.is_newtab).unwrap_or(false) {
+                        228.0
+                    } else {
+                        290.0
+                    }
+                }
             };
             let ph = self.panel_height.unwrap_or(default_h).min((h - 46.0).max(120.0));
             let (cx, cy) = self
@@ -1756,7 +1776,7 @@ impl BrowserApp {
         }
 
         let (pw, default_h): (f64, f64) = match mode {
-            "menu" => (296.0, 680.0),
+            "menu" => (320.0, 560.0),
             "audio_mixer" => (340.0, 514.0),
             "siteinfo" => (336.0, 410.0),
             "shield" => (328.0, 340.0),
@@ -1946,6 +1966,46 @@ impl BrowserApp {
             self.position_and_show_popover();
         }
         self.last_z_key = z_key;
+        self.sync_audio_viz_active();
+    }
+
+    pub fn sync_audio_viz_active(&self) {
+        let win_shown = self.window.is_visible() && !self.window.is_minimized();
+        let has_visible_newtab = win_shown
+            && self.tabs.iter().any(|t| {
+                let shown = t.id == self.active_tab_id || self.split_tab_id == Some(t.id);
+                shown
+                    && t.url.starts_with(INTERNAL_ORIGIN)
+                    && t.url.contains("/newtab")
+                    && t.webview.is_some()
+            });
+        crate::audio_viz::set_active(has_visible_newtab);
+    }
+
+    pub fn push_audio_spectrum(&self, frame: &crate::audio_viz::AudioSpectrumFrame) {
+        if !self.window.is_visible() || self.window.is_minimized() {
+            return;
+        }
+        let mut js = String::with_capacity(240);
+        js.push_str("window.__stryxRealSpectrum && window.__stryxRealSpectrum([");
+        for (i, v) in frame.bands.iter().enumerate() {
+            if i > 0 {
+                js.push(',');
+            }
+            let _ = std::fmt::Write::write_fmt(&mut js, format_args!("{:.3}", v));
+        }
+        let _ = std::fmt::Write::write_fmt(
+            &mut js,
+            format_args!("],{:.3},{:.3},{:.3});", frame.bass, frame.mid, frame.high),
+        );
+        for tab in &self.tabs {
+            let shown = tab.id == self.active_tab_id || self.split_tab_id == Some(tab.id);
+            if shown && tab.url.starts_with(INTERNAL_ORIGIN) && tab.url.contains("/newtab") {
+                if let Some(wv) = &tab.webview {
+                    let _ = wv.evaluate_script(&js);
+                }
+            }
+        }
     }
 
     pub fn push_chrome_state(&self) {
@@ -3707,9 +3767,18 @@ impl BrowserApp {
         }
     }
 
-    pub fn position_media_bubble(&self) {
-        let bw = 448i32;
-        let bh = if self.media_bubble_eq_open { 178i32 } else { 104i32 };
+    fn bubble_target_size(&self) -> (i32, i32) {
+        if self.media_bubble_compact {
+            (68, 68)
+        } else if self.media_bubble_eq_open {
+            (448, 178)
+        } else {
+            (448, 104)
+        }
+    }
+
+    pub fn set_media_bubble_size(&mut self, bw: i32, bh: i32) {
+        self.media_bubble_size = (bw, bh);
         let scale = self.media_bubble_win.scale_factor().max(1.0);
         let pw = (bw as f64 * scale).round() as i32;
         let ph = (bh as f64 * scale).round() as i32;
@@ -3734,6 +3803,40 @@ impl BrowserApp {
         }
         self.media_bubble_win
             .set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
+    }
+
+    pub fn position_media_bubble(&mut self) {
+        let (bw, bh) = self.bubble_target_size();
+        self.set_media_bubble_size(bw, bh);
+    }
+
+    pub fn animate_media_bubble(&mut self) {
+        let (tw, th) = self.bubble_target_size();
+        if !self.media_bubble_visible {
+            self.set_media_bubble_size(tw, th);
+            return;
+        }
+        let (sw, sh) = self.media_bubble_size;
+        if (sw - tw).abs() < 2 && (sh - th).abs() < 2 {
+            self.set_media_bubble_size(tw, th);
+            return;
+        }
+        self.media_bubble_anim_seq = self.media_bubble_anim_seq.wrapping_add(1);
+        let seq = self.media_bubble_anim_seq;
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let steps = 10;
+            for i in 1..=steps {
+                std::thread::sleep(Duration::from_millis(16));
+                let t = i as f32 / steps as f32;
+                let e = 1.0 - (1.0 - t).powi(3);
+                let w = (sw as f32 + (tw - sw) as f32 * e).round() as i32;
+                let h = (sh as f32 + (th - sh) as f32 * e).round() as i32;
+                if proxy.send_event(UserEvent::BubbleAnimStep { seq, w, h }).is_err() {
+                    break;
+                }
+            }
+        });
     }
 
     pub fn sync_media_bubble_visibility(&mut self) {

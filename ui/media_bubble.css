@@ -17,12 +17,12 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 8px;
-  background: var(--bg-surface);
+  background: var(--bg-chrome);
   border: none;
   border-radius: 0;
   color: var(--text);
   overflow: hidden;
+  transition: padding 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
 }
 .mb-main-row {
   display: flex;
@@ -30,19 +30,43 @@ html, body {
   gap: 9px;
   width: 100%;
   min-width: 0;
-  padding-right: 12px;
+  padding-right: 30px;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .mb-btn.eq-on {
   border-color: rgba(var(--accent-rgb), 0.65);
   background: rgba(var(--accent-rgb), 0.18);
   color: var(--text-strong);
 }
+/* Smooth animated EQ drawer slide */
+.mb-eq-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mb-eq-wrap.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+}
 .mb-eq-drawer {
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 7px;
-  border-top: 1px solid var(--border);
+  padding-top: 0;
+  margin-top: 0;
+  border-top: 1px solid transparent;
+  transition: padding-top 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin-top 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+.mb-eq-wrap.open .mb-eq-drawer {
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top-color: var(--border);
 }
 .mb-eq-presets {
   display: flex;
@@ -214,12 +238,18 @@ html, body {
 .mb-btn svg { width: 14px; height: 14px; }
 .mb-btn.primary svg { width: 15px; height: 15px; }
 
-.mb-close {
+.mb-win-actions {
   position: absolute;
   top: 5px;
-  right: 7px;
-  width: 18px;
-  height: 18px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.mb-mini-btn,
+.mb-close {
+  width: 19px;
+  height: 19px;
   border-radius: 50%;
   color: var(--text-muted);
   font-size: 13px;
@@ -228,8 +258,130 @@ html, body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background 0.14s, color 0.14s;
 }
+.mb-mini-btn svg { width: 11px; height: 11px; display: block; }
+.mb-mini-btn:hover,
 .mb-close:hover { background: var(--hover-bg-strong); color: var(--text-strong); }
+
+/* Compact 68x68 Square Mode with smooth crossfade + scale */
+.mb-shell.compact {
+  padding: 0;
+  background: var(--bg-chrome);
+}
+.mb-shell.compact .mb-main-row,
+.mb-shell.compact .mb-eq-wrap {
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.mb-square {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--bg-chrome);
+  opacity: 0;
+  transform: scale(0.86);
+  pointer-events: none;
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mb-shell.compact .mb-square {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+.mb-sq-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mb-sq-badge {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(11, 12, 16, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  z-index: 2;
+}
+.mb-sq-badge img { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.mb-sq-eq {
+  position: absolute;
+  right: 5px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 10px;
+  padding: 2px 3.5px;
+  border-radius: 5px;
+  background: rgba(10, 11, 15, 0.72);
+  z-index: 2;
+}
+.mb-sq-eq span {
+  width: 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: #ffffff;
+}
+.mb-shell.playing .mb-sq-eq span { animation: eqBounce 0.85s ease-in-out infinite; }
+.mb-shell.playing .mb-sq-eq span:nth-child(2) { animation-delay: 0.16s; }
+.mb-shell.playing .mb-sq-eq span:nth-child(3) { animation-delay: 0.34s; }
+.mb-sq-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 14, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+  z-index: 4;
+}
+.mb-square:hover .mb-sq-overlay { opacity: 1; }
+.mb-sq-play {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #0b0c0e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s;
+}
+.mb-sq-play:hover { transform: scale(1.08); }
+.mb-sq-play svg { width: 13px; height: 13px; }
+.mb-sq-expand {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  background: rgba(15, 17, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.mb-sq-expand svg { width: 10px; height: 10px; }
 .mb-kind-pill {
   font-size: 8.6px;
   font-weight: 700;

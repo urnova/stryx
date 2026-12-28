@@ -35,7 +35,7 @@
         </button>
         <button class="sb-item" data-tab="search">
           <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></span>
-          <span>Recherche &amp; Sombre</span>
+          <span>Recherche &amp; Web</span>
         </button>
         <button class="sb-item" data-tab="privacy">
           <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6.5v5.3c0 5 3.4 8.8 8 10.2 4.6-1.4 8-5.2 8-10.2V6.5L12 3Z"/><path d="m9.2 12.2 2 2 3.8-4"/></svg></span>
@@ -480,29 +480,17 @@
         </div>
       </section>
 
-      <!-- SEARCH & UNIVERSAL DARK MODE -->
+      <!-- SEARCH & WEB APPEARANCE -->
       <section class="panel" id="panel-search">
-        <h2 class="sec-h">Recherche &amp; Mode sombre</h2>
-        <p class="sec-sub">Mode sombre natif WebView2 (<code>PreferredColorScheme: DARK</code>) + filtre intelligent sur les sites restants clairs.</p>
-        <div class="two-col">
-          <div class="col">
-            <div class="setting-card">
-              <div class="meta"><strong>Style STRYX sur les moteurs</strong><small>Google, DuckDuckGo, Bing, Brave, Ecosia et Startpage en mode sombre natif avec logo STRYX.</small></div>
-              <button class="toggle" role="switch" data-key="stryx_google_style"></button>
-            </div>
-            <div class="setting-card">
-              <div class="meta"><strong>Mode sombre universel intelligent</strong><small>Active le dark mode natif sur tout le web, et assombrit uniquement les sites encore clairs sans inverser les images ni les sites déjà sombres.</small></div>
-              <button class="toggle" role="switch" data-key="universal_dark_mode"></button>
-            </div>
-          </div>
-          <div class="col">
-            <div class="setting-card column-card">
-              <strong>Sites exclus du mode sombre</strong>
-              <small style="color:var(--text-muted);">Ajoutez ou retirez des sites aussi depuis le cadenas de la barre d'adresse.</small>
-              <div id="darkWhitelistBox" class="whitelist-box" style="margin-top:8px;"></div>
-              <button class="btn" id="clearDarkWlBtn" style="margin-top:8px;">Vider les exclusions</button>
-            </div>
-          </div>
+        <h2 class="sec-h">Recherche &amp; Apparence web</h2>
+        <p class="sec-sub">Les sites web et moteurs de recherche suivent automatiquement la couleur de votre thème STRYX (thème clair → pages claires, thème sombre / couleur sombre → pages sombres).</p>
+        <div class="setting-card wide-card">
+          <div class="meta"><strong>Style STRYX sur les moteurs</strong><small>Google, DuckDuckGo, Bing, Brave, Ecosia et Startpage adoptent la palette du thème sélectionné et le logo STRYX.</small></div>
+          <button class="toggle" role="switch" data-key="stryx_google_style"></button>
+        </div>
+        <div class="setting-card wide-card">
+          <div class="meta"><strong>Changer la couleur du thème</strong><small>Passez d'un thème clair à un thème sombre ou teinté dans Apparence &amp; Thèmes : tout le navigateur et les sites s'adaptent instantanément.</small></div>
+          <button class="btn" type="button" onclick="document.querySelector('[data-tab=themes]') && document.querySelector('[data-tab=themes]').click()">Ouvrir Apparence</button>
         </div>
       </section>
 

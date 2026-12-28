@@ -1519,13 +1519,14 @@ pub fn resolve_ui_theme(pref: &str) -> &'static str {
 
 /// Returns `(rgba_tuple, win32_bgr_colorref, is_dark_dwm_frame)`.
 pub fn ui_theme_palette_rgb(resolved: &str) -> ((u8, u8, u8), u32, bool) {
+    // Exact --bg-chrome RGB + Win32 COLORREF (0x00BBGGRR) so DWM, chrome, menus & media bubble match identically!
     match resolved {
-        "light" => ((242, 243, 245), 0x00F5F3F2, false),
-        "obsidian" => ((8, 9, 11), 0x000B0908, true),
-        "rose" => ((27, 17, 23), 0x0017111B, true),
-        "ocean" => ((16, 23, 32), 0x00201710, true),
-        "forest" => ((15, 23, 19), 0x0013170F, true),
-        "violet" => ((22, 16, 32), 0x00201016, true),
+        "light" => ((238, 240, 244), 0x00F4F0EE, false),
+        "obsidian" => ((10, 10, 12), 0x000C0A0A, true),
+        "rose" => ((33, 21, 29), 0x001D1521, true),
+        "ocean" => ((19, 28, 39), 0x00271C13, true),
+        "forest" => ((19, 30, 24), 0x00181E13, true),
+        "violet" => ((27, 21, 42), 0x002A151B, true),
         _ => ((20, 21, 25), 0x00191514, true),
     }
 }

@@ -47,15 +47,38 @@
         </button>
       </div>
 
-      <button class="mb-close" id="mbClose" title="Masquer la bulle">×</button>
+      <div class="mb-win-actions">
+        <button class="mb-mini-btn" id="mbCompact" title="Réduire en carré">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6"/></svg>
+        </button>
+        <button class="mb-close" id="mbClose" title="Masquer la bulle">×</button>
+      </div>
     </div>
 
-    <div class="mb-eq-drawer hidden" id="mbEqDrawer">
-      <div class="mb-eq-presets" id="mbEqPresets"></div>
-      <div class="mb-eq-bal">
-        <span>G</span>
-        <input type="range" id="mbEqBal" min="-1" max="1" step="0.05" value="0" title="Balance Gauche / Droite">
-        <span>D</span>
+    <!-- Compact 68x68 Square Mode -->
+    <div class="mb-square" id="mbSquare" title="Agrandir la bulle média">
+      <img class="mb-sq-art" id="mbSqArt" src="/assets/logo.svg" alt="">
+      <span class="mb-sq-badge hidden" id="mbSqBadge"><img id="mbSqSiteIcon" alt=""></span>
+      <div class="mb-sq-eq" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="mb-sq-overlay">
+        <button class="mb-sq-expand" id="mbExpand" title="Agrandir">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M21 3l-7 7M9 21H3v-6M3 21l7-7"/></svg>
+        </button>
+        <button class="mb-sq-play" id="mbSqPlay" title="Lecture / Pause">
+          <svg id="mbSqIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+          <svg id="mbSqIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mb-eq-wrap" id="mbEqWrap">
+      <div class="mb-eq-drawer" id="mbEqDrawer">
+        <div class="mb-eq-presets" id="mbEqPresets"></div>
+        <div class="mb-eq-bal">
+          <span>G</span>
+          <input type="range" id="mbEqBal" min="-1" max="1" step="0.05" value="0" title="Balance Gauche / Droite">
+          <span>D</span>
+        </div>
       </div>
     </div>
   </div>

@@ -229,7 +229,15 @@
     mediaDock.classList.toggle("hidden", !show);
     stage.setAudioPlaying(!!(activeMedia && activeMedia.playing));
     syncAudio();
-    if (!show) return;
+    if (activeMedia && activeMedia.audioEq) {
+      settings.audio_eq = { ...currentAudioEq(), ...activeMedia.audioEq };
+    }
+    if (!show) {
+      mdEqOpen = false;
+      if (mdEqWrap) mdEqWrap.classList.remove("open");
+      return;
+    }
+    renderMdEqDrawer();
     mediaDock.classList.toggle("playing", !!activeMedia.playing);
     mdIconPause.classList.toggle("hidden", !activeMedia.playing);
     mdIconPlay.classList.toggle("hidden", !!activeMedia.playing);
@@ -258,6 +266,7 @@
     const wizOpen = document.body.classList.contains("wizard-open");
     const isChar = theme.startsWith("anime-") || (stage.charConfigs[theme] && stage.charConfigs[theme].mode === 0.0);
     const isPhoto = !isChar && (theme.startsWith("cosmos-") || theme.startsWith("scene-") || theme === "custom" || theme.startsWith("user-"));
+    const isPaper = document.documentElement.dataset.uiTheme === "light" && isChar;
     document.body.className = `theme-${theme}${isChar ? " is-character-theme" : ""}${isPhoto ? " is-photo-theme" : ""}${animationsPaused ? " paused" : ""}${wizOpen ? " wizard-open" : ""}`;
     const themeKey = `${theme}|${settings.custom_wallpaper_path || ""}|${settings.custom_wallpaper_closed_path || ""}|${settings.custom_animated}`;
     if (force || themeKey !== lastAppliedThemeKey) {
@@ -268,6 +277,7 @@
         shootingStars: !!settings.shooting_stars,
         homeBlink: !!settings.home_blink,
         cursorSparkles: !!settings.cursor_sparkles,
+        paperMode: isPaper,
         paused: animationsPaused
       });
       syncCustomMedia();
@@ -277,6 +287,7 @@
         shootingStars: !!settings.shooting_stars,
         homeBlink: !!settings.home_blink,
         cursorSparkles: !!settings.cursor_sparkles,
+        paperMode: isPaper,
         paused: animationsPaused
       });
     }
@@ -549,9 +560,101 @@
   document.getElementById("mdPlay").addEventListener("click", () => send("media_control", { action: "play_pause", tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
   document.getElementById("mdNext").addEventListener("click", () => send("media_control", { action: "next", tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
   const mdEq = document.getElementById("mdEq");
-  if (mdEq) mdEq.addEventListener("click", () => send("toggle_panel", { mode: "audio_mixer" }));
+  const mdEqWrap = document.getElementById("mdEqWrap");
+  const mdEqToggle = document.getElementById("mdEqToggle");
+  const mdEqReset = document.getElementById("mdEqReset");
+  const mdEqPresets = document.getElementById("mdEqPresets");
+  const mdEqBands = document.getElementById("mdEqBands");
+  const mdEqBal = document.getElementById("mdEqBal");
+  const mdEqGain = document.getElementById("mdEqGain");
+  const mdEqGainVal = document.getElementById("mdEqGainVal");
+  let mdEqOpen = false;
+  const EQ_PRESET_LIST = [
+    ["flat", "Plat"], ["hiphop", "Hip-Hop"], ["bass", "Basses"],
+    ["rock", "Rock"], ["electronic", "Électro"], ["vocal", "Voix"], ["night", "Nuit"]
+  ];
+  const EQ_HZ = ["60Hz", "230Hz", "910Hz", "3.6k", "14k"];
+  function currentAudioEq() {
+    return settings.audio_eq || { enabled: false, preset: "flat", balance: 0, gain: 1.0, bands: [0, 0, 0, 0, 0] };
+  }
+  function renderMdEqDrawer() {
+    if (!mdEqWrap) return;
+    const eq = currentAudioEq();
+    mdEq.classList.toggle("eq-on", mdEqOpen || !!eq.enabled);
+    mdEqWrap.classList.toggle("open", mdEqOpen);
+    mdEqToggle.classList.toggle("on", !!eq.enabled);
+    mdEqPresets.innerHTML = "";
+    for (const [id, lbl] of EQ_PRESET_LIST) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "md-eq-chip" + ((eq.preset || "flat") === id ? " active" : "");
+      b.textContent = lbl;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        settings.audio_eq = { ...eq, preset: id, enabled: id !== "flat" };
+        send("set_audio_eq", { preset: id, enabled: id !== "flat" });
+      });
+      mdEqPresets.appendChild(b);
+    }
+    const bands = Array.isArray(eq.bands) && eq.bands.length === 5 ? eq.bands : [0, 0, 0, 0, 0];
+    mdEqBands.innerHTML = "";
+    EQ_HZ.forEach((hz, i) => {
+      const col = document.createElement("div");
+      col.className = "md-eq-band";
+      const val = document.createElement("small");
+      val.textContent = `${bands[i] > 0 ? "+" : ""}${Math.round(bands[i] * 2) / 2}`;
+      const sl = document.createElement("input");
+      sl.type = "range"; sl.min = "-12"; sl.max = "12"; sl.step = "0.5"; sl.value = String(bands[i]);
+      sl.addEventListener("input", (e) => {
+        e.stopPropagation();
+        const nextBands = bands.slice();
+        nextBands[i] = Number(sl.value);
+        val.textContent = `${nextBands[i] > 0 ? "+" : ""}${nextBands[i]}`;
+        settings.audio_eq = { ...eq, enabled: true, preset: "custom", bands: nextBands };
+        mdEqToggle.classList.add("on");
+        send("set_audio_eq", { bands: nextBands, enabled: true });
+      });
+      const lbl = document.createElement("span");
+      lbl.textContent = hz;
+      col.appendChild(val); col.appendChild(sl); col.appendChild(lbl);
+      mdEqBands.appendChild(col);
+    });
+    mdEqBal.value = String(eq.balance || 0);
+    const gv = typeof eq.gain === "number" ? eq.gain : 1.0;
+    mdEqGain.value = String(gv);
+    mdEqGainVal.textContent = `${Math.round(gv * 100)}%`;
+  }
+  if (mdEq) {
+    mdEq.addEventListener("click", (e) => {
+      e.stopPropagation();
+      mdEqOpen = !mdEqOpen;
+      renderMdEqDrawer();
+    });
+    mdEqToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const eq = currentAudioEq();
+      send("set_audio_eq", { enabled: !eq.enabled });
+    });
+    mdEqReset.addEventListener("click", (e) => {
+      e.stopPropagation();
+      send("set_audio_eq", { reset: true });
+    });
+    mdEqBal.addEventListener("input", (e) => {
+      e.stopPropagation();
+      send("set_audio_eq", { balance: Number(mdEqBal.value), enabled: true });
+    });
+    mdEqGain.addEventListener("input", (e) => {
+      e.stopPropagation();
+      const g = Number(mdEqGain.value);
+      mdEqGainVal.textContent = `${Math.round(g * 100)}%`;
+      send("set_audio_eq", { gain: g, enabled: true });
+    });
+  }
   window.__stryxAudioBands = function (bass, mid, high) {
     stage.setAudioBands(bass, mid, high);
+  };
+  window.__stryxRealSpectrum = function (bands, bass, mid, high) {
+    stage.setRealSpectrum(bands, bass, mid, high);
   };
   document.getElementById("mdSrcPrev").addEventListener("click", () => send("media_select_source", { delta: -1 }));
   document.getElementById("mdSrcNext").addEventListener("click", () => send("media_select_source", { delta: 1 }));
@@ -609,6 +712,7 @@
     renderEngineMenu();
     renderShortcuts();
     renderMediaDock();
+    renderMdEqDrawer();
     renderWizard();
   }
 

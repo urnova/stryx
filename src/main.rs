@@ -2,6 +2,7 @@
 #![recursion_limit = "256"]
 
 mod adblock;
+mod audio_viz;
 mod browser_import;
 mod jumplist;
 mod media_hub;
@@ -194,6 +195,8 @@ fn main() {
         app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), true, true);
     }
     jumplist::update_jump_list(&app.store.closed_history);
+    audio_viz::start_wasapi_visualizer(proxy.clone());
+    app.sync_audio_viz_active();
 
     // Background ticker for tab sleeping & silent startup update check
     let ticker_proxy = proxy.clone();
@@ -257,7 +260,9 @@ fn main() {
                             app.close_ext_popup();
                             app.window.set_visible(false);
                             app.sync_media_bubble_visibility();
+                            app.sync_audio_viz_active();
                         } else {
+                            audio_viz::set_active(false);
                             app.flush_dirty_state(true);
                             app.persist_session();
                             app.cleanup_incognito();
@@ -283,6 +288,7 @@ fn main() {
                     }
                     WindowEvent::Resized(new_size) => {
                         app.sync_media_bubble_visibility();
+                        app.sync_audio_viz_active();
                         if app.window.is_minimized() {
                             app.close_panel();
                             app.close_ext_popup();
@@ -407,6 +413,7 @@ fn main() {
                     }
                     app.push_chrome_state();
                     app.session_dirty = true;
+                    app.sync_audio_viz_active();
                 }
                 UserEvent::PageLoaded { tab_id } => {
                     app.reveal_tab(tab_id);
@@ -511,6 +518,7 @@ fn main() {
                     app.window.set_minimized(false);
                     app.window.set_focus();
                     app.sync_media_bubble_visibility();
+                    app.sync_audio_viz_active();
                 }
                 UserEvent::TrayNewTab => {
                     app.window.set_visible(true);
@@ -534,6 +542,14 @@ fn main() {
                 }
                 UserEvent::ExternalMediaRemove(source_id) => {
                     app.remove_external_media(&source_id);
+                }
+                UserEvent::AudioSpectrum(frame) => {
+                    app.push_audio_spectrum(&frame);
+                }
+                UserEvent::BubbleAnimStep { seq, w, h } => {
+                    if seq == app.media_bubble_anim_seq {
+                        app.set_media_bubble_size(w, h);
+                    }
                 }
                 UserEvent::PruneMedia => {
                     app.refresh_tab_audio_states();
@@ -1142,12 +1158,24 @@ fn handle_ipc(
         "dismiss_media_bubble" => {
             app.media_bubble_dismissed = true;
             app.media_bubble_eq_open = false;
+            app.media_bubble_compact = false;
             app.sync_media_bubble_visibility();
         }
         "toggle_bubble_eq" => {
             let open = val.get("open").and_then(|v| v.as_bool()).unwrap_or(!app.media_bubble_eq_open);
             app.media_bubble_eq_open = open;
-            app.position_media_bubble();
+            if open {
+                app.media_bubble_compact = false;
+            }
+            app.animate_media_bubble();
+        }
+        "toggle_bubble_compact" => {
+            let compact = val.get("compact").and_then(|v| v.as_bool()).unwrap_or(!app.media_bubble_compact);
+            app.media_bubble_compact = compact;
+            if compact {
+                app.media_bubble_eq_open = false;
+            }
+            app.animate_media_bubble();
         }
         "install_current_site_as_app" => {
             app.close_panel();
@@ -1295,6 +1323,7 @@ fn handle_ipc(
                     apply_win11_popup_style(&app.side_panel_win, bgr, dark_dwm);
                     apply_win11_popup_style(&app.ext_popup_win, bgr, dark_dwm);
                     apply_bubble_window_style(&app.media_bubble_win, bgr, dark_dwm);
+                    app.apply_preferred_color_scheme_all();
                     app.broadcast_media_state();
                 }
                 if app.store.settings.universal_dark_mode != prev_dark
@@ -2151,6 +2180,7 @@ fn run_web_app_window(
         HubPeerUpdate(media_hub::ExternalMediaSource),
         HubPeerRemove(String),
         HubHeartbeat,
+        BubbleAnimStep { seq: u64, w: i32, h: i32 },
         TrayShow,
         TrayToggleMedia,
         TrayQuit,
@@ -2173,6 +2203,9 @@ fn run_web_app_window(
         bubble_visible: bool,
         bubble_dismissed: bool,
         bubble_eq_open: bool,
+        bubble_compact: bool,
+        bubble_anim_seq: u64,
+        bubble_size: (i32, i32),
     }
 
     fn hub_entries(ctx: &HubCtx) -> Vec<media_hub::ExternalMediaSource> {
@@ -2228,9 +2261,17 @@ fn run_web_app_window(
         ));
     }
 
-    fn pos_bubble(bw: &tao::window::Window, bwv: &wry::WebView, eq_open: bool) {
-        let w = 448i32;
-        let h = if eq_open { 178i32 } else { 104i32 };
+    fn target_bubble_size(eq_open: bool, compact: bool) -> (i32, i32) {
+        if compact {
+            (68, 68)
+        } else if eq_open {
+            (448, 178)
+        } else {
+            (448, 104)
+        }
+    }
+
+    fn apply_bubble_size(bw: &tao::window::Window, bwv: &wry::WebView, w: i32, h: i32) {
         let scale = bw.scale_factor().max(1.0);
         let pw = (w as f64 * scale).round() as i32;
         let ph = (h as f64 * scale).round() as i32;
@@ -2252,6 +2293,42 @@ fn run_web_app_window(
         let _ = bw.set_inner_size(LogicalSize::new(w as f64, h as f64));
         let _ = bwv.set_bounds(tabs::make_rect(0.0, 0.0, w as f64, h as f64));
         bw.set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
+    }
+
+    fn pos_bubble(bw: &tao::window::Window, bwv: &wry::WebView, eq_open: bool, compact: bool) {
+        let (w, h) = target_bubble_size(eq_open, compact);
+        apply_bubble_size(bw, bwv, w, h);
+    }
+
+    fn animate_webapp_bubble(
+        ctx: &mut HubCtx,
+        bw: &tao::window::Window,
+        bwv: &wry::WebView,
+        proxy: &tao::event_loop::EventLoopProxy<AppEv>,
+    ) {
+        let (tw, th) = target_bubble_size(ctx.bubble_eq_open, ctx.bubble_compact);
+        if !ctx.bubble_visible {
+            ctx.bubble_size = (tw, th);
+            apply_bubble_size(bw, bwv, tw, th);
+            return;
+        }
+        let (sw, sh) = ctx.bubble_size;
+        ctx.bubble_anim_seq = ctx.bubble_anim_seq.wrapping_add(1);
+        let seq = ctx.bubble_anim_seq;
+        let p = proxy.clone();
+        std::thread::spawn(move || {
+            let steps = 10;
+            for i in 1..=steps {
+                std::thread::sleep(Duration::from_millis(16));
+                let t = i as f32 / steps as f32;
+                let e = 1.0 - (1.0 - t).powi(3);
+                let w = (sw as f32 + (tw - sw) as f32 * e).round() as i32;
+                let h = (sh as f32 + (th - sh) as f32 * e).round() as i32;
+                if p.send_event(AppEv::BubbleAnimStep { seq, w, h }).is_err() {
+                    break;
+                }
+            }
+        });
     }
 
     fn sync_hub(
@@ -2323,7 +2400,7 @@ fn run_web_app_window(
         let want_show = ctx.bubble_enabled && has_hidden_playing && !ctx.bubble_dismissed;
         if want_show {
             if !ctx.bubble_visible {
-                pos_bubble(bwin, bwv, ctx.bubble_eq_open);
+                pos_bubble(bwin, bwv, ctx.bubble_eq_open, ctx.bubble_compact);
                 bwin.set_visible(true);
                 ctx.bubble_visible = true;
             }
@@ -2556,6 +2633,9 @@ fn run_web_app_window(
         bubble_visible: false,
         bubble_dismissed: false,
         bubble_eq_open: false,
+        bubble_compact: false,
+        bubble_anim_seq: 0,
+        bubble_size: (448, 104),
     };
 
     let handle_close = move |ctx: &mut HubCtx,
@@ -2682,6 +2762,12 @@ fn run_web_app_window(
             Event::UserEvent(AppEv::HubHeartbeat) => {
                 sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
             }
+            Event::UserEvent(AppEv::BubbleAnimStep { seq, w, h }) => {
+                if seq == ctx.bubble_anim_seq {
+                    ctx.bubble_size = (w, h);
+                    apply_bubble_size(&bubble_win, &bubble_wv, w, h);
+                }
+            }
             Event::UserEvent(AppEv::RemoteCmd { action, volume }) => {
                 if action == "focus" {
                     tray::remove_webapp_tray();
@@ -2745,7 +2831,18 @@ fn run_web_app_window(
                     Some("toggle_bubble_eq") => {
                         let open = val.get("open").and_then(|v| v.as_bool()).unwrap_or(!ctx.bubble_eq_open);
                         ctx.bubble_eq_open = open;
-                        pos_bubble(&bubble_win, &bubble_wv, ctx.bubble_eq_open);
+                        if open {
+                            ctx.bubble_compact = false;
+                        }
+                        animate_webapp_bubble(&mut ctx, &bubble_win, &bubble_wv, &proxy);
+                    }
+                    Some("toggle_bubble_compact") => {
+                        let compact = val.get("compact").and_then(|v| v.as_bool()).unwrap_or(!ctx.bubble_compact);
+                        ctx.bubble_compact = compact;
+                        if compact {
+                            ctx.bubble_eq_open = false;
+                        }
+                        animate_webapp_bubble(&mut ctx, &bubble_win, &bubble_wv, &proxy);
                     }
                     Some("set_audio_eq") => {
                         if let Some(preset) = val.get("preset").and_then(|v| v.as_str()) {
@@ -2760,6 +2857,25 @@ fn run_web_app_window(
                         }
                         if let Some(bal) = val.get("balance").and_then(|v| v.as_f64()) {
                             ctx.audio_eq.balance = bal;
+                        }
+                        if let Some(g) = val.get("gain").and_then(|v| v.as_f64()) {
+                            ctx.audio_eq.gain = g;
+                        }
+                        if let Some(arr) = val.get("bands").and_then(|v| v.as_array()) {
+                            if arr.len() == 5 {
+                                for (i, item) in arr.iter().enumerate() {
+                                    if let Some(n) = item.as_f64() {
+                                        ctx.audio_eq.bands[i] = n;
+                                    }
+                                }
+                                if val.get("preset").is_none() {
+                                    ctx.audio_eq.preset = "custom".into();
+                                }
+                                ctx.audio_eq.enabled = true;
+                            }
+                        }
+                        if val.get("reset").and_then(|v| v.as_bool()).unwrap_or(false) {
+                            ctx.audio_eq = state::AudioEqSettings::default();
                         }
                         ctx.audio_eq.normalize();
                         // Apply live to WebApp content WebView immediately!
@@ -2781,6 +2897,7 @@ fn run_web_app_window(
                     Some("dismiss_media_bubble") => {
                         ctx.bubble_dismissed = true;
                         ctx.bubble_eq_open = false;
+                        ctx.bubble_compact = false;
                         bubble_win.set_visible(false);
                         ctx.bubble_visible = false;
                     }

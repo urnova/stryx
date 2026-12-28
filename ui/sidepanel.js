@@ -95,7 +95,15 @@
     fwd: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`,
     ext_open: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>`,
     imp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`,
-    bolt: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 10-12h-8l1-8Z"/></svg>`
+    bolt: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 10-12h-8l1-8Z"/></svg>`,
+    vtabs: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1.5M5.5 11.5h1.5"/></svg>`,
+    bmbar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.5 6.5h2M10.5 6.5h2"/></svg>`,
+    sidebar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>`,
+    camera: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>`,
+    qr: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>`,
+    translate: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h9M8.5 3v2M6 5c0 4 2.5 7 6 8.5M11 5c-.5 3.5-2.8 6.8-6.5 9M14 20l4-10 4 10M15.3 17h5.4"/></svg>`,
+    pip: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>`,
+    install: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 8v5m0 0-2.5-2.5M12 13l2.5-2.5M8 21h8"/></svg>`
   };
 
   function faviconBadge(url) {
@@ -124,45 +132,66 @@
     }
     footEl.classList.remove("hidden");
     for (const def of buttons) {
-      const btn = el("button", "sp-foot-btn", def.label);
+      const btn = el("button", "sp-foot-btn" + (def.primary ? " primary" : ""));
+      if (def.icon) {
+        const ic = el("span", "");
+        ic.style.display = "inline-flex";
+        ic.innerHTML = def.icon;
+        btn.appendChild(ic);
+      }
+      btn.appendChild(document.createTextNode(def.label));
       btn.addEventListener("click", def.onClick);
       footEl.appendChild(btn);
     }
   }
 
+  function measureNaturalHeight(mode) {
+    const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
+    const headH = isCtx ? 0 : head.offsetHeight;
+    const footH = footEl.classList.contains("hidden") ? 0 : footEl.offsetHeight;
+    // Measure actual children span instead of bodyEl.scrollHeight (which flex:1 stretches to old window height!)
+    const cs = getComputedStyle(bodyEl);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const gap = parseFloat(cs.rowGap || cs.gap) || 0;
+    const kids = Array.from(bodyEl.children);
+    let contentH = 0;
+    for (let i = 0; i < kids.length; i++) {
+      const k = kids[i];
+      const ks = getComputedStyle(k);
+      if (ks.display === "none") continue;
+      const mt = parseFloat(ks.marginTop) || 0;
+      const mb = parseFloat(ks.marginBottom) || 0;
+      contentH += k.offsetHeight + mt + mb + (i > 0 ? gap : 0);
+    }
+    return headH + padY + contentH + footH + (isCtx ? 2 : 4);
+  }
+
   function reportExactHeight(mode, forceReveal) {
     requestAnimationFrame(() => {
-      const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
-      const headH = isCtx ? 0 : head.offsetHeight;
-      const footH = footEl.classList.contains("hidden") ? 0 : footEl.offsetHeight;
-      // Measure natural content height so popovers NEVER leave empty dead space
-      const natural = headH + bodyEl.scrollHeight + footH + 6;
+      const natural = measureNaturalHeight(mode);
       const capped = mode === "history" || mode === "bookmarks" || mode === "tabs"
         ? Math.min(Math.max(natural, 180), 470)
         : mode === "menu"
-          ? Math.min(Math.max(natural, 180), 710)
+          ? Math.min(Math.max(natural, 220), 625)
           : mode === "audio_mixer"
             ? Math.min(Math.max(natural, 420), 560)
             : mode === "notes"
               ? 360
               : mode === "qrcode"
                 ? 344
-                : Math.min(Math.max(natural, 76), 560);
+                : Math.min(Math.max(natural, 60), 560);
       const nextH = Math.ceil(capped);
-      if (!forceReveal && Math.abs(nextH - lastReportedH) < 4) return;
+      if (!forceReveal && Math.abs(nextH - lastReportedH) < 3) return;
       lastReportedH = nextH;
       send("resize_popover", { height: nextH, reveal: !!forceReveal });
     });
     if (forceReveal) {
       setTimeout(() => {
         if (lastMode !== mode) return;
-        const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
-        const headH = isCtx ? 0 : head.offsetHeight;
-        const footH = footEl.classList.contains("hidden") ? 0 : footEl.offsetHeight;
-        const natural = headH + bodyEl.scrollHeight + footH + 6;
-        const maxCap = mode === "menu" ? 710 : 560;
-        const nextH = Math.ceil(Math.min(Math.max(natural, 76), maxCap));
-        if (Math.abs(nextH - lastReportedH) >= 4) {
+        const natural = measureNaturalHeight(mode);
+        const maxCap = mode === "menu" ? 625 : 560;
+        const nextH = Math.ceil(Math.min(Math.max(natural, 60), maxCap));
+        if (Math.abs(nextH - lastReportedH) >= 3) {
           lastReportedH = nextH;
           send("resize_popover", { height: nextH, reveal: true });
         }
@@ -215,13 +244,56 @@
 
     if (mode === "menu") {
       titleEl.textContent = "STRYX";
-      bodyEl.appendChild(menuBtn(IC.plus, "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
-      bodyEl.appendChild(menuBtn(IC.incog, "Nouvel onglet privé", "Ctrl+Shift+N", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
-      bodyEl.appendChild(menuBtn(IC.reopen, "Rouvrir onglet fermé", "Ctrl+Shift+T", () => { send("reopen_closed_tab"); send("close_panel"); }));
-      bodyEl.appendChild(el("div", "sp-sep"));
-      // Edge-style inline Zoom control
+      const verChip = el("span", "sp-ver-chip", `v${state.version || "0.9.3"}`);
+      headActs.appendChild(verChip);
+
+      const quickTile = (icSvg, label, title, onClick) => {
+        const b = el("button", "sp-quick-tile");
+        b.title = title;
+        const ic = el("span", "");
+        ic.innerHTML = icSvg;
+        b.appendChild(ic);
+        b.appendChild(el("span", "", label));
+        b.addEventListener("click", onClick);
+        return b;
+      };
+      const gridTile = (icSvg, label, title, onClick) => {
+        const b = el("button", "sp-grid-tile");
+        if (title) b.title = title;
+        const ic = el("span", "gt-ic");
+        ic.innerHTML = icSvg;
+        b.appendChild(ic);
+        b.appendChild(el("span", "gt-lbl", label));
+        b.addEventListener("click", onClick);
+        return b;
+      };
+      const toggleRow = (icSvg, label, isOn, kbd, onClick) => {
+        const b = el("button", "sp-menu-toggle-row");
+        if (kbd) b.title = `${label} (${kbd})`;
+        const left = el("span", "left");
+        const ic = el("span", "ic");
+        ic.innerHTML = icSvg;
+        left.appendChild(ic);
+        left.appendChild(el("span", "", label));
+        b.appendChild(left);
+        const pill = el("span", "sp-state-pill" + (isOn ? " on" : ""), isOn ? "ON" : "OFF");
+        b.appendChild(pill);
+        b.addEventListener("click", onClick);
+        return b;
+      };
+
+      // 1) Top 4-tile Quick Action Bar
+      const qStrip = el("div", "sp-quick-strip");
+      qStrip.appendChild(quickTile(IC.plus, "Onglet", "Nouvel onglet (Ctrl+T)", () => send("new_tab", { url: "stryx://newtab" })));
+      qStrip.appendChild(quickTile(IC.incog, "Privé", "Nouvel onglet privé (Ctrl+Shift+N)", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
+      qStrip.appendChild(quickTile(IC.reopen, "Rouvrir", "Rouvrir onglet fermé (Ctrl+Shift+T)", () => { send("reopen_closed_tab"); send("close_panel"); }));
+      qStrip.appendChild(quickTile(IC.qr, "QR Code", "Partager la page (QR Code)", () => send("toggle_panel", { mode: "qrcode" })));
+      bodyEl.appendChild(qStrip);
+
+      // 2) Inline Zoom + Screenshot button
       const zRow = el("div", "sp-zoom-row");
-      zRow.appendChild(el("span", "", "Zoom"));
+      const zLeft = el("div", "sp-zoom-left");
+      zLeft.appendChild(el("span", "", "Zoom"));
       const zCtrls = el("div", "sp-zoom-ctrls");
       const zOut = el("button", "sp-zoom-btn", "−");
       zOut.addEventListener("click", () => send("zoom_out"));
@@ -231,37 +303,53 @@
       const zIn = el("button", "sp-zoom-btn", "+");
       zIn.addEventListener("click", () => send("zoom_in"));
       zCtrls.appendChild(zOut); zCtrls.appendChild(zVal); zCtrls.appendChild(zIn);
-      zRow.appendChild(zCtrls);
+      zLeft.appendChild(zCtrls);
+      zRow.appendChild(zLeft);
+      const capBtn = el("button", "sp-zoom-cap");
+      capBtn.title = "Capture d'écran PNG (Ctrl+Shift+S)";
+      capBtn.innerHTML = `${IC.camera}<span>Capture</span>`;
+      capBtn.addEventListener("click", () => send("capture_screenshot"));
+      zRow.appendChild(capBtn);
       bodyEl.appendChild(zRow);
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.star, "Favoris", "", () => send("toggle_panel", { mode: "bookmarks" })));
-      bodyEl.appendChild(menuBtn(IC.hist, "Historique", "Ctrl+H", () => send("toggle_panel", { mode: "history" })));
-      bodyEl.appendChild(menuBtn(IC.dl, "Téléchargements", "Ctrl+J", () => send("toggle_panel", { mode: "downloads" })));
-      bodyEl.appendChild(menuBtn(IC.book, "Liste de lecture", "", () => send("toggle_panel", { mode: "reading" })));
-      bodyEl.appendChild(menuBtn(IC.note, "Notes rapides", "", () => send("toggle_panel", { mode: "notes" })));
+
+      // 3) Compact 2-column Panels Grid
+      const pGrid = el("div", "sp-menu-grid");
+      pGrid.appendChild(gridTile(IC.star, "Favoris", "Ouvrir les favoris", () => send("toggle_panel", { mode: "bookmarks" })));
+      pGrid.appendChild(gridTile(IC.hist, "Historique", "Historique (Ctrl+H)", () => send("toggle_panel", { mode: "history" })));
+      pGrid.appendChild(gridTile(IC.dl, "Téléchargements", "Téléchargements (Ctrl+J)", () => send("toggle_panel", { mode: "downloads" })));
+      pGrid.appendChild(gridTile(IC.book, "Lecture", "Liste de lecture", () => send("toggle_panel", { mode: "reading" })));
+      pGrid.appendChild(gridTile(IC.note, "Notes", "Notes rapides", () => send("toggle_panel", { mode: "notes" })));
+      pGrid.appendChild(gridTile(IC.ext, "Extensions", "Gérer les extensions", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })));
+      bodyEl.appendChild(pGrid);
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.ext, "Extensions", "", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })));
-      bodyEl.appendChild(menuBtn(s.universal_dark_mode ? IC.sun : IC.moon, s.universal_dark_mode ? "Désactiver mode sombre" : "Activer mode sombre", "", () => {
-        send("update_settings", { patch: { universal_dark_mode: !s.universal_dark_mode } });
-      }));
-      bodyEl.appendChild(menuBtn(IC.split, "Vue partagée", "", () => send("toggle_split_view")));
-      bodyEl.appendChild(menuBtn(IC.ext, s.vertical_tabs ? "Onglets horizontaux" : "Onglets verticaux", "Ctrl+Shift+V", () => send("toggle_vertical_tabs")));
-      bodyEl.appendChild(menuBtn(IC.star, s.bookmarks_bar_mode && s.bookmarks_bar_mode !== "never" ? "Masquer barre favoris" : "Afficher barre favoris", "Ctrl+Shift+B", () => send("toggle_bookmarks_bar")));
-      bodyEl.appendChild(menuBtn(IC.code, s.sidebar_dock_enabled ? "Masquer barre latérale" : "Afficher barre latérale", "", () => send("toggle_sidebar_dock")));
+
+      // 4) Layout & Display Toggles (distinct crisp SVG icons!)
+      bodyEl.appendChild(el("div", "sp-menu-section-lbl", "Affichage"));
+      bodyEl.appendChild(toggleRow(IC.vtabs, "Onglets verticaux", !!s.vertical_tabs, "Ctrl+Shift+V", () => send("toggle_vertical_tabs")));
+      const bmOn = !!(s.bookmarks_bar_mode && s.bookmarks_bar_mode !== "never");
+      bodyEl.appendChild(toggleRow(IC.bmbar, "Barre des favoris", bmOn, "Ctrl+Shift+B", () => send("toggle_bookmarks_bar")));
+      bodyEl.appendChild(toggleRow(IC.sidebar, "Barre latérale", !!s.sidebar_dock_enabled, "", () => send("toggle_sidebar_dock")));
+      bodyEl.appendChild(toggleRow(IC.split, "Vue partagée", !!state.splitTabId, "", () => send("toggle_split_view")));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.imp, "Installer comme appli", "", () => send("install_current_site_as_app")));
-      bodyEl.appendChild(menuBtn(IC.spark, "Traduire cette page", "", () => send("trigger_translate_page")));
-      bodyEl.appendChild(menuBtn(SVG_SEARCH, "Rechercher dans la page", "Ctrl+F", () => send("open_find_in_page")));
-      bodyEl.appendChild(menuBtn(IC.copy, "Capture d'écran (PNG)", "Ctrl+Shift+S", () => send("capture_screenshot")));
-      bodyEl.appendChild(menuBtn(IC.vol, "Picture-in-Picture", "", () => send("toggle_pip")));
-      bodyEl.appendChild(menuBtn(IC.ext_open, "Partager (QR Code)", "", () => send("toggle_panel", { mode: "qrcode" })));
-      bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.print, "Imprimer", "Ctrl+P", () => send("print_page")));
-      bodyEl.appendChild(menuBtn(IC.cmd, "Commande rapide", "Ctrl+K", () => send("toggle_panel", { mode: "commands" })));
-      bodyEl.appendChild(menuBtn(IC.code, "Outils développeur", "F12", () => send("toggle_devtools")));
-      bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.9.2"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
-      bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+
+      // 5) Compact 2-column Page Tools Grid
+      bodyEl.appendChild(el("div", "sp-menu-section-lbl", "Outils"));
+      const tGrid = el("div", "sp-menu-grid");
+      tGrid.appendChild(gridTile(IC.translate, "Traduire", "Traduire la page", () => send("trigger_translate_page")));
+      tGrid.appendChild(gridTile(IC.install, "Installer appli", "Installer le site comme WebApp", () => send("install_current_site_as_app")));
+      tGrid.appendChild(gridTile(SVG_SEARCH, "Rechercher", "Rechercher (Ctrl+F)", () => send("open_find_in_page")));
+      tGrid.appendChild(gridTile(IC.pip, "PiP", "Picture-in-Picture", () => send("toggle_pip")));
+      tGrid.appendChild(gridTile(IC.print, "Imprimer", "Imprimer (Ctrl+P)", () => send("print_page")));
+      tGrid.appendChild(gridTile(IC.cmd, "Commande", "Commande rapide (Ctrl+K)", () => send("toggle_panel", { mode: "commands" })));
+      tGrid.appendChild(gridTile(IC.code, "DevTools", "Outils développeur (F12)", () => send("toggle_devtools")));
+      tGrid.appendChild(gridTile(IC.sync, "Mises à jour", `STRYX v${state.version || "0.9.3"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(tGrid);
+
+      // 6) Highlighted Settings Footer Action
+      setFooter([
+        { label: "Paramètres", icon: IC.gear, primary: true, onClick: () => send("new_or_focus_internal", { url: "stryx://settings" }) }
+      ]);
       reportExactHeight(mode);
       return;
     }
@@ -472,14 +560,6 @@
         bSh.addEventListener("click", () => send("toggle_adblock_whitelist", { domain: dom }));
         rowShield.appendChild(bSh);
         bodyEl.appendChild(rowShield);
-
-        const rowDark = el("div", "sp-row");
-        rowDark.appendChild(el("span", "", "Thème sombre ici"));
-        const bDk = el("button", "sp-foot-btn", dkWl ? "Exclu" : (s.universal_dark_mode ? "Actif" : "Auto"));
-        bDk.style.flex = "0 0 auto"; bDk.style.padding = "0 10px"; bDk.style.height = "25px";
-        bDk.addEventListener("click", () => send("toggle_dark_whitelist", { domain: dom }));
-        rowDark.appendChild(bDk);
-        bodyEl.appendChild(rowDark);
 
         bodyEl.appendChild(el("div", "sp-section-label", "Permissions"));
         const sitePerms = (s.site_permissions && s.site_permissions[dom.toLowerCase()]) || {};
@@ -865,7 +945,10 @@
         [IC.ext, "Extensions", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })],
         [IC.imp, "Importer un navigateur", () => send("new_or_focus_internal", { url: "stryx://settings#account" })],
         [IC.hist, "Historique complet", () => send("new_or_focus_internal", { url: "stryx://settings#history" })],
-        [IC.moon, "Basculer mode sombre", () => { send("update_settings", { patch: { universal_dark_mode: !s.universal_dark_mode } }); send("close_panel"); }],
+        [s.ui_theme === "light" ? IC.moon : IC.sun, "Basculer thème clair/sombre", () => {
+          send("update_settings", { patch: { ui_theme: s.ui_theme === "light" ? "dark" : "light" } });
+          send("close_panel");
+        }],
         [IC.split, "Vue partagée", () => send("toggle_split_view")],
         [IC.book, "Mode lecture", () => send("toggle_reader_mode")],
         [IC.bolt, "Système & Performances", () => send("new_or_focus_internal", { url: "stryx://settings#perf" })],
@@ -943,7 +1026,7 @@
       bodyEl.appendChild(menuBtn(IC.reopen, "Rouvrir fermé", "Ctrl+Shift+T", () => { send("reopen_closed_tab"); send("close_panel"); }));
       bodyEl.appendChild(el("div", "sp-sep"));
       bodyEl.appendChild(menuBtn(IC.star, s.bookmarks_bar_mode && s.bookmarks_bar_mode !== "never" ? "Masquer barre favoris" : "Afficher barre favoris", "Ctrl+Shift+B", () => { send("toggle_bookmarks_bar"); send("close_panel"); }));
-      bodyEl.appendChild(menuBtn(IC.split, s.vertical_tabs ? "Onglets horizontaux" : "Onglets verticaux", "Ctrl+Shift+V", () => { send("toggle_vertical_tabs"); send("close_panel"); }));
+      bodyEl.appendChild(menuBtn(IC.vtabs, s.vertical_tabs ? "Onglets horizontaux" : "Onglets verticaux", "Ctrl+Shift+V", () => { send("toggle_vertical_tabs"); send("close_panel"); }));
       bodyEl.appendChild(el("div", "sp-sep"));
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
       reportExactHeight(mode);
@@ -972,7 +1055,7 @@
       if (ctx.isNewtab) {
         bodyEl.appendChild(menuBtn(IC.spark, "Personnaliser", "", () => send("new_or_focus_internal", { url: "stryx://settings#themes" })));
         bodyEl.appendChild(menuBtn(IC.imp, "Importer un thème…", "", () => { send("import_theme_folder"); send("close_panel"); }));
-        bodyEl.appendChild(menuBtn(IC.ext, "Importer un navigateur", "", () => send("new_or_focus_internal", { url: "stryx://settings#account" })));
+        bodyEl.appendChild(menuBtn(IC.sync, "Importer un navigateur", "", () => send("new_or_focus_internal", { url: "stryx://settings#account" })));
         bodyEl.appendChild(el("div", "sp-sep"));
         bodyEl.appendChild(menuBtn(IC.plus, "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
         bodyEl.appendChild(menuBtn(IC.incog, "Onglet privé", "", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
@@ -1004,9 +1087,6 @@
       bodyEl.appendChild(menuBtn(IC.spark, "Traduire la page", "", () => send("trigger_translate_page")));
       bodyEl.appendChild(menuBtn(IC.copy, "Capture PNG", "Ctrl+Shift+S", () => send("capture_screenshot")));
       bodyEl.appendChild(menuBtn(IC.lock, "Infos du site", "", () => send("toggle_panel", { mode: "siteinfo", anchorX: 160 })));
-      if (state.activeDomain) {
-        bodyEl.appendChild(menuBtn(IC.moon, "Mode sombre ici", "", () => { send("toggle_dark_whitelist", { domain: state.activeDomain }); send("close_panel"); }));
-      }
       bodyEl.appendChild(menuBtn(IC.print, "Imprimer", "Ctrl+P", () => send("print_page")));
       bodyEl.appendChild(menuBtn(IC.code, "Inspecter", "F12", () => send("toggle_devtools")));
       reportExactHeight(mode);

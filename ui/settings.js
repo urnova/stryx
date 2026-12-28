@@ -668,14 +668,16 @@
     }
     const dwl = settings.dark_mode_whitelist || [];
     const dbox = document.getElementById("darkWhitelistBox");
-    dbox.innerHTML = dwl.length ? "" : "Aucune exclusion.";
-    for (const domain of dwl) {
-      const item = document.createElement("div");
-      item.className = "wl-item";
-      item.innerHTML = `<span></span><button class="btn" style="height:26px;padding:0 10px;font-size:12px;">×</button>`;
-      item.querySelector("span").textContent = domain;
-      item.querySelector("button").addEventListener("click", () => send("toggle_dark_whitelist", { domain }));
-      dbox.appendChild(item);
+    if (dbox) {
+      dbox.innerHTML = dwl.length ? "" : "Aucune exclusion.";
+      for (const domain of dwl) {
+        const item = document.createElement("div");
+        item.className = "wl-item";
+        item.innerHTML = `<span></span><button class="btn" style="height:26px;padding:0 10px;font-size:12px;">×</button>`;
+        item.querySelector("span").textContent = domain;
+        item.querySelector("button").addEventListener("click", () => send("toggle_dark_whitelist", { domain }));
+        dbox.appendChild(item);
+      }
     }
     const spBox = document.getElementById("sitePermsBox");
     const entries = Object.entries(settings.site_permissions || {});
@@ -985,7 +987,8 @@
   document.getElementById("clrOptPasswords").addEventListener("click", (e) => { clearOpts.passwords = !clearOpts.passwords; e.currentTarget.classList.toggle("on", clearOpts.passwords); });
   document.getElementById("clearSelectedBtn").addEventListener("click", () => send("clear_browsing_data", { ...clearOpts }));
   document.getElementById("clearWhitelistBtn").addEventListener("click", () => send("update_settings", { patch: { adblock_whitelist: [] } }));
-  document.getElementById("clearDarkWlBtn").addEventListener("click", () => send("update_settings", { patch: { dark_mode_whitelist: [] } }));
+  const clearDarkBtn = document.getElementById("clearDarkWlBtn");
+  if (clearDarkBtn) clearDarkBtn.addEventListener("click", () => send("update_settings", { patch: { dark_mode_whitelist: [] } }));
   document.getElementById("addSoundBtn").addEventListener("click", () => send("pick_custom_sound"));
   document.getElementById("testSoundBtn").addEventListener("click", () => ambientAudio.preview(settings.ambient_sound_id || "cosmos-drift", typeof settings.ambient_volume === "number" ? settings.ambient_volume : 0.30, 4000));
   document.getElementById("ambientVolSlider").addEventListener("input", (e) => {

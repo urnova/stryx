@@ -14,17 +14,39 @@
   const iconPause = document.getElementById("mbIconPause");
   const iconPlay = document.getElementById("mbIconPlay");
   const eqBtn = document.getElementById("mbEq");
+  const eqWrap = document.getElementById("mbEqWrap");
   const eqDrawer = document.getElementById("mbEqDrawer");
   const eqPresetsEl = document.getElementById("mbEqPresets");
   const eqBal = document.getElementById("mbEqBal");
+  const compactBtn = document.getElementById("mbCompact");
+  const squareEl = document.getElementById("mbSquare");
+  const sqArt = document.getElementById("mbSqArt");
+  const sqBadge = document.getElementById("mbSqBadge");
+  const sqSiteIcon = document.getElementById("mbSqSiteIcon");
+  const sqPlayBtn = document.getElementById("mbSqPlay");
+  const sqExpandBtn = document.getElementById("mbExpand");
+  const sqIconPause = document.getElementById("mbSqIconPause");
+  const sqIconPlay = document.getElementById("mbSqIconPlay");
 
   let activeTabId = 0;
   let activeSourceKey = "";
   let eqOpen = false;
+  let isCompact = false;
   let currentEq = { enabled: false, preset: "flat", balance: 0, gain: 1.0 };
   const siteBadge = siteIcon.closest(".mb-site-badge");
   art.onerror = () => { art.src = "/assets/logo.svg"; };
+  sqArt.onerror = () => { sqArt.src = "/assets/logo.svg"; };
   siteIcon.onerror = () => { if (siteBadge) siteBadge.classList.add("hidden"); };
+  sqSiteIcon.onerror = () => { if (sqBadge) sqBadge.classList.add("hidden"); };
+
+  function setCompact(next) {
+    isCompact = !!next;
+    if (isCompact) eqOpen = false;
+    shell.classList.toggle("compact", isCompact);
+    squareEl.classList.remove("hidden");
+    renderEqDrawer();
+    send("toggle_bubble_compact", { compact: isCompact });
+  }
 
   const PRESETS = [
     ["flat", "Plat"],
@@ -38,7 +60,7 @@
 
   function renderEqDrawer() {
     eqBtn.classList.toggle("eq-on", eqOpen || !!currentEq.enabled);
-    eqDrawer.classList.toggle("hidden", !eqOpen);
+    if (eqWrap) eqWrap.classList.toggle("open", eqOpen && !isCompact);
     eqPresetsEl.innerHTML = "";
     for (const [id, label] of PRESETS) {
       const b = document.createElement("button");
@@ -72,11 +94,15 @@
       artist.textContent = "";
       siteName.textContent = "STRYX";
       art.src = "/assets/logo.svg";
+      sqArt.src = "/assets/logo.svg";
       if (siteBadge) siteBadge.classList.add("hidden");
+      if (sqBadge) sqBadge.classList.add("hidden");
       kindPill.classList.add("hidden");
       srcSwitch.classList.add("hidden");
       iconPause.classList.add("hidden");
       iconPlay.classList.remove("hidden");
+      sqIconPause.classList.add("hidden");
+      sqIconPlay.classList.remove("hidden");
       return;
     }
     activeTabId = data.tabId || 0;
@@ -90,6 +116,8 @@
     shell.classList.toggle("playing", !!data.playing);
     iconPause.classList.toggle("hidden", !data.playing);
     iconPlay.classList.toggle("hidden", !!data.playing);
+    sqIconPause.classList.toggle("hidden", !data.playing);
+    sqIconPlay.classList.toggle("hidden", !!data.playing);
     title.textContent = data.title || "Lecture en cours";
     artist.textContent = data.artist || data.siteName || "";
     siteName.textContent = data.siteName || "STRYX";
@@ -101,12 +129,18 @@
     if (count >= 2) {
       srcCount.textContent = `${idx + 1}/${count}`;
     }
-    if (data.artwork) art.src = data.artwork;
+    if (data.artwork) {
+      art.src = data.artwork;
+      sqArt.src = data.artwork;
+    }
     if (data.siteIcon) {
       if (siteBadge) siteBadge.classList.remove("hidden");
+      if (sqBadge) sqBadge.classList.remove("hidden");
       siteIcon.src = data.siteIcon;
-    } else if (siteBadge) {
-      siteBadge.classList.add("hidden");
+      sqSiteIcon.src = data.siteIcon;
+    } else {
+      if (siteBadge) siteBadge.classList.add("hidden");
+      if (sqBadge) sqBadge.classList.add("hidden");
     }
   };
 
@@ -116,9 +150,20 @@
   eqBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     eqOpen = !eqOpen;
+    if (eqOpen && isCompact) {
+      isCompact = false;
+      shell.classList.remove("compact");
+    }
     renderEqDrawer();
     send("toggle_bubble_eq", { open: eqOpen });
   });
+  compactBtn.addEventListener("click", (e) => { e.stopPropagation(); setCompact(true); });
+  sqExpandBtn.addEventListener("click", (e) => { e.stopPropagation(); setCompact(false); });
+  sqPlayBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    send("media_control", { action: "play_pause", tabId: activeTabId, sourceKey: activeSourceKey });
+  });
+  squareEl.addEventListener("click", () => setCompact(false));
   document.getElementById("mbSrcPrev").addEventListener("click", (e) => { e.stopPropagation(); send("media_select_source", { delta: -1 }); });
   document.getElementById("mbSrcNext").addEventListener("click", (e) => { e.stopPropagation(); send("media_select_source", { delta: 1 }); });
   document.getElementById("mbRestore").addEventListener("click", () => send("restore_main_window", { sourceKey: activeSourceKey }));

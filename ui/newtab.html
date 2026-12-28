@@ -72,49 +72,68 @@
 
     <section class="shortcuts" id="shortcutsGrid"></section>
 
-    <!-- Audio-reactive Media Player Dock (shown when music/video plays in any tab & enabled) -->
+    <!-- Audio-Reactive Media Player Dock with smooth inline EQ Mixer directly underneath -->
     <div class="media-dock hidden" id="mediaDock">
-      <img class="md-art" id="mdArt" alt="">
-      <div class="md-meta">
-        <div class="md-title-row">
-          <img class="md-site-icon" id="mdSiteIcon" alt="">
-          <span class="md-title" id="mdTitle">Lecture en cours</span>
+      <div class="md-main-row">
+        <img class="md-art" id="mdArt" alt="">
+        <div class="md-meta">
+          <div class="md-title-row">
+            <img class="md-site-icon" id="mdSiteIcon" alt="">
+            <span class="md-title" id="mdTitle">Lecture en cours</span>
+          </div>
+          <div class="md-sub" id="mdArtist">STRYX</div>
         </div>
-        <div class="md-sub" id="mdArtist">STRYX</div>
+        <div class="md-src-switch hidden" id="mdSrcSwitch">
+          <button type="button" class="md-src-btn" id="mdSrcPrev" title="Source précédente">‹</button>
+          <span class="md-src-count" id="mdSrcCount">1/2</span>
+          <button type="button" class="md-src-btn" id="mdSrcNext" title="Source suivante">›</button>
+        </div>
+        <div class="md-eq" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="md-ctrls">
+          <button type="button" class="md-btn" id="mdPrev" title="Précédent">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+            </svg>
+          </button>
+          <button type="button" class="md-btn md-play" id="mdPlay" title="Lecture / Pause">
+            <svg id="mdIconPause" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+            <svg id="mdIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 5v14l11-7-11-7Z" />
+            </svg>
+          </button>
+          <button type="button" class="md-btn" id="mdNext" title="Suivant">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" />
+            </svg>
+          </button>
+          <button type="button" class="md-btn" id="mdEq" title="Mélangeur audio &amp; EQ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+          </button>
+        </div>
+        <input type="range" class="md-vol" id="mdVol" min="0" max="100" value="100" title="Volume de l'onglet">
       </div>
-      <div class="md-src-switch hidden" id="mdSrcSwitch">
-        <button type="button" class="md-src-btn" id="mdSrcPrev" title="Source précédente">‹</button>
-        <span class="md-src-count" id="mdSrcCount">1/2</span>
-        <button type="button" class="md-src-btn" id="mdSrcNext" title="Source suivante">›</button>
+      <div class="md-eq-wrap" id="mdEqWrap">
+        <div class="md-eq-drawer">
+          <div class="md-eq-top">
+            <span class="md-eq-title">Mélangeur Audio</span>
+            <div class="md-eq-top-actions">
+              <button type="button" class="md-eq-reset" id="mdEqReset">Réinitialiser</button>
+              <button type="button" class="md-eq-toggle" id="mdEqToggle" title="Activer / Désactiver l'égaliseur"></button>
+            </div>
+          </div>
+          <div class="md-eq-presets" id="mdEqPresets"></div>
+          <div class="md-eq-bands" id="mdEqBands"></div>
+          <div class="md-eq-bottom">
+            <label class="md-eq-mini-row"><span>G</span><input type="range" id="mdEqBal" min="-1" max="1" step="0.05" value="0"><span>D</span></label>
+            <label class="md-eq-mini-row"><span>Gain</span><input type="range" id="mdEqGain" min="0" max="1.5" step="0.05" value="1"><strong id="mdEqGainVal">100%</strong></label>
+          </div>
+        </div>
       </div>
-      <div class="md-eq" aria-hidden="true">
-        <span></span><span></span><span></span><span></span>
-      </div>
-      <div class="md-ctrls">
-        <button type="button" class="md-btn" id="mdPrev" title="Précédent">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
-          </svg>
-        </button>
-        <button type="button" class="md-btn md-play" id="mdPlay" title="Lecture / Pause">
-          <svg id="mdIconPause" viewBox="0 0 24 24" fill="currentColor">
-            <rect x="6" y="5" width="4" height="14" rx="1" />
-            <rect x="14" y="5" width="4" height="14" rx="1" />
-          </svg>
-          <svg id="mdIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 5v14l11-7-11-7Z" />
-          </svg>
-        </button>
-        <button type="button" class="md-btn" id="mdNext" title="Suivant">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" />
-          </svg>
-        </button>
-        <button type="button" class="md-btn" id="mdEq" title="Mélangeur audio &amp; EQ">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
-        </button>
-      </div>
-      <input type="range" class="md-vol" id="mdVol" min="0" max="100" value="100" title="Volume de l'onglet">
     </div>
   </main>
 

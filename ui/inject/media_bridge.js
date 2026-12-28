@@ -185,28 +185,74 @@
     eqActive = on;
   }
 
+  function isCorsSafeMedia(el) {
+    const src = (el.currentSrc || el.src || "").toLowerCase();
+    if (!src || src.startsWith("blob:") || src.startsWith("data:")) return true;
+    if (el.crossOrigin) return true;
+    try {
+      const u = new URL(src, location.href);
+      return u.origin === location.origin;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function hookElementToGraph(el) {
-    if (!el || hookedElements.has(el)) return;
-    if (!ensureAudioGraph()) return;
+    if (!el || hookedElements.has(el)) return hookedElements.has(el);
+    if (!isCorsSafeMedia(el)) {
+      return false;
+    }
+    if (!ensureAudioGraph()) return false;
     try {
       const src = audioCtx.createMediaElementSource(el);
       src.connect(eqFilters[0]);
       hookedElements.add(el);
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return true;
     } catch (_) {
-      // Cross-origin media without CORS cannot be routed through Web Audio; leave native playback intact!
+      return false;
     }
   }
+
+  function hookAllMediaElements() {
+    let anyHooked = false;
+    let anyBlocked = false;
+    const els = Array.from(document.querySelectorAll("audio, video"));
+    for (const el of els) {
+      if (el.readyState < 1 && !el.currentSrc && !el.src) continue;
+      if (hookElementToGraph(el)) anyHooked = true;
+      else if (!isCorsSafeMedia(el)) anyBlocked = true;
+    }
+    return { anyHooked, anyBlocked, found: els.length };
+  }
+
+  // Unlock AudioContext on any genuine user interaction inside the media page
+  ["pointerdown", "keydown", "click"].forEach((ev) => {
+    document.addEventListener(ev, () => {
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      if (eqIsModified(currentEq)) {
+        hookAllMediaElements();
+        applyEqNodes();
+      }
+    }, { capture: true, passive: true });
+  });
 
   window.__stryxApplyAudioEq = function (eq) {
     if (!eq) return;
     currentEq = eq;
     if (eqIsModified(eq)) {
+      hookAllMediaElements();
       const el = findPrimaryMedia();
       if (el) hookElementToGraph(el);
     }
     if (audioCtx) {
-      if (audioCtx.state === "suspended" && eq.enabled) audioCtx.resume().catch(() => {});
+      if (audioCtx.state === "suspended" && eq.enabled) {
+        audioCtx.resume().catch(() => {});
+      }
       applyEqNodes();
     }
   };
@@ -403,7 +449,11 @@
   ["play", "playing", "pause", "ended", "emptied", "abort", "volumechange", "loadedmetadata"].forEach((ev) => {
     document.addEventListener(ev, (evt) => {
       if ((ev === "play" || ev === "playing") && evt.target && (evt.target.tagName === "AUDIO" || evt.target.tagName === "VIDEO")) {
-        if (eqIsModified(currentEq)) hookElementToGraph(evt.target);
+        if (eqIsModified(currentEq)) {
+          hookElementToGraph(evt.target);
+          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+          applyEqNodes();
+        }
       }
       pushMediaState(ev === "ended" || ev === "emptied" || ev === "abort");
       syncFftTimer();
