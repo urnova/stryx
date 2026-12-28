@@ -174,16 +174,19 @@
     el.style.setProperty("justify-content", large ? "center" : "flex-start", "important");
     el.style.setProperty("overflow", "visible", "important");
     el.style.setProperty("text-decoration", "none", "important");
+    el.style.setProperty("position", "relative", "important");
+    el.style.setProperty("z-index", "20", "important");
     if (!large) {
       el.style.setProperty("width", "auto", "important");
-      el.style.setProperty("min-width", "112px", "important");
+      el.style.setProperty("min-width", "116px", "important");
       el.style.setProperty("max-width", "none", "important");
+      el.style.setProperty("padding-left", "6px", "important");
+      el.style.setProperty("margin-left", "0", "important");
     }
   }
 
-  // Native WebView2 PreferredColorScheme(DARK) already puts Google/Bing/DDG/Brave/Ecosia/Startpage
-  // into their official dark UI. Our CSS harmonizes surface tokens to STRYX Obsidian #07090d cleanly
-  // without breaking internal cards, AI Overview, Knowledge Panels, or maps!
+  // Native WebView2 PreferredColorScheme(DARK) puts engines in dark mode when honored,
+  // AND our explicit obsidian CSS guarantees dark surfaces even on signed-out light Google SERPs!
   function buildSearchCss(accent) {
     const linkCol = accent === "#ffffff" ? "#8ab4f8" : accent;
     const base = `
@@ -198,40 +201,112 @@
     if (isGoogle) {
       return base + `
         :root {
-          --COEmY: #e8edf5 !important;
+          --COEmY: #f1f5f9 !important;
           --XHdtJb: #07090d !important;
           --xhUGwc: #07090d !important;
           --YLNNHc: #f1f5f9 !important;
-          --bbQxAb: #b4bccb !important;
+          --bbQxAb: #b8c1d1 !important;
+          --uLz37c: #cbd5e1 !important;
+          --IXoxUe: #9aa3b2 !important;
           --JKqx2: ${linkCol} !important;
           --EpFNW: #0e131e !important;
-          --BRLwE: #101520 !important;
-          --TMYS9: #101520 !important;
+          --BRLwE: #111726 !important;
+          --TMYS9: #111726 !important;
+          --cIehld: #0e131e !important;
+          --sXT6r: #121928 !important;
+          --aYn2S: #0e131e !important;
+          --vZe0jb: #182235 !important;
+          --jINu6b: #f1f5f9 !important;
+          --gS5jXb: rgba(255,255,255,0.12) !important;
+          --mXZkqc: rgba(255,255,255,0.10) !important;
         }
-        body, #main, #cnt, #rcnt, #center_col, #searchform, .sfbg, #hdtb, .appbar, #fbar, .fbar, .srp {
+        /* Main surfaces, header & left navigation rail */
+        body, #main, #cnt, #rcnt, #center_col, #searchform, .sfbg, #hdtb, .appbar, #fbar, .fbar, .srp,
+        #top_nav, .hdtb-mitem, header, [role="navigation"], nav, .f6F9Be, .c93Gbe, .L3eUgb, .o3j99 {
           background-color: #07090d !important;
+          color: #e8edf5 !important;
         }
-        .sfbg, #hdtb { border-bottom: 1px solid rgba(255,255,255,0.07) !important; }
-        .RNNXgb {
-          background-color: #101520 !important;
-          border: 1px solid rgba(255,255,255,0.14) !important;
+        /* Darken fixed left sidebar rail on newer Google Search layouts without clipping STRYX logo */
+        div[style*="position: fixed"][style*="left: 0"],
+        div[style*="position:fixed"][style*="left:0"] {
+          background-color: #080b12 !important;
+          border-right: 1px solid rgba(255,255,255,0.08) !important;
+          color: #e2e8f0 !important;
+        }
+        .sfbg, #hdtb { border-bottom: 1px solid rgba(255,255,255,0.08) !important; }
+        .RNNXgb, .A8SBwf {
+          background-color: #101622 !important;
+          border: 1px solid rgba(255,255,255,0.15) !important;
           box-shadow: none !important;
         }
+        .RNNXgb input, .gLFyf, textarea.gLFyf { color: #f8fafc !important; caret-color: #fff !important; }
         .RNNXgb:focus-within { border-color: ${accent} !important; }
         #logo, a#logo, .logo {
+          position: relative !important;
+          z-index: 20 !important;
           width: auto !important;
           min-width: 118px !important;
           overflow: visible !important;
-          padding-right: 10px !important;
+          padding: 0 12px 0 8px !important;
+          margin-left: 0 !important;
         }
+        /* Headings, snippets & links */
         a h3, .LC20lb { color: ${linkCol} !important; }
-        /* Hide any stray white box backgrounds on side Knowledge Panel cards without touching maps */
-        #rhs .kp-wholepage, #rhs .osrp-blk { background-color: #0c1018 !important; border-color: rgba(255,255,255,0.09) !important; }
-        /* Keep AI Overview highlight readable */
-        mark { background: rgba(138, 180, 248, 0.24) !important; color: #f8fafc !important; border-radius: 4px; padding: 0 2px; }
+        .VwiC3b, .yXK7lf, .MUxGbd, .lEBKkf, span, p, div { border-color: rgba(255,255,255,0.1); }
+        .VwiC3b, .yXK7lf, .lyLwlc, .st { color: #c4cddb !important; }
+        cite, .qLRx3b, .tjvcx { color: #94a3b8 !important; }
+        /* Knowledge Panel (#rhs) cards, weather/transit tiles & pills (zero image/map inversion!) */
+        #rhs, #rhs .kp-wholepage, #rhs .osrp-blk, #rhs .wDYxhc, #rhs .I6TXqe, #rhs .V3FYCf, #rhs .g,
+        #rhs .kno-rdesc, #rhs .Z1hOCe, #rhs .rVusze, #rhs .w8qArf, #rhs .LrzXr,
+        #rhs [class*="card"], #rhs [class*="tile"], #rhs div[role="region"],
+        .kp-wholepage-osrp, .liYKde, .TQc1id, .cUnQKe, .iDjcJe, .related-question-pair,
+        .A6K0A, .MjjYud .g, .s6JM6d .g, .GKS7s, .oIk2Cb, .k8XOCe, .s75CSd, .Q71vJc,
+        .B2VR9, .tF2Cxc, .hlcw0c, .xpdopen, .ifM9O, .YzCcne, .wQiwMc, .zVvuGd {
+          background-color: #0e131e !important;
+          color: #e8edf5 !important;
+          border-color: rgba(255,255,255,0.1) !important;
+        }
+        #rhs a, .related-question-pair a { color: ${linkCol} !important; }
+        #rhs div[style*="background:#fff"], #rhs div[style*="background: #fff"],
+        #rhs div[style*="background-color: rgb(255, 255, 255)"],
+        #center_col div[style*="background-color: rgb(255, 255, 255)"],
+        #center_col span[style*="background-color: rgb(255, 255, 255)"],
+        #center_col button[style*="background-color: rgb(255, 255, 255)"] {
+          background-color: #131b2b !important;
+          color: #f1f5f9 !important;
+        }
+        /* AI Overview fade gradient & white pills -> smooth obsidian fade */
+        div[style*="linear-gradient"][style*="255, 255, 255"],
+        div[style*="linear-gradient"][style*="255,255,255"],
+        div[style*="linear-gradient"][style*="#fff"] {
+          background: linear-gradient(180deg, rgba(7,9,13,0) 0%, #07090d 92%) !important;
+        }
+        mark, .Yjhzub, .WaaZC, .pWvJNd {
+          background: rgba(138, 180, 248, 0.22) !important;
+          color: #f8fafc !important;
+          border-radius: 4px;
+          padding: 0 3px;
+        }
+        /* Pills, buttons, chips, show-more */
+        .GNJvt, .TBC9ub, .o8EB3, .kno-ftr, .MXl0lf, .K7KHPe, .ZFiwCf, .X6JNf, .fLciMb {
+          background-color: #121a29 !important;
+          color: #e8edf5 !important;
+          border-color: rgba(255,255,255,0.14) !important;
+        }
         /* Suggestions dropdown */
-        .aajZCb, .OBMEnb, .UUbT9 { background: #101520 !important; border-color: rgba(255,255,255,0.12) !important; }
-        .sbhl, .sbct:hover { background: #182132 !important; }
+        .aajZCb, .OBMEnb, .UUbT9 { background: #101622 !important; border-color: rgba(255,255,255,0.14) !important; color: #f1f5f9 !important; }
+        .sbhl, .sbct:hover { background: #1a2335 !important; }
+        /* Ensure images, thumbnails, favicons & maps tiles stay 100% natural */
+        img, video, canvas, iframe, [data-attrid*="map"] img, .gm-style img {
+          filter: none !important;
+          background: transparent !important;
+        }
+        /* Google homepage buttons */
+        .FPdoLc input[type="submit"], .gNO89b, .RNmpXc {
+          background-color: #141c2c !important;
+          border: 1px solid rgba(255,255,255,0.14) !important;
+          color: #f1f5f9 !important;
+        }
       `;
     }
 
@@ -248,8 +323,9 @@
           --sds-color-text-primary: #f1f5f9 !important;
           --sds-color-text-secondary: #b4bccb !important;
         }
-        .header-wrap, #header_wrapper, .site-wrapper, .zci-wrapper, .serp__results, .react-results--main, .react-results--sidebar {
+        body, .header-wrap, #header_wrapper, .site-wrapper, .zci-wrapper, .serp__results, .react-results--main, .react-results--sidebar, article {
           background-color: #07090d !important;
+          color: #e8edf5 !important;
         }
         .header__logo-wrap, [data-testid="header-logo"], #logo_homepage_link {
           width: auto !important; min-width: 118px !important; margin-right: 16px !important; overflow: visible !important; flex-shrink: 0 !important;
@@ -264,8 +340,9 @@
 
     if (isBing) {
       return base + `
-        body, #b_header, #b_content, #b_results, .b_scopebar, #b_footer, footer, #b_context, .b_pag {
+        body, #b_header, #b_content, #b_results, #b_results > li, .b_scopebar, #b_footer, footer, #b_context, .b_pag, .b_ans, .b_algo {
           background-color: #07090d !important;
+          color: #e8edf5 !important;
         }
         .b_searchboxForm, #sb_form {
           background-color: #101520 !important;
@@ -274,16 +351,18 @@
         }
         #sb_form_q { color: #f8fafc !important; background: transparent !important; }
         .b_algo h2 a, #b_results h2 a { color: ${linkCol} !important; }
+        .b_caption p, .b_snippet { color: #c4cddb !important; }
         .b_logoArea, #b_logo { width: auto !important; min-width: 118px !important; overflow: visible !important; }
       `;
     }
 
-    // Brave / Ecosia / Startpage — light obsidian polish on top of native dark mode
+    // Brave / Ecosia / Startpage
     return base + `
-      header, main, footer, .site-header, .search-header, .main-header, .search-results, .results-list {
+      header, main, footer, .site-header, .search-header, .main-header, .search-results, .results-list, .snippet, .result {
         background-color: #07090d !important;
+        color: #e8edf5 !important;
       }
-      form[role="search"] input, .search-form-input, .search-box, #searchbox {
+      form[role="search"] input, .search-form-input, .search-box, #searchbox, input[type="search"], input[type="text"] {
         background-color: #101520 !important;
         border: 1px solid rgba(255,255,255,0.14) !important;
         color: #f8fafc !important;
@@ -367,6 +446,11 @@
   function applyAll() {
     const accent = currentCfg.accent || "#ffffff";
     const isGoogleAiMode = isGoogle && /udm=50/.test(location.search || "");
+    if (isDDG && currentCfg.stryxGoogleStyle && !document.cookie.includes("ae=d")) {
+      try {
+        document.cookie = "ae=d; path=/; domain=.duckduckgo.com; max-age=31536000";
+      } catch (_) {}
+    }
     if (isSearchEngine && currentCfg.stryxGoogleStyle && !isGoogleAiMode && !isDarkWhitelisted()) {
       safeMountStyle("stryx-search-theme", buildSearchCss(accent));
       swapLogos();

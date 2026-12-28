@@ -28,9 +28,18 @@
     </div>
   </div>
 
-  <!-- Row 1: Tab Strip -->
+  <!-- Floating Drop Hint (Edge-style drag link/text/image onto tab bar) -->
+  <div id="dropHint" class="drop-hint hidden" aria-hidden="true">
+    <span class="drop-hint-icon" id="dropHintIcon">+</span>
+    <span id="dropHintText">Ouvrir dans un nouvel onglet</span>
+  </div>
+
+  <!-- Row 1: Tab Strip (hidden in vertical tabs mode except right window actions) -->
   <div class="tabbar" id="tabbar">
     <div class="brand-btn" id="brandBtn" title="STRYX"></div>
+    <button class="icon-btn vtab-toggle-btn" id="vtabToggleBtn" title="Onglets verticaux (Ctrl+Shift+V)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+    </button>
     <div class="tabs-scroll" id="tabsScroll"></div>
     <button class="icon-btn tab-add-btn" id="addTabBtn" title="Nouvel onglet (Ctrl+T)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -40,7 +49,7 @@
     <div class="tabbar-actions">
       <button class="version-pill" id="versionPill" title="Mises à jour">
         <span class="sparkle">✦</span>
-        <span id="versionText">0.7.0</span>
+        <span id="versionText">0.8.0</span>
         <span class="update-dot" id="updateDot"></span>
       </button>
       <button class="icon-btn" id="cmdBtn" title="Commande rapide (Ctrl+K)">
@@ -66,8 +75,15 @@
     </div>
   </div>
 
-  <!-- Row 2: Omnibox Toolbar -->
-  <div class="toolbar">
+  <!-- Row 2: Omnibox Toolbar (becomes single unified top bar in Vertical Tabs mode) -->
+  <div class="toolbar" id="toolbar">
+    <div class="vmode-lead" id="vmodeLead">
+      <div class="brand-btn" id="brandBtnV" title="STRYX"></div>
+      <button class="icon-btn" id="vtabBackHorizBtn" title="Revenir aux onglets horizontaux (Ctrl+Shift+V)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+      </button>
+    </div>
+
     <div class="nav-btns">
       <button class="icon-btn" id="backBtn" title="Précédent (Alt+←)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
@@ -90,6 +106,12 @@
         </span>
       </button>
       <input id="omniboxInput" type="text" autocomplete="off" spellcheck="false" placeholder="Rechercher ou saisir une adresse">
+      <button type="button" class="omni-action hidden" id="installAppBtn" title="Installer ce site comme application STRYX">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M12 8v6m0 0-2.5-2.5M12 14l2.5-2.5M8 21h8"/></svg>
+      </button>
+      <button type="button" class="omni-action hidden" id="translateBtn" title="Traduire cette page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
+      </button>
       <button type="button" class="omni-action" id="readerBtn" title="Mode lecture">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z"/><path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z"/></svg>
       </button>
@@ -119,17 +141,95 @@
       <button class="icon-btn" id="menuBtn" title="Menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
+      <div class="win-controls vmode-win">
+        <button class="win-btn" id="winMinV" title="Réduire">
+          <svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="win-btn" id="winMaxV" title="Agrandir">
+          <svg viewBox="0 0 12 12" fill="none"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+        <button class="win-btn win-close" id="winCloseV" title="Fermer">
+          <svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- Continuous Edge-style Window Frame cradling the rounded WebView2 page viewport(s) -->
-  <div class="viewport-frame" id="viewportFrame">
-    <div class="viewport-slot"></div>
-    <div class="viewport-slot secondary hidden" id="splitSlot"></div>
+  <!-- Optional Bookmarks Bar (28px, configurable: never / newtab / always, icons-only) -->
+  <div class="bookmarks-bar hidden" id="bookmarksBar">
+    <div class="bookmarks-scroll" id="bookmarksScroll"></div>
+    <button class="bm-bar-add" id="bmBarAddBtn" title="Ajouter la page actuelle aux favoris (Ctrl+D)">+</button>
+    <button class="bm-bar-manage" id="bmBarManageBtn" title="Gérer les favoris">Gérer</button>
+  </div>
+
+  <!-- Middle shell: optional vertical tabs rail + optional sidebar dock (left or right) + WebView frame -->
+  <div class="middle-shell" id="middleShell">
+    <!-- Optional Vertical Tabs Rail (224px / 56px collapsed) -->
+    <aside class="vertical-tabs-rail hidden" id="verticalTabsRail">
+      <div class="vrail-header">
+        <span class="vrail-title">Onglets</span>
+        <button class="icon-btn vrail-mini" id="vrailCollapseBtn" title="Réduire / déployer la colonne">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+      </div>
+      <div class="vrail-list" id="vrailList"></div>
+      <button class="vrail-add" id="vrailAddBtn" title="Nouvel onglet (Ctrl+T)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="vrail-add-lbl">Nouvel onglet</span>
+      </button>
+      <div class="vrail-footer">
+        <button class="icon-btn vrail-mini" id="vrailCmdBtn" title="Commande rapide (Ctrl+K)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 17 5-5-5-5M13 17h4"/></svg>
+        </button>
+        <button class="icon-btn vrail-mini" id="vrailSplitBtn" title="Vue partagée">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+        </button>
+        <button class="icon-btn vrail-mini" id="vrailSettingsBtn" title="Paramètres">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Continuous Edge-style Window Frame cradling the rounded WebView2 page viewport(s) -->
+    <div class="viewport-frame" id="viewportFrame">
+      <div class="viewport-slot"></div>
+      <div class="viewport-slot secondary hidden" id="splitSlot"></div>
+    </div>
+
+    <!-- Optional Edge-style Sidebar Dock (42px, right or left) -->
+    <aside class="sidebar-dock hidden" id="sidebarDock">
+      <div class="dock-apps" id="dockApps"></div>
+      <button class="dock-btn" data-dock-panel="bookmarks" title="Favoris">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1Z"/></svg>
+      </button>
+      <button class="dock-btn" data-dock-panel="history" title="Historique">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg>
+      </button>
+      <button class="dock-btn" data-dock-panel="downloads" title="Téléchargements">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+      </button>
+      <button class="dock-btn" data-dock-panel="reading" title="Liste de lecture">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z"/><path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z"/></svg>
+      </button>
+      <button class="dock-btn" data-dock-panel="notes" title="Notes rapides">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12l-4 4H4V4Z"/><path d="M8 9h8M8 13h5"/></svg>
+      </button>
+      <div class="dock-sep"></div>
+      <button class="dock-btn" id="dockTranslateBtn" title="Traduire la page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
+      </button>
+      <button class="dock-btn" id="dockShotBtn" title="Capture d'écran (Ctrl+Shift+S)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="14" r="3.5"/></svg>
+      </button>
+      <div class="dock-spacer"></div>
+      <button class="dock-btn" id="dockSettingsBtn" title="Paramètres">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>
+      </button>
+    </aside>
   </div>
 
   <script src="/shared/brand.js"></script>
+  <script src="/shared/ui_sfx.js"></script>
   <script src="/chrome.js"></script>
 </body>
 </html>
-

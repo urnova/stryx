@@ -9,6 +9,7 @@ const BASE_CSS: &str = include_str!("../ui/shared/base.css");
 const BRAND_JS: &str = include_str!("../ui/shared/brand.js");
 const LIVE_STAGE_JS: &str = include_str!("../ui/shared/live_stage.js");
 const AMBIENT_AUDIO_JS: &str = include_str!("../ui/shared/ambient_audio.js");
+const UI_SFX_JS: &str = include_str!("../ui/shared/ui_sfx.js");
 const CHROME_HTML: &str = include_str!("../ui/chrome.html");
 const CHROME_CSS: &str = include_str!("../ui/chrome.css");
 const CHROME_JS: &str = include_str!("../ui/chrome.js");
@@ -24,6 +25,12 @@ const UPDATES_JS: &str = include_str!("../ui/updates.js");
 const SIDEPANEL_HTML: &str = include_str!("../ui/sidepanel.html");
 const SIDEPANEL_CSS: &str = include_str!("../ui/sidepanel.css");
 const SIDEPANEL_JS: &str = include_str!("../ui/sidepanel.js");
+const MEDIA_BUBBLE_HTML: &str = include_str!("../ui/media_bubble.html");
+const MEDIA_BUBBLE_CSS: &str = include_str!("../ui/media_bubble.css");
+const MEDIA_BUBBLE_JS: &str = include_str!("../ui/media_bubble.js");
+const APP_SHELL_HTML: &str = include_str!("../ui/app_shell.html");
+const APP_SHELL_CSS: &str = include_str!("../ui/app_shell.css");
+const APP_SHELL_JS: &str = include_str!("../ui/app_shell.js");
 
 const LOGO_SVG: &str = include_str!("../assets/logo.svg");
 const ASTRAL_LOGO_SVG: &str = include_str!("../assets/astral-logo.svg");
@@ -33,24 +40,6 @@ const VESPERA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-vespera/o
 const VESPERA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-vespera/closed.jpg");
 const NYX_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-nyx/open.jpg");
 const NYX_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-nyx/closed.jpg");
-const KIRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kira/open.jpg");
-const KIRA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-kira/closed.jpg");
-const LYRA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-lyra/open.jpg");
-const LYRA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-lyra/closed.jpg");
-const NOVA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-nova/open.jpg");
-const NOVA_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-nova/closed.jpg");
-const REN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-ren/open.jpg");
-const REN_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-ren/closed.jpg");
-const KAGE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kage/open.jpg");
-const KAGE_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-kage/closed.jpg");
-const RAIDEN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-raiden/open.jpg");
-const RAIDEN_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-raiden/closed.jpg");
-const ORION_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-orion/open.jpg");
-const ORION_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-orion/closed.jpg");
-const SOLARIS_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-solaris/open.jpg");
-const SOLARIS_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-solaris/closed.jpg");
-const KURO_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/anime-kuro/open.jpg");
-const KURO_CLOSED_JPG: &[u8] = include_bytes!("../assets/themes/anime-kuro/closed.jpg");
 const BLACKHOLE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-blackhole/open.jpg");
 const SATURN_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-saturn/open.jpg");
 const EXOPLANET_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-exoplanet/open.jpg");
@@ -62,8 +51,12 @@ const EARTH_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/cosmos-earth/open
 const TORII_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/scene-torii/open.jpg");
 const CYBERCITY_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/scene-cybercity/open.jpg");
 const FUJI_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/scene-fuji/open.jpg");
+const AURORA_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/scene-aurora/open.jpg");
+const LIGHTHOUSE_OPEN_JPG: &[u8] = include_bytes!("../assets/themes/scene-lighthouse/open.jpg");
 
 pub const SEARCH_THEME_JS: &str = include_str!("../ui/inject/search_theme.js");
+pub const MEDIA_BRIDGE_JS: &str = include_str!("../ui/inject/media_bridge.js");
+pub const PAGE_TOOLS_JS: &str = include_str!("../ui/inject/page_tools.js");
 
 pub fn is_safe_segment(s: &str) -> bool {
     !s.is_empty()
@@ -92,10 +85,17 @@ pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'stat
         "/sidepanel" | "/sidepanel.html" => (StatusCode::OK, "text/html; charset=utf-8", Cow::Borrowed(SIDEPANEL_HTML.as_bytes())),
         "/sidepanel.css" => (StatusCode::OK, "text/css; charset=utf-8", Cow::Borrowed(SIDEPANEL_CSS.as_bytes())),
         "/sidepanel.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(SIDEPANEL_JS.as_bytes())),
+        "/media-bubble" | "/media_bubble.html" => (StatusCode::OK, "text/html; charset=utf-8", Cow::Borrowed(MEDIA_BUBBLE_HTML.as_bytes())),
+        "/media_bubble.css" => (StatusCode::OK, "text/css; charset=utf-8", Cow::Borrowed(MEDIA_BUBBLE_CSS.as_bytes())),
+        "/media_bubble.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(MEDIA_BUBBLE_JS.as_bytes())),
+        "/app-shell" | "/app_shell.html" => (StatusCode::OK, "text/html; charset=utf-8", Cow::Borrowed(APP_SHELL_HTML.as_bytes())),
+        "/app_shell.css" => (StatusCode::OK, "text/css; charset=utf-8", Cow::Borrowed(APP_SHELL_CSS.as_bytes())),
+        "/app_shell.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(APP_SHELL_JS.as_bytes())),
         "/shared/base.css" => (StatusCode::OK, "text/css; charset=utf-8", Cow::Borrowed(BASE_CSS.as_bytes())),
         "/shared/brand.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(BRAND_JS.as_bytes())),
         "/shared/live_stage.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(LIVE_STAGE_JS.as_bytes())),
         "/shared/ambient_audio.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(AMBIENT_AUDIO_JS.as_bytes())),
+        "/shared/ui_sfx.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(UI_SFX_JS.as_bytes())),
         "/assets/logo.svg" => (StatusCode::OK, "image/svg+xml", Cow::Borrowed(LOGO_SVG.as_bytes())),
         "/assets/astral-logo.svg" => (StatusCode::OK, "image/svg+xml", Cow::Borrowed(ASTRAL_LOGO_SVG.as_bytes())),
         "/assets/themes/anime-selene/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SELENE_OPEN_JPG)),
@@ -104,24 +104,6 @@ pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'stat
         "/assets/themes/anime-vespera/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(VESPERA_CLOSED_JPG)),
         "/assets/themes/anime-nyx/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_OPEN_JPG)),
         "/assets/themes/anime-nyx/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NYX_CLOSED_JPG)),
-        "/assets/themes/anime-kira/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KIRA_OPEN_JPG)),
-        "/assets/themes/anime-kira/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KIRA_CLOSED_JPG)),
-        "/assets/themes/anime-lyra/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LYRA_OPEN_JPG)),
-        "/assets/themes/anime-lyra/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LYRA_CLOSED_JPG)),
-        "/assets/themes/anime-nova/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NOVA_OPEN_JPG)),
-        "/assets/themes/anime-nova/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(NOVA_CLOSED_JPG)),
-        "/assets/themes/anime-ren/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(REN_OPEN_JPG)),
-        "/assets/themes/anime-ren/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(REN_CLOSED_JPG)),
-        "/assets/themes/anime-kage/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KAGE_OPEN_JPG)),
-        "/assets/themes/anime-kage/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KAGE_CLOSED_JPG)),
-        "/assets/themes/anime-raiden/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(RAIDEN_OPEN_JPG)),
-        "/assets/themes/anime-raiden/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(RAIDEN_CLOSED_JPG)),
-        "/assets/themes/anime-orion/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(ORION_OPEN_JPG)),
-        "/assets/themes/anime-orion/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(ORION_CLOSED_JPG)),
-        "/assets/themes/anime-solaris/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SOLARIS_OPEN_JPG)),
-        "/assets/themes/anime-solaris/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SOLARIS_CLOSED_JPG)),
-        "/assets/themes/anime-kuro/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KURO_OPEN_JPG)),
-        "/assets/themes/anime-kuro/closed.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(KURO_CLOSED_JPG)),
         "/assets/themes/cosmos-blackhole/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(BLACKHOLE_OPEN_JPG)),
         "/assets/themes/cosmos-saturn/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(SATURN_OPEN_JPG)),
         "/assets/themes/cosmos-exoplanet/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(EXOPLANET_OPEN_JPG)),
@@ -133,6 +115,8 @@ pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'stat
         "/assets/themes/scene-torii/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(TORII_OPEN_JPG)),
         "/assets/themes/scene-cybercity/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(CYBERCITY_OPEN_JPG)),
         "/assets/themes/scene-fuji/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(FUJI_OPEN_JPG)),
+        "/assets/themes/scene-aurora/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(AURORA_OPEN_JPG)),
+        "/assets/themes/scene-lighthouse/open.jpg" => (StatusCode::OK, "image/jpeg", Cow::Borrowed(LIGHTHOUSE_OPEN_JPG)),
         "/assets/custom-wallpaper" => match fs::read(data_dir.join("custom-wallpaper")) {
             Ok(bytes) => {
                 let mime = sniff_media_mime(&bytes);
@@ -278,8 +262,84 @@ fn extract_hash(s: &str) -> &str {
     }
 }
 
+pub fn local_file_display_title(url_str: &str) -> Option<String> {
+    if !url_str.starts_with("file://") {
+        return None;
+    }
+    let parsed = url::Url::parse(url_str).ok()?;
+    let path = parsed.to_file_path().ok()?;
+    let name = path.file_name()?.to_string_lossy().to_string();
+    if name.is_empty() { None } else { Some(name) }
+}
+
+fn looks_like_windows_drive_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 3
+        && b[0].is_ascii_alphabetic()
+        && b[1] == b':'
+        && (b[2] == b'\\' || b[2] == b'/')
+}
+
+fn looks_like_unc_path(s: &str) -> bool {
+    let rest = if let Some(r) = s.strip_prefix(r"\\") {
+        r
+    } else {
+        return false;
+    };
+    let mut parts = rest.split('\\');
+    matches!((parts.next(), parts.next()), (Some(srv), Some(share)) if !srv.is_empty() && !share.is_empty())
+}
+
+fn percent_encode_path_segment(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for byte in s.bytes() {
+        let keep = byte.is_ascii_alphanumeric()
+            || matches!(byte, b'-' | b'_' | b'.' | b'~' | b':' | b'/' | b'(' | b')' | b'!' | b'$' | b'&' | b'\'' | b'*' | b'+' | b',' | b';' | b'=' | b'@');
+        if keep {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn convert_local_path_to_file_url(raw: &str) -> Option<String> {
+    let cleaned = raw.trim().trim_matches('"').trim();
+    if cleaned.is_empty() {
+        return None;
+    }
+    // Split optional #fragment or ?query suffix while preserving Windows paths
+    let (path_part, suffix) = match cleaned.find('#') {
+        Some(idx) => (&cleaned[..idx], &cleaned[idx..]),
+        None => (cleaned, ""),
+    };
+    let is_drive = looks_like_windows_drive_path(path_part);
+    let is_unc = looks_like_unc_path(path_part);
+    let candidate_path = std::path::Path::new(path_part);
+
+    if is_drive || is_unc || (candidate_path.exists() && candidate_path.is_file()) {
+        let abs_path = if candidate_path.is_absolute() {
+            candidate_path.to_path_buf()
+        } else {
+            std::env::current_dir().ok()?.join(candidate_path)
+        };
+        if let Ok(u) = url::Url::from_file_path(&abs_path) {
+            return Some(format!("{}{suffix}", u.as_str()));
+        }
+        // Fallback for non-existent drive/UNC paths
+        let normalized = path_part.replace('\\', "/");
+        if is_unc {
+            let trimmed_unc = normalized.trim_start_matches('/');
+            return Some(format!("file://{}{suffix}", percent_encode_path_segment(trimmed_unc)));
+        }
+        return Some(format!("file:///{}{suffix}", percent_encode_path_segment(&normalized)));
+    }
+    None
+}
+
 pub fn resolve_omnibox_input(input: &str, settings: &crate::state::Settings) -> String {
-    let trimmed = input.trim();
+    let trimmed = input.trim().trim_matches('"').trim();
     if trimmed.is_empty() {
         return format!("{INTERNAL_ORIGIN}/newtab");
     }
@@ -293,7 +353,18 @@ pub fn resolve_omnibox_input(input: &str, settings: &crate::state::Settings) -> 
         return trimmed.to_string();
     }
     if trimmed.starts_with("file://") {
+        let normalized = trimmed.replace('\\', "/").replace(' ', "%20");
+        return normalized;
+    }
+    if trimmed.eq_ignore_ascii_case("about:blank")
+        || trimmed.starts_with("view-source:")
+        || trimmed.starts_with("data:")
+        || trimmed.starts_with("chrome-extension:")
+    {
         return trimmed.to_string();
+    }
+    if let Some(file_url) = convert_local_path_to_file_url(trimmed) {
+        return file_url;
     }
     let looks_like_host = !trimmed.contains(' ')
         && (trimmed.contains('.')
@@ -348,6 +419,31 @@ mod tests {
         assert_eq!(
             resolve_omnibox_input("stryx://updates", &s),
             "http://stryx.localhost/settings#updates"
+        );
+    }
+
+    #[test]
+    fn omnibox_local_windows_files() {
+        let s = crate::state::Settings::default();
+        assert_eq!(
+            resolve_omnibox_input(r"C:\Users\test\page.html", &s),
+            "file:///C:/Users/test/page.html"
+        );
+        assert_eq!(
+            resolve_omnibox_input("\"C:\\Users\\test\\Mon Rapport (1).pdf\"", &s),
+            "file:///C:/Users/test/Mon%20Rapport%20(1).pdf"
+        );
+        assert_eq!(
+            resolve_omnibox_input(r"C:\Users\test\doc.html#section2", &s),
+            "file:///C:/Users/test/doc.html#section2"
+        );
+        assert_eq!(
+            resolve_omnibox_input("file:///C:/a/b.pdf", &s),
+            "file:///C:/a/b.pdf"
+        );
+        assert_eq!(
+            local_file_display_title("file:///C:/Users/test/Mon%20Rapport%20(1).pdf"),
+            Some("Mon Rapport (1).pdf".into())
         );
     }
 

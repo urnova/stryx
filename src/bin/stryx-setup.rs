@@ -206,6 +206,23 @@ fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_
         if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") { let _ = sc.set_value("", &cmd); }
     }
 
+    if let Ok((key, _)) = hkcu.create_subkey(r"Software\Classes\STRYXPDF") {
+        let _ = key.set_value("", &"STRYX PDF Document");
+        if let Ok((ic, _)) = key.create_subkey("DefaultIcon") { let _ = ic.set_value("", &format!("{exe_str},0")); }
+        if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") { let _ = sc.set_value("", &cmd); }
+    }
+
+    if let Ok((key, _)) = hkcu.create_subkey(r"Software\Classes\Applications\stryx.exe") {
+        let _ = key.set_value("FriendlyAppName", &"STRYX Browser");
+        if let Ok((ic, _)) = key.create_subkey("DefaultIcon") { let _ = ic.set_value("", &format!("{exe_str},0")); }
+        if let Ok((sc, _)) = key.create_subkey(r"shell\open\command") { let _ = sc.set_value("", &cmd); }
+        if let Ok((st, _)) = key.create_subkey("SupportedTypes") {
+            for ext in [".htm", ".html", ".shtml", ".xht", ".xhtml", ".pdf", ".svg", ".webp", ".xml", ".mht", ".mhtml"] {
+                let _ = st.set_value(ext, &"");
+            }
+        }
+    }
+
     let client_path = r"Software\Clients\StartMenuInternet\STRYX";
     if let Ok((key, _)) = hkcu.create_subkey(client_path) {
         let _ = key.set_value("", &"STRYX");
@@ -221,14 +238,25 @@ fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_
                 let _ = ua.set_value("stryx", &"STRYXHTML");
             }
             if let Ok((fa, _)) = cap.create_subkey("FileAssociations") {
-                let _ = fa.set_value(".htm", &"STRYXHTML");
-                let _ = fa.set_value(".html", &"STRYXHTML");
+                for ext in [".htm", ".html", ".shtml", ".xht", ".xhtml", ".svg", ".webp", ".xml", ".mht", ".mhtml"] {
+                    let _ = fa.set_value(ext, &"STRYXHTML");
+                }
+                let _ = fa.set_value(".pdf", &"STRYXPDF");
             }
         }
     }
 
     if let Ok((reg_apps, _)) = hkcu.create_subkey(r"Software\RegisteredApplications") {
         let _ = reg_apps.set_value("STRYX", &r"Software\Clients\StartMenuInternet\STRYX\Capabilities");
+    }
+
+    unsafe {
+        windows::Win32::UI::Shell::SHChangeNotify(
+            windows::Win32::UI::Shell::SHCNE_ASSOCCHANGED,
+            windows::Win32::UI::Shell::SHCNF_IDLIST,
+            None,
+            None,
+        );
     }
 
     if let Ok((uninst, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\STRYX") {

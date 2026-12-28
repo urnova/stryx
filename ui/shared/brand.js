@@ -22,7 +22,7 @@ window.STRYX_BRAND = {
   ],
 
   themes: [
-    // Personnages Féminins (5)
+    // Personnages Féminins (3 — clignement IA natif)
     {
       id: "anime-selene",
       folder: "anime-selene",
@@ -55,106 +55,6 @@ window.STRYX_BRAND = {
       en: { name: "Nyx — Gothic Eclipse", desc: "Crescent hairpin, windswept waves & starry sky behind", previewBtn: "Watch her blink" },
       img: "/assets/themes/anime-nyx/open.jpg",
       closedImg: "/assets/themes/anime-nyx/closed.jpg"
-    },
-    {
-      id: "anime-kira",
-      folder: "anime-kira",
-      group: "female",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Kira — Samouraï Astral", desc: "Queue de cheval argentée animée, haori sombre brodé et clignement", previewBtn: "La voir cligner des yeux" },
-      en: { name: "Kira — Astral Samurai", desc: "Silver ponytail sway, dark embroidered haori & eye blink", previewBtn: "Watch her blink" },
-      img: "/assets/themes/anime-kira/open.jpg",
-      closedImg: "/assets/themes/anime-kira/closed.jpg"
-    },
-    {
-      id: "anime-lyra",
-      folder: "anime-lyra",
-      group: "female",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Lyra — Néon Valkyrie", desc: "Coupe futuriste argentée, oreillette tech et clignement", previewBtn: "La voir cligner des yeux" },
-      en: { name: "Lyra — Neon Valkyrie", desc: "Sleek layered hair, futuristic earpiece & eye blink", previewBtn: "Watch her blink" },
-      img: "/assets/themes/anime-lyra/open.jpg",
-      closedImg: "/assets/themes/anime-lyra/closed.jpg"
-    },
-    {
-      id: "anime-nova",
-      folder: "anime-nova",
-      group: "female",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Nova — Netrunner Cyber", desc: "Visière futuriste relevée, carré argenté et clignement", previewBtn: "La voir cligner des yeux" },
-      en: { name: "Nova — Cyber Netrunner", desc: "Pushed-up visor, windswept silver bob & eye blink", previewBtn: "Watch her blink" },
-      img: "/assets/themes/anime-nova/open.jpg",
-      closedImg: "/assets/themes/anime-nova/closed.jpg"
-    },
-    // Personnages Masculins (6)
-    {
-      id: "anime-ren",
-      folder: "anime-ren",
-      group: "male",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Ren — Ronin Astral", desc: "Samouraï 3/4 monochrome, katana au dos et clignement", previewBtn: "Le voir cligner des yeux" },
-      en: { name: "Ren — Astral Ronin", desc: "Monochrome 3/4 samurai, katana hilt & eye blink", previewBtn: "Watch him blink" },
-      img: "/assets/themes/anime-ren/open.jpg",
-      closedImg: "/assets/themes/anime-ren/closed.jpg"
-    },
-    {
-      id: "anime-kage",
-      folder: "anime-kage",
-      group: "male",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Kage — Shinobi de l'Ombre", desc: "Ninja masqué au regard perçant, écharpe flottante et clignement", previewBtn: "Le voir cligner des yeux" },
-      en: { name: "Kage — Shadow Shinobi", desc: "Masked ninja, piercing silver eyes & eye blink", previewBtn: "Watch him blink" },
-      img: "/assets/themes/anime-kage/open.jpg",
-      closedImg: "/assets/themes/anime-kage/closed.jpg"
-    },
-    {
-      id: "anime-raiden",
-      folder: "anime-raiden",
-      group: "male",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Raiden — Cyber-Noir", desc: "Manteau techwear col haut, oreillette futuriste et clignement", previewBtn: "Le voir cligner des yeux" },
-      en: { name: "Raiden — Cyber-Noir", desc: "High-collar techwear coat, earpiece & eye blink", previewBtn: "Watch him blink" },
-      img: "/assets/themes/anime-raiden/open.jpg",
-      closedImg: "/assets/themes/anime-raiden/closed.jpg"
-    },
-    {
-      id: "anime-orion",
-      folder: "anime-orion",
-      group: "male",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Orion — Capitaine Spatial", desc: "Combinaison orbitale col haut, cheveux argentés et clignement", previewBtn: "Le voir cligner des yeux" },
-      en: { name: "Orion — Starship Captain", desc: "High-collar orbital suit, silver hair & eye blink", previewBtn: "Watch him blink" },
-      img: "/assets/themes/anime-orion/open.jpg",
-      closedImg: "/assets/themes/anime-orion/closed.jpg"
-    },
-    {
-      id: "anime-solaris",
-      folder: "anime-solaris",
-      group: "male",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Solaris — Agent Tactique", desc: "Buste 3/4 monochrome, longue écharpe au vent et clignement", previewBtn: "Le voir cligner des yeux" },
-      en: { name: "Solaris — Tactical Operative", desc: "Monochrome 3/4 bust, flowing scarf & eye blink", previewBtn: "Watch him blink" },
-      img: "/assets/themes/anime-solaris/open.jpg",
-      closedImg: "/assets/themes/anime-solaris/closed.jpg"
-    },
-    {
-      id: "anime-kuro",
-      folder: "anime-kuro",
-      group: "male",
-      isCharacter: true,
-      hasBlink: true,
-      fr: { name: "Kuro — Chevalier Nocturne", desc: "Armure gothique obsidienne, cape déchirée et clignement", previewBtn: "Le voir cligner des yeux" },
-      en: { name: "Kuro — Dark Knight", desc: "Gothic obsidian plate armor, billowing cloak & eye blink", previewBtn: "Watch him blink" },
-      img: "/assets/themes/anime-kuro/open.jpg",
-      closedImg: "/assets/themes/anime-kuro/closed.jpg"
     },
     // Cosmos, Planètes & Vaisseaux (8 — illustrations réalistes & NASA)
     {
@@ -207,8 +107,8 @@ window.STRYX_BRAND = {
       folder: "cosmos-starship",
       group: "cosmos",
       isArt: true,
-      fr: { name: "Starship V3 & Mechazilla", desc: "Booster Super Heavy capturé par la tour Mechazilla (monochrome argent)", previewBtn: "Étoiles filantes" },
-      en: { name: "Starship V3 & Mechazilla", desc: "Super Heavy Booster caught by Mechazilla launch tower chopsticks", previewBtn: "Shooting stars" },
+      fr: { name: "Starship — Espace", desc: "Vaisseau Starship monochrome dérivant dans le vide étoilé", previewBtn: "Étoiles filantes" },
+      en: { name: "Starship — Deep Space", desc: "Monochrome Starship cruising through the starry void", previewBtn: "Shooting stars" },
       img: "/assets/themes/cosmos-starship/open.jpg"
     },
     {
@@ -229,7 +129,7 @@ window.STRYX_BRAND = {
       en: { name: "Earth — Orbital Sunrise", desc: "Luminous silver atmospheric limb from low Earth orbit", previewBtn: "Shooting stars" },
       img: "/assets/themes/cosmos-earth/open.jpg"
     },
-    // Décors & Paysages monochromes (3)
+    // Décors & Paysages monochromes (5)
     {
       id: "scene-torii",
       folder: "scene-torii",
@@ -256,6 +156,24 @@ window.STRYX_BRAND = {
       fr: { name: "Mont Fuji — Lac Nocturne", desc: "Reflet miroir du Mont Fuji sous les étoiles et brume argentée", previewBtn: "Étoiles filantes" },
       en: { name: "Mount Fuji — Moonlit Lake", desc: "Mirror reflection of Mount Fuji beneath stars and silver mist", previewBtn: "Shooting stars" },
       img: "/assets/themes/scene-fuji/open.jpg"
+    },
+    {
+      id: "scene-aurora",
+      folder: "scene-aurora",
+      group: "scenic",
+      isArt: true,
+      fr: { name: "Aurore Boréale — Fjord", desc: "Fjord arctique monochrome illuminé par la lune et une aurore boréale", previewBtn: "Étoiles filantes" },
+      en: { name: "Aurora Fjord", desc: "Monochrome arctic fjord bathed in moonlight and aurora", previewBtn: "Shooting stars" },
+      img: "/assets/themes/scene-aurora/open.jpg"
+    },
+    {
+      id: "scene-lighthouse",
+      folder: "scene-lighthouse",
+      group: "scenic",
+      isArt: true,
+      fr: { name: "Phare — Tempête d'Argent", desc: "Phare isolé face aux éclairs nocturnes et vagues monochromes", previewBtn: "Étoiles filantes" },
+      en: { name: "Storm Lighthouse", desc: "Solitary lighthouse illuminated by lightning over monochrome seas", previewBtn: "Shooting stars" },
+      img: "/assets/themes/scene-lighthouse/open.jpg"
     },
     // Fond personnalisé / import de dossier
     {

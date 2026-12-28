@@ -131,6 +131,18 @@ pub struct Settings {
     pub devtools_enabled: bool,
     pub download_dir: Option<String>,
     pub custom_user_agent: String,
+    pub show_bookmarks_bar: bool,
+    pub bookmarks_bar_mode: String, // "never" | "newtab" | "always"
+    pub bookmarks_bar_icons_only: bool,
+    pub vertical_tabs: bool,
+    pub vertical_tabs_collapsed: bool,
+    pub sidebar_dock_enabled: bool,
+    pub sidebar_dock_side: String, // "right" | "left"
+    pub media_home_widget: bool,
+    pub media_floating_bubble: bool,
+    pub translate_target_lang: String,
+    pub ui_sfx_enabled: bool,
+    pub ui_sfx_pack: String, // "mechanical" | "cyber" | "soft" | "crystal"
     pub shortcuts: Vec<QuickShortcut>,
 }
 
@@ -185,6 +197,18 @@ impl Default for Settings {
             devtools_enabled: true,
             download_dir: None,
             custom_user_agent: String::new(),
+            show_bookmarks_bar: false,
+            bookmarks_bar_mode: "never".into(),
+            bookmarks_bar_icons_only: false,
+            vertical_tabs: false,
+            vertical_tabs_collapsed: false,
+            sidebar_dock_enabled: false,
+            sidebar_dock_side: "right".into(),
+            media_home_widget: true,
+            media_floating_bubble: true,
+            translate_target_lang: "fr".into(),
+            ui_sfx_enabled: false,
+            ui_sfx_pack: "mechanical".into(),
             shortcuts: vec![
                 QuickShortcut {
                     title: "YouTube".into(),
@@ -367,6 +391,57 @@ impl Settings {
         if let Some(v) = obj.get("custom_user_agent").and_then(|v| v.as_str()) {
             self.custom_user_agent = v.trim().to_string();
         }
+        if let Some(v) = obj.get("show_bookmarks_bar").and_then(|v| v.as_bool()) {
+            self.show_bookmarks_bar = v;
+            self.bookmarks_bar_mode = if v { "always".into() } else { "never".into() };
+        }
+        if let Some(v) = obj.get("bookmarks_bar_mode").and_then(|v| v.as_str()) {
+            let mode = match v {
+                "always" => "always",
+                "newtab" => "newtab",
+                _ => "never",
+            };
+            self.bookmarks_bar_mode = mode.into();
+            self.show_bookmarks_bar = mode != "never";
+        }
+        if let Some(v) = obj.get("bookmarks_bar_icons_only").and_then(|v| v.as_bool()) {
+            self.bookmarks_bar_icons_only = v;
+        }
+        if let Some(v) = obj.get("vertical_tabs").and_then(|v| v.as_bool()) {
+            self.vertical_tabs = v;
+        }
+        if let Some(v) = obj.get("vertical_tabs_collapsed").and_then(|v| v.as_bool()) {
+            self.vertical_tabs_collapsed = v;
+        }
+        if let Some(v) = obj.get("sidebar_dock_enabled").and_then(|v| v.as_bool()) {
+            self.sidebar_dock_enabled = v;
+        }
+        if let Some(v) = obj.get("sidebar_dock_side").and_then(|v| v.as_str()) {
+            self.sidebar_dock_side = if v == "left" { "left".into() } else { "right".into() };
+        }
+        if let Some(v) = obj.get("media_home_widget").and_then(|v| v.as_bool()) {
+            self.media_home_widget = v;
+        }
+        if let Some(v) = obj.get("media_floating_bubble").and_then(|v| v.as_bool()) {
+            self.media_floating_bubble = v;
+        }
+        if let Some(v) = obj.get("translate_target_lang").and_then(|v| v.as_str()) {
+            if !v.trim().is_empty() {
+                self.translate_target_lang = v.trim().to_string();
+            }
+        }
+        if let Some(v) = obj.get("ui_sfx_enabled").and_then(|v| v.as_bool()) {
+            self.ui_sfx_enabled = v;
+        }
+        if let Some(v) = obj.get("ui_sfx_pack").and_then(|v| v.as_str()) {
+            let p = match v {
+                "cyber" => "cyber",
+                "soft" => "soft",
+                "crystal" => "crystal",
+                _ => "mechanical",
+            };
+            self.ui_sfx_pack = p.into();
+        }
         if let Some(v) = obj.get("shortcuts") {
             if let Ok(list) = serde_json::from_value::<Vec<QuickShortcut>>(v.clone()) {
                 self.shortcuts = list;
@@ -454,6 +529,14 @@ impl AppStore {
         settings.theme = normalize_theme_id(&settings.theme).to_string();
         settings.tracker_level = crate::adblock::normalize_level(&settings.tracker_level).to_string();
         settings.adblock_enabled = settings.tracker_level != "off";
+        if settings.show_bookmarks_bar && settings.bookmarks_bar_mode == "never" {
+            settings.bookmarks_bar_mode = "always".into();
+        } else {
+            settings.show_bookmarks_bar = settings.bookmarks_bar_mode != "never";
+        }
+        if !matches!(settings.ui_sfx_pack.as_str(), "mechanical" | "cyber" | "soft" | "crystal") {
+            settings.ui_sfx_pack = "mechanical".into();
+        }
         let bookmarks = load_json::<Vec<Bookmark>>(&data_dir.join("bookmarks.json")).unwrap_or_default();
         let history = load_json::<Vec<HistoryEntry>>(&data_dir.join("history.json")).unwrap_or_default();
         let closed_history = load_json::<Vec<HistoryEntry>>(&data_dir.join("closed_history.json")).unwrap_or_default();
@@ -1046,11 +1129,20 @@ fn is_safe_id(s: &str) -> bool {
 
 pub fn normalize_theme_id(id: &str) -> &str {
     match id {
-        "anime-celeste" => "anime-selene",
+        "anime-celeste"
+        | "anime-kira"
+        | "anime-lyra"
+        | "anime-nova"
+        | "anime-ren"
+        | "anime-kage"
+        | "anime-raiden"
+        | "anime-orion"
+        | "anime-solaris"
+        | "anime-kuro" => "anime-selene",
         "event-horizon" | "cosmos-quasar" | "cosmos-eclipse" | "cosmos-wormhole" => "cosmos-blackhole",
         "cosmos-planets" | "cosmos-binary" => "cosmos-saturn",
         "cosmos-iceplanet" => "cosmos-exoplanet",
-        "scene-ronin" | "scene-aurora" => "scene-torii",
+        "scene-ronin" => "scene-torii",
         "cyber-minimal" => "scene-cybercity",
         other => other,
     }

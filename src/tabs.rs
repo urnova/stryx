@@ -7,7 +7,8 @@ use crate::state::{
     TabGroup, APP_VERSION,
 };
 use crate::updater::UpdaterState;
-use serde::Serialize;
+use crate::webapps::{self, WebAppEntry};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
 use std::fs;
@@ -25,7 +26,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_BROWSING_DATA_KINDS, COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY,
     COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE, COREWEBVIEW2_BROWSING_DATA_KINDS_COOKIES,
     COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, COREWEBVIEW2_BROWSING_DATA_KINDS_GENERAL_AUTOFILL,
-    COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+    COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+    COREWEBVIEW2_PERMISSION_KIND_CAMERA,
     COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION,
     COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
@@ -36,15 +38,18 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::{
     BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
-    ClearBrowsingDataCompletedHandler, ContextMenuRequestedEventHandler,
-    PermissionRequestedEventHandler, ProfileAddBrowserExtensionCompletedHandler,
-    ProfileGetBrowserExtensionsCompletedHandler, TrySuspendCompletedHandler,
-    WebResourceRequestedEventHandler,
+    CapturePreviewCompletedHandler, ClearBrowsingDataCompletedHandler,
+    ContextMenuRequestedEventHandler, PermissionRequestedEventHandler,
+    ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
+    TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
 };
 use windows::core::{Interface, HSTRING};
 use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+use windows::Win32::System::Com::{STGM_CREATE, STGM_WRITE};
+use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
 use windows::Win32::UI::WindowsAndMessaging::{
-    SetWindowPos, HWND_BOTTOM, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetWindowPos, SystemParametersInfoW, HWND_BOTTOM, HWND_TOP, SPI_GETWORKAREA, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE,
 };
 use wry::dpi::{Position, Size};
 use wry::{
@@ -53,6 +58,28 @@ use wry::{
 };
 
 pub const CHROME_HEIGHT: f64 = 86.0;
+pub const VERTICAL_TOP_HEIGHT: f64 = 46.0;
+pub const BOOKMARKS_BAR_HEIGHT: f64 = 28.0;
+pub const VERTICAL_RAIL_WIDTH: f64 = 224.0;
+pub const VERTICAL_RAIL_COLLAPSED_WIDTH: f64 = 56.0;
+pub const SIDEBAR_DOCK_WIDTH: f64 = 42.0;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaSession {
+    #[serde(rename = "tabId")]
+    pub tab_id: u64,
+    pub active: bool,
+    pub playing: bool,
+    pub title: String,
+    pub artist: String,
+    pub artwork: String,
+    #[serde(rename = "siteName")]
+    pub site_name: String,
+    #[serde(rename = "siteIcon")]
+    pub site_icon: String,
+    pub volume: f64,
+    pub muted: bool,
+}
 
 #[derive(Debug, Clone)]
 pub enum UserEvent {
@@ -62,6 +89,9 @@ pub enum UserEvent {
     PageLoaded { tab_id: u64 },
     RevealTab { tab_id: u64 },
     HidePanel { seq: u64 },
+    OpenExternalArgs(Vec<String>),
+    TranslationReady { tab_id: u64, batch_id: u64, translated: Vec<String> },
+    ScreenshotSaved(Result<String, String>),
     OpenContextMenu {
         x: f64,
         y: f64,
@@ -121,6 +151,8 @@ pub struct Tab {
     pub last_active: Instant,
     pub blocked_count: Arc<AtomicU64>,
     pub page_domain: Arc<RwLock<String>>,
+    pub last_bounds: Option<(i32, i32, i32, i32, i32)>,
+    pub last_visible: bool,
     pub webview: Option<WebView>,
 }
 
@@ -187,11 +219,21 @@ pub struct BrowserApp {
     pub closed_tabs: Vec<String>,
     pub updater_state: UpdaterState,
     pub last_win_size: (f64, f64),
+    pub chrome_last_bounds: Option<(i32, i32)>,
+    pub panel_last_bounds: Option<(i32, i32, i32, i32, i32)>,
+    pub last_z_key: (u64, Option<u64>, bool, bool),
+    pub media_sessions: HashMap<u64, MediaSession>,
+    pub media_bubble_win: Window,
+    pub media_bubble_wv: WebView,
+    pub media_bubble_visible: bool,
+    pub media_bubble_dismissed: bool,
+    pub web_apps: Vec<WebAppEntry>,
 }
 
 impl BrowserApp {
     pub fn new(
         window: Window,
+        media_bubble_win: Window,
         proxy: EventLoopProxy<UserEvent>,
         store: AppStore,
         startup_urls: Vec<String>,
@@ -206,10 +248,12 @@ impl BrowserApp {
         ));
         let permissions_shared = Arc::new(RwLock::new(store.settings.site_permissions.clone()));
         let perf = PerfMonitor::new(Instant::now());
+        let web_apps = webapps::load_web_apps(&store.data_dir);
 
         let mut web_context = WebContext::new(Some(store.profile_dir.clone()));
         let chrome_proxy = proxy.clone();
         let chrome_dir = store.data_dir.clone();
+        let drop_proxy = proxy.clone();
 
         let splash_active = store.settings.show_intro;
 
@@ -221,6 +265,19 @@ impl BrowserApp {
             })
             .with_background_color((6, 8, 12, 255))
             .with_url(&format!("{INTERNAL_ORIGIN}/chrome"))
+            .with_drag_drop_handler(move |ev| {
+                if let wry::DragDropEvent::Drop { paths, .. } = ev {
+                    let list: Vec<String> = paths
+                        .into_iter()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .collect();
+                    if !list.is_empty() {
+                        let _ = drop_proxy.send_event(UserEvent::OpenExternalArgs(list));
+                    }
+                    return true;
+                }
+                false
+            })
             .with_ipc_handler(move |req| {
                 let _ = chrome_proxy.send_event(UserEvent::Ipc {
                     raw: req.body().to_string(),
@@ -228,6 +285,24 @@ impl BrowserApp {
             })
             .build_as_child(&window)
             .expect("Failed to create STRYX chrome WebView");
+
+        let bubble_proxy = proxy.clone();
+        let bubble_dir = store.data_dir.clone();
+        let media_bubble_wv = WebViewBuilder::new_with_web_context(&mut web_context)
+            .with_bounds(make_rect(0.0, 0.0, 352.0, 94.0))
+            .with_browser_extensions_enabled(true)
+            .with_custom_protocol("stryx".into(), move |_id, req| {
+                protocol::serve(bubble_dir.clone(), req)
+            })
+            .with_background_color((9, 13, 21, 255))
+            .with_url(&format!("{INTERNAL_ORIGIN}/media-bubble"))
+            .with_ipc_handler(move |req| {
+                let _ = bubble_proxy.send_event(UserEvent::Ipc {
+                    raw: req.body().to_string(),
+                });
+            })
+            .build_as_child(&media_bubble_win)
+            .expect("Failed to create media bubble WebView");
 
         let mut app = Self {
             window,
@@ -258,6 +333,15 @@ impl BrowserApp {
             closed_tabs: Vec::new(),
             updater_state: UpdaterState::Idle,
             last_win_size: (win_w, win_h),
+            chrome_last_bounds: None,
+            panel_last_bounds: None,
+            last_z_key: (0, None, false, false),
+            media_sessions: HashMap::new(),
+            media_bubble_win,
+            media_bubble_wv,
+            media_bubble_visible: false,
+            media_bubble_dismissed: false,
+            web_apps,
         };
 
         // Apply native WebView2 dark color scheme & engine settings right away
@@ -300,6 +384,56 @@ impl BrowserApp {
         app
     }
 
+    pub fn is_bookmarks_bar_visible(&self) -> bool {
+        match self.store.settings.bookmarks_bar_mode.as_str() {
+            "always" => true,
+            "newtab" => {
+                let url = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == self.active_tab_id)
+                    .map(|t| t.url.as_str())
+                    .unwrap_or("");
+                url.is_empty()
+                    || url == INTERNAL_ORIGIN
+                    || url == format!("{INTERNAL_ORIGIN}/")
+                    || url.starts_with(&format!("{INTERNAL_ORIGIN}/newtab"))
+            }
+            _ => false,
+        }
+    }
+
+    /// Returns `(left, top, right, bottom)` chrome insets matching `ui/chrome.css`.
+    pub fn content_insets(&self) -> (f64, f64, f64, f64) {
+        let s = &self.store.settings;
+        let top = (if s.vertical_tabs { VERTICAL_TOP_HEIGHT } else { CHROME_HEIGHT })
+            + (if self.is_bookmarks_bar_visible() { BOOKMARKS_BAR_HEIGHT } else { 0.0 });
+        let rail_w = if s.vertical_tabs {
+            if s.vertical_tabs_collapsed {
+                VERTICAL_RAIL_COLLAPSED_WIDTH
+            } else {
+                VERTICAL_RAIL_WIDTH
+            }
+        } else {
+            0.0
+        };
+        let dock_left = if s.sidebar_dock_enabled && s.sidebar_dock_side == "left" {
+            SIDEBAR_DOCK_WIDTH
+        } else {
+            0.0
+        };
+        let dock_right = if s.sidebar_dock_enabled && s.sidebar_dock_side == "right" {
+            SIDEBAR_DOCK_WIDTH
+        } else {
+            0.0
+        };
+        (rail_w + dock_left, top, dock_right, 0.0)
+    }
+
+    pub fn chrome_height(&self) -> f64 {
+        self.content_insets().1
+    }
+
     fn build_tab_cfg_json(&self) -> serde_json::Value {
         json!({
             "stryxGoogleStyle": self.store.settings.stryx_google_style,
@@ -320,9 +454,13 @@ impl BrowserApp {
         let data_dir = self.store.data_dir.clone();
         let cfg_json = self.build_tab_cfg_json();
         let init_js = format!(
-            "window.__STRYX_CFG = {cfg_json};\n{}",
-            protocol::SEARCH_THEME_JS
+            "window.__STRYX_TAB_ID = {tab_id};\nwindow.__STRYX_CFG = {cfg_json};\n{}\n{}\n{}",
+            protocol::SEARCH_THEME_JS,
+            protocol::MEDIA_BRIDGE_JS,
+            protocol::PAGE_TOOLS_JS,
         );
+        let (in_l, in_t, in_r, _) = self.content_insets();
+        let is_internal = url.starts_with(INTERNAL_ORIGIN);
 
         let proxy_ipc = self.proxy.clone();
         let proxy_title = self.proxy.clone();
@@ -341,12 +479,12 @@ impl BrowserApp {
 
         let wv = builder
             .with_bounds(make_rect(
-                0.0,
-                CHROME_HEIGHT,
-                self.last_win_size.0,
-                (self.last_win_size.1 - CHROME_HEIGHT).max(100.0),
+                in_l,
+                in_t,
+                (self.last_win_size.0 - in_l - in_r).max(100.0),
+                (self.last_win_size.1 - in_t).max(100.0),
             ))
-            .with_visible(false) // Zero white flash: revealed on PageLoaded (or 110ms fallback)
+            .with_visible(is_internal) // Instant display for internal STRYX tabs; web tabs wait for PageLoaded/110ms
             .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(data_dir.clone(), req)
@@ -617,6 +755,7 @@ impl BrowserApp {
     fn attach_context_menu(&self, wv: &WebView, tab_id: u64, page_domain: Arc<RwLock<String>>) {
         let proxy = self.proxy.clone();
         let scale = self.window.scale_factor();
+        let (in_l, in_t, _, _) = self.content_insets();
         unsafe {
             if let Ok(wv11) = wv.webview().cast::<ICoreWebView2_11>() {
                 let mut token = 0i64;
@@ -627,8 +766,8 @@ impl BrowserApp {
 
                         let mut pt = windows::Win32::Foundation::POINT::default();
                         let _ = args.Location(&mut pt);
-                        let lx = (pt.x as f64) / scale.max(1.0);
-                        let ly = (pt.y as f64) / scale.max(1.0) + CHROME_HEIGHT;
+                        let lx = (pt.x as f64) / scale.max(1.0) + in_l;
+                        let ly = (pt.y as f64) / scale.max(1.0) + in_t;
 
                         let mut link_url = None;
                         if let Ok(target) = args.ContextMenuTarget() {
@@ -682,6 +821,9 @@ impl BrowserApp {
                 }
                 let uri = uri_ptr.to_string().unwrap_or_default();
                 windows::Win32::System::Com::CoTaskMemFree(Some(uri_ptr.0 as *const _));
+                if uri.starts_with("file://") || uri.starts_with(INTERNAL_ORIGIN) {
+                    return Ok(());
+                }
                 let level = shared
                     .level
                     .read()
@@ -733,6 +875,7 @@ impl BrowserApp {
         let blocked_count = Arc::new(AtomicU64::new(0));
         let page_domain = Arc::new(RwLock::new(protocol::extract_domain(&resolved)));
 
+        let is_internal = resolved.starts_with(INTERNAL_ORIGIN);
         let wv = if make_active {
             Some(self.build_tab_webview(
                 id,
@@ -745,7 +888,9 @@ impl BrowserApp {
             None
         };
 
-        let title = if resolved.contains("/settings") {
+        let title = if let Some(fname) = protocol::local_file_display_title(&resolved) {
+            fname
+        } else if resolved.contains("/settings") {
             "Paramètres".into()
         } else if resolved.contains("/updates") {
             "Mises à jour".into()
@@ -767,11 +912,13 @@ impl BrowserApp {
             pinned: false,
             muted: false,
             zoom_factor: default_zoom,
-            ready_to_show: false,
+            ready_to_show: is_internal,
             group_id: None,
             last_active: Instant::now(),
             blocked_count,
             page_domain,
+            last_bounds: None,
+            last_visible: is_internal,
             webview: wv,
         });
 
@@ -862,9 +1009,13 @@ impl BrowserApp {
         let blocked = self.tabs[idx].blocked_count.clone();
         let domain = self.tabs[idx].page_domain.clone();
         let wv = self.build_tab_webview(tab_id, &url, incognito, blocked, domain);
+        let is_internal = url.starts_with(INTERNAL_ORIGIN);
         self.tabs[idx].webview = Some(wv);
         self.tabs[idx].unloaded = false;
         self.tabs[idx].sleeping = false;
+        self.tabs[idx].ready_to_show = is_internal;
+        self.tabs[idx].last_bounds = None;
+        self.tabs[idx].last_visible = is_internal;
         self.tabs[idx].last_active = Instant::now();
     }
 
@@ -873,6 +1024,10 @@ impl BrowserApp {
             return;
         };
         let removed = self.tabs.remove(idx);
+        if self.media_sessions.remove(&tab_id).is_some() {
+            self.broadcast_media_state();
+            self.sync_media_bubble_visibility();
+        }
         if !removed.incognito && !removed.url.is_empty() {
             self.store.push_closed_history(removed.title.clone(), removed.url.clone());
             self.closed_tabs.push(removed.url);
@@ -947,11 +1102,12 @@ impl BrowserApp {
             Some((b, h)) => (b, Some(h)),
             None => (target.as_str(), None),
         };
-        // Avoid duplicate Settings / Updates tabs even when #hash differs!
+        // Avoid duplicate Settings / Updates tabs even when #hash or trailing slash differs!
+        let norm_target = target_base.trim_end_matches('/');
         let existing_id = self
             .tabs
             .iter()
-            .find(|t| t.url.split('#').next().unwrap_or(&t.url) == target_base)
+            .find(|t| t.url.split('#').next().unwrap_or(&t.url).trim_end_matches('/') == norm_target)
             .map(|t| t.id);
         if let Some(id) = existing_id {
             self.switch_tab(id);
@@ -1062,8 +1218,12 @@ impl BrowserApp {
         if !self.panel_visible || self.panel_mode.is_none() {
             return;
         }
-        let max_h = (self.last_win_size.1 - CHROME_HEIGHT - 14.0).max(120.0);
-        self.panel_height = Some(height.clamp(68.0, max_h));
+        let max_h = (self.last_win_size.1 - self.chrome_height() - 14.0).max(120.0);
+        let next_h = height.clamp(68.0, max_h);
+        if self.panel_height.map(|prev| (prev - next_h).abs() < 4.0).unwrap_or(false) {
+            return;
+        }
+        self.panel_height = Some(next_h);
         self.layout();
     }
 
@@ -1097,6 +1257,7 @@ impl BrowserApp {
 
     fn compute_popover_bounds(&self) -> (f64, f64, f64, f64, f64) {
         let (w, h) = self.last_win_size;
+        let (in_l, in_t, in_r, _) = self.content_insets();
         let mode = self.panel_mode.as_deref().unwrap_or("menu");
 
         if mode == "context" || mode == "tab_context" {
@@ -1107,7 +1268,7 @@ impl BrowserApp {
                 .context_data
                 .as_ref()
                 .map(|c| (c.x, c.y))
-                .unwrap_or((160.0, CHROME_HEIGHT));
+                .unwrap_or((in_l + 160.0, in_t));
             let x = cx.clamp(8.0, (w - pw - 8.0).max(8.0));
             let y = cy.clamp(40.0, (h - ph - 8.0).max(40.0));
             return (x, y, pw, ph, 10.0);
@@ -1115,10 +1276,10 @@ impl BrowserApp {
 
         // Edge-style floating bubbles under toolbar buttons (tightly fitted & true rounded Win32 region!)
         let (pw, default_h): (f64, f64) = match mode {
-            "menu" => (284.0, 468.0),
+            "menu" => (292.0, 520.0),
             "siteinfo" => (336.0, 410.0),
             "shield" => (328.0, 340.0),
-            "account" => (332.0, 420.0),
+            "account" => (332.0, 380.0),
             "extensions" => (340.0, 360.0),
             "bookmarks" => (348.0, 410.0),
             "history" => (368.0, 470.0),
@@ -1127,43 +1288,63 @@ impl BrowserApp {
             "tabs" => (364.0, 430.0),
             "notes" => (348.0, 420.0),
             "reading" => (348.0, 390.0),
+            "qrcode" => (296.0, 344.0),
             _ => (340.0, 380.0),
         };
-        let ph = self.panel_height.unwrap_or(default_h).min((h - CHROME_HEIGHT - 16.0).max(160.0));
+        let ph = self.panel_height.unwrap_or(default_h).min((h - in_t - 16.0).max(160.0));
         let pw = pw.min((w - 20.0).max(220.0));
 
-        let x = if mode == "commands" {
+        let x = if mode == "commands" || mode == "qrcode" {
             ((w - pw) / 2.0).max(10.0)
         } else if mode == "siteinfo" {
             self.panel_anchor_x
-                .unwrap_or(140.0)
+                .unwrap_or(in_l + 140.0)
                 .clamp(10.0, (w - pw - 10.0).max(10.0))
         } else if let Some(ax) = self.panel_anchor_x {
             (ax - pw + 30.0).clamp(10.0, (w - pw - 10.0).max(10.0))
         } else {
-            (w - pw - 12.0).max(10.0)
+            (w - in_r - pw - 12.0).max(10.0)
         };
-        let y = if mode == "commands" {
-            CHROME_HEIGHT + 28.0
+        let y = if mode == "commands" || mode == "qrcode" {
+            in_t + 28.0
         } else {
-            CHROME_HEIGHT + 6.0
+            in_t + 6.0
         };
         (x, y, pw, ph, 12.0)
     }
 
-    pub fn layout(&self) {
+    pub fn layout(&mut self) {
         let (w, h) = self.last_win_size;
         let scale = self.window.scale_factor();
-        // Chrome WebView covers the full window frame so the continuous Edge-style
-        // border wraps seamlessly from the toolbar around left/right/bottom edges!
-        let _ = self.chrome.set_bounds(make_rect(0.0, 0.0, w, h));
-        let _ = self.chrome.set_visible(true);
+        let wi = w.round() as i32;
+        let hi = h.round() as i32;
+
+        // Only resize chrome WebView when window size actually changed
+        if self.chrome_last_bounds != Some((wi, hi)) {
+            let _ = self.chrome.set_bounds(make_rect(0.0, 0.0, w, h));
+            let _ = self.chrome.set_visible(true);
+            self.chrome_last_bounds = Some((wi, hi));
+        }
+
+        let z_key = (
+            self.active_tab_id,
+            self.split_tab_id,
+            self.panel_visible && self.panel_mode.is_some(),
+            self.splash_active,
+        );
+        let z_changed = self.last_z_key != z_key;
 
         if self.splash_active {
-            bring_to_front(&self.chrome);
-            for tab in &self.tabs {
-                if let Some(wv) = &tab.webview {
-                    let _ = wv.set_visible(false);
+            if z_changed {
+                bring_to_front(&self.chrome);
+                self.last_z_key = z_key;
+            }
+            for tab in &mut self.tabs {
+                if tab.last_visible {
+                    if let Some(wv) = &tab.webview {
+                        let _ = wv.set_visible(false);
+                    }
+                    tab.last_visible = false;
                 }
             }
             if let Some(sp) = &self.side_panel {
@@ -1172,10 +1353,11 @@ impl BrowserApp {
             return;
         }
 
-        // Send chrome behind active web content tabs so tabs sit cleanly inside the frame
-        // while keeping toolbar (y < 86) and outer frame borders completely unobstructed.
-        send_to_bottom(&self.chrome);
+        if z_changed {
+            send_to_bottom(&self.chrome);
+        }
 
+        let (in_l, in_t, in_r, _) = self.content_insets();
         let is_max = self.window.is_maximized();
         let frame_pad = if !self.store.settings.edge_window_frame {
             0.0
@@ -1184,62 +1366,86 @@ impl BrowserApp {
         } else {
             6.0
         };
-        let top_y = CHROME_HEIGHT + if frame_pad > 0.0 { 1.0 } else { 0.0 };
-        let inner_w = (w - frame_pad * 2.0).max(100.0);
+        let top_y = in_t + if frame_pad > 0.0 { 1.0 } else { 0.0 };
+        let left_x = in_l + if in_l > 0.0 { 0.0 } else { frame_pad };
+        let right_pad = if in_r > 0.0 { in_r } else { frame_pad };
+        let inner_w = (w - left_x - right_pad).max(100.0);
         let inner_h = (h - top_y - frame_pad).max(50.0);
-        let corner_r = if frame_pad > 0.0 { 8.0 } else { 0.0 };
+        let corner_r: f64 = if frame_pad > 0.0 { 8.0 } else { 0.0 };
+        let cr_i = corner_r.round() as i32;
 
-        let split_id = self.split_tab_id.filter(|id| *id != self.active_tab_id);
-        for tab in &self.tabs {
+        let active_id = self.active_tab_id;
+        let split_id = self.split_tab_id.filter(|id| *id != active_id);
+
+        for tab in &mut self.tabs {
             let Some(wv) = &tab.webview else { continue };
             if !tab.ready_to_show {
-                let _ = wv.set_visible(false);
+                if tab.last_visible {
+                    let _ = wv.set_visible(false);
+                    tab.last_visible = false;
+                }
                 continue;
             }
-            if tab.id == self.active_tab_id {
-                let (tw, th) = if split_id.is_some() {
+            let target_rect = if tab.id == active_id {
+                if split_id.is_some() {
                     let half = ((inner_w - 6.0) / 2.0).floor().max(50.0);
-                    let _ = wv.set_bounds(make_rect(frame_pad, top_y, half, inner_h));
-                    (half, inner_h)
+                    Some((left_x, top_y, half, inner_h))
                 } else {
-                    let _ = wv.set_bounds(make_rect(frame_pad, top_y, inner_w, inner_h));
-                    (inner_w, inner_h)
-                };
-                if corner_r > 0.0 {
-                    apply_rounded_region(wv, tw, th, corner_r, scale);
-                } else {
-                    clear_window_region(wv);
+                    Some((left_x, top_y, inner_w, inner_h))
                 }
-                let _ = wv.set_visible(true);
-                bring_to_front(wv);
             } else if split_id == Some(tab.id) {
                 let half = ((inner_w - 6.0) / 2.0).floor().max(50.0);
-                let rx = frame_pad + half + 6.0;
+                let rx = left_x + half + 6.0;
                 let rw = (inner_w - half - 6.0).max(50.0);
-                let _ = wv.set_bounds(make_rect(rx, top_y, rw, inner_h));
-                if corner_r > 0.0 {
-                    apply_rounded_region(wv, rw, inner_h, corner_r, scale);
-                } else {
-                    clear_window_region(wv);
-                }
-                let _ = wv.set_visible(true);
-                bring_to_front(wv);
+                Some((rx, top_y, rw, inner_h))
             } else {
+                None
+            };
+
+            if let Some((tx, ty, tw, th)) = target_rect {
+                let key = (tx.round() as i32, ty.round() as i32, tw.round() as i32, th.round() as i32, cr_i);
+                if tab.last_bounds != Some(key) {
+                    let _ = wv.set_bounds(make_rect(tx, ty, tw, th));
+                    if corner_r > 0.0 {
+                        apply_rounded_region(wv, tw, th, corner_r, scale);
+                    } else {
+                        clear_window_region(wv);
+                    }
+                    tab.last_bounds = Some(key);
+                }
+                if !tab.last_visible {
+                    let _ = wv.set_visible(true);
+                    tab.last_visible = true;
+                }
+                if z_changed {
+                    bring_to_front(wv);
+                }
+            } else if tab.last_visible {
                 let _ = wv.set_visible(false);
+                tab.last_visible = false;
             }
         }
 
         if let Some(sp) = &self.side_panel {
             if self.panel_visible && self.panel_mode.is_some() {
                 let (px, py, pw, ph, radius) = self.compute_popover_bounds();
-                let _ = sp.set_bounds(make_rect(px, py, pw, ph));
+                let key = (px.round() as i32, py.round() as i32, pw.round() as i32, ph.round() as i32, radius.round() as i32);
+                if self.panel_last_bounds != Some(key) {
+                    let _ = sp.set_bounds(make_rect(px, py, pw, ph));
+                    apply_rounded_region(sp, pw, ph, radius, scale);
+                    self.panel_last_bounds = Some(key);
+                }
                 let _ = sp.set_visible(true);
-                apply_rounded_region(sp, pw, ph, radius, scale);
-                bring_to_front(sp);
+                if z_changed || self.panel_last_bounds == Some(key) {
+                    bring_to_front(sp);
+                }
             } else if !self.panel_visible {
                 let _ = sp.set_visible(false);
+                self.panel_last_bounds = None;
             }
         }
+
+        self.last_z_key = z_key;
     }
 
     pub fn push_chrome_state(&self) {
@@ -1296,6 +1502,15 @@ impl BrowserApp {
             })
             .collect();
 
+        let bookmarks_bar: Vec<serde_json::Value> = self
+            .store
+            .bookmarks
+            .iter()
+            .take(20)
+            .map(|b| json!({ "title": b.title, "url": b.url }))
+            .collect();
+        let active_media = self.active_media_session().cloned();
+
         let payload = json!({
             "tabs": tabs,
             "groups": self.store.tab_groups,
@@ -1319,6 +1534,18 @@ impl BrowserApp {
             "maximized": self.window.is_maximized(),
             "accent": self.store.settings.accent_color,
             "lang": self.store.settings.language,
+            "bookmarks": bookmarks_bar,
+            "bookmarksBarVisible": self.is_bookmarks_bar_visible(),
+            "bookmarksBarMode": self.store.settings.bookmarks_bar_mode,
+            "bookmarksBarIconsOnly": self.store.settings.bookmarks_bar_icons_only,
+            "verticalTabs": self.store.settings.vertical_tabs,
+            "verticalTabsCollapsed": self.store.settings.vertical_tabs_collapsed,
+            "sidebarDockEnabled": self.store.settings.sidebar_dock_enabled,
+            "sidebarDockSide": self.store.settings.sidebar_dock_side,
+            "webApps": self.web_apps,
+            "activeMedia": active_media,
+            "uiSfxEnabled": self.store.settings.ui_sfx_enabled,
+            "uiSfxPack": self.store.settings.ui_sfx_pack,
             "canGoBack": true,
             "canGoForward": true
         });
@@ -1374,6 +1601,8 @@ impl BrowserApp {
             "activeZoom": active.map(|t| t.zoom_factor).unwrap_or(1.0),
             "totalBlocked": total_blocked,
             "contextData": self.context_data,
+            "webApps": self.web_apps,
+            "activeMedia": self.active_media_session().cloned(),
             "version": APP_VERSION,
         });
         let js = format!("window.__stryxPanelState && window.__stryxPanelState({payload});");
@@ -1424,6 +1653,8 @@ impl BrowserApp {
             "detectedExtensions": browser_import::scan_all_extensions(),
             "lastImportReport": self.last_import_report,
             "lastStatusMsg": self.last_status_msg,
+            "webApps": self.web_apps,
+            "activeMedia": self.active_media_session().cloned(),
             "draftTemplate": {
                 "open": self.draft_template_open,
                 "closed": self.draft_template_closed,
@@ -2482,6 +2713,268 @@ impl BrowserApp {
             }
             self.broadcast_internal_state(false);
         }
+    }
+
+    pub fn reorder_tab(&mut self, from_id: u64, to_id: u64) {
+        if from_id == to_id {
+            return;
+        }
+        let Some(from_idx) = self.tabs.iter().position(|t| t.id == from_id) else {
+            return;
+        };
+        let Some(to_idx) = self.tabs.iter().position(|t| t.id == to_id) else {
+            return;
+        };
+        if self.tabs[from_idx].pinned != self.tabs[to_idx].pinned {
+            return;
+        }
+        let moved = self.tabs.remove(from_idx);
+        let insert_idx = to_idx.min(self.tabs.len());
+        self.tabs.insert(insert_idx, moved);
+        self.push_chrome_state();
+        self.persist_session();
+    }
+
+    pub fn active_media_session(&self) -> Option<&MediaSession> {
+        self.media_sessions
+            .values()
+            .filter(|m| m.active)
+            .max_by_key(|m| (m.playing as u8, (m.tab_id == self.active_tab_id) as u8, m.tab_id))
+    }
+
+    pub fn update_media_state(&mut self, session: MediaSession) {
+        let tid = session.tab_id;
+        if !session.active {
+            self.media_sessions.remove(&tid);
+        } else {
+            let was_playing = self.active_media_session().map(|m| m.playing).unwrap_or(false);
+            if session.playing && !was_playing {
+                self.media_bubble_dismissed = false;
+            }
+            self.media_sessions.insert(tid, session);
+        }
+        self.broadcast_media_state();
+        self.sync_media_bubble_visibility();
+    }
+
+    pub fn broadcast_media_state(&self) {
+        let active = self.active_media_session();
+        let payload = if let Some(m) = active {
+            json!({
+                "tabId": m.tab_id,
+                "active": m.active,
+                "playing": m.playing,
+                "title": m.title,
+                "artist": m.artist,
+                "artwork": m.artwork,
+                "siteName": m.site_name,
+                "siteIcon": m.site_icon,
+                "volume": m.volume,
+                "muted": m.muted,
+                "accent": self.store.settings.accent_color,
+            })
+        } else {
+            json!(null)
+        };
+        let js_nt = format!("window.__stryxMediaState && window.__stryxMediaState({payload});");
+        for tab in &self.tabs {
+            if tab.url.starts_with(&format!("{INTERNAL_ORIGIN}/newtab"))
+                || tab.url == INTERNAL_ORIGIN
+                || tab.url == format!("{INTERNAL_ORIGIN}/")
+            {
+                if let Some(wv) = &tab.webview {
+                    let _ = wv.evaluate_script(&js_nt);
+                }
+            }
+        }
+        let js_mb = format!("window.__stryxMediaUpdate && window.__stryxMediaUpdate({payload});");
+        let _ = self.media_bubble_wv.evaluate_script(&js_mb);
+    }
+
+    pub fn position_media_bubble(&self) {
+        let bw = 352i32;
+        let bh = 94i32;
+        let scale = self.media_bubble_win.scale_factor().max(1.0);
+        let pw = (bw as f64 * scale).round() as i32;
+        let ph = (bh as f64 * scale).round() as i32;
+        let mut rect = windows::Win32::Foundation::RECT::default();
+        let ok = unsafe {
+            SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                Some(&mut rect as *mut _ as *mut _),
+                windows::Win32::UI::WindowsAndMessaging::SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+            .is_ok()
+        };
+        let (x, y) = if ok && rect.right > rect.left && rect.bottom > rect.top {
+            (rect.right - pw - 16, rect.bottom - ph - 14)
+        } else {
+            (1000, 700)
+        };
+        self.media_bubble_win
+            .set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
+    }
+
+    pub fn sync_media_bubble_visibility(&mut self) {
+        let has_media = self.active_media_session().map(|m| m.active).unwrap_or(false);
+        let should_show = self.store.settings.media_floating_bubble
+            && has_media
+            && self.window.is_minimized()
+            && !self.media_bubble_dismissed;
+        if should_show && !self.media_bubble_visible {
+            self.position_media_bubble();
+            self.broadcast_media_state();
+            self.media_bubble_win.set_visible(true);
+            self.media_bubble_visible = true;
+        } else if !should_show && self.media_bubble_visible {
+            self.media_bubble_win.set_visible(false);
+            self.media_bubble_visible = false;
+        }
+    }
+
+    pub fn control_media(&mut self, action: &str, volume: Option<f64>, explicit_tab_id: Option<u64>) {
+        let target_tab_id = explicit_tab_id
+            .filter(|id| *id > 0)
+            .or_else(|| self.active_media_session().map(|m| m.tab_id));
+        let Some(tid) = target_tab_id else { return };
+        if let Some(tab) = self.tabs.iter().find(|t| t.id == tid) {
+            if let Some(wv) = &tab.webview {
+                let act_js = serde_json::to_string(action).unwrap_or_else(|_| "\"play_pause\"".into());
+                let val_js = volume.map(|v| format!("{v:.3}")).unwrap_or_else(|| "null".into());
+                let _ = wv.evaluate_script(&format!(
+                    "window.__stryxMediaCmd && window.__stryxMediaCmd({act_js}, {val_js});"
+                ));
+            }
+        }
+    }
+
+    pub fn install_current_site_as_app(&mut self) {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == self.active_tab_id) else {
+            return;
+        };
+        if !tab.url.starts_with("http://") && !tab.url.starts_with("https://") {
+            self.last_status_msg = Some("Ouvrez d'abord un site web (http/https) pour l'installer comme application.".into());
+            self.broadcast_internal_state(false);
+            return;
+        }
+        let url = tab.url.clone();
+        let name = if tab.title.trim().is_empty() {
+            protocol::extract_domain(&url)
+        } else {
+            tab.title.clone()
+        };
+        self.install_web_app_url(&name, &url);
+    }
+
+    pub fn install_web_app_url(&mut self, name: &str, url: &str) {
+        match webapps::install_web_app(&self.store.data_dir, name, url) {
+            Ok(entry) => {
+                self.web_apps.retain(|a| a.id != entry.id);
+                self.web_apps.insert(0, entry.clone());
+                webapps::save_web_apps(&self.store.data_dir, &self.web_apps);
+                self.last_status_msg = Some(format!("Application « {} » installée (raccourci Bureau & Menu Démarrer).", entry.name));
+            }
+            Err(e) => {
+                self.last_status_msg = Some(e);
+            }
+        }
+        self.push_chrome_state();
+        self.push_panel_state();
+        self.broadcast_internal_state(false);
+    }
+
+    pub fn launch_web_app_by_id(&mut self, id: &str) {
+        if let Some(app) = self.web_apps.iter().find(|a| a.id == id).cloned() {
+            if let Err(e) = webapps::launch_web_app(&app) {
+                self.last_status_msg = Some(e);
+                self.broadcast_internal_state(false);
+            }
+        }
+    }
+
+    pub fn uninstall_web_app_by_id(&mut self, id: &str) {
+        if let Some(pos) = self.web_apps.iter().position(|a| a.id == id) {
+            let removed = self.web_apps.remove(pos);
+            webapps::remove_windows_shortcuts(&removed.name);
+            let _ = fs::remove_dir_all(self.store.data_dir.join("apps").join(&removed.id));
+            webapps::save_web_apps(&self.store.data_dir, &self.web_apps);
+            self.last_status_msg = Some(format!("Application « {} » désinstallée.", removed.name));
+            self.push_chrome_state();
+            self.push_panel_state();
+            self.broadcast_internal_state(false);
+        }
+    }
+
+    pub fn capture_active_screenshot(&mut self) {
+        let Some(wv) = self.active_webview() else { return };
+        let base = std::env::var("USERPROFILE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| self.store.data_dir.clone())
+            .join("Pictures")
+            .join("STRYX");
+        let _ = fs::create_dir_all(&base);
+        let filename = format!("STRYX-{}.png", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+        let out_path = base.join(filename);
+        let path_str = out_path.to_string_lossy().to_string();
+        let proxy = self.proxy.clone();
+        unsafe {
+            let hpath = HSTRING::from(path_str.as_str());
+            match SHCreateStreamOnFileEx(&hpath, (STGM_CREATE | STGM_WRITE).0, 0, true, None) {
+                Ok(stream) => {
+                    let p_cb = path_str.clone();
+                    let handler = CapturePreviewCompletedHandler::create(Box::new(move |hr| {
+                        if hr.is_ok() {
+                            let _ = proxy.send_event(UserEvent::ScreenshotSaved(Ok(p_cb.clone())));
+                        } else {
+                            let _ = proxy.send_event(UserEvent::ScreenshotSaved(Err(
+                                "Échec de capture d'écran WebView2.".into(),
+                            )));
+                        }
+                        Ok(())
+                    }));
+                    let _ = wv.webview().CapturePreview(
+                        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+                        &stream,
+                        &handler,
+                    );
+                }
+                Err(e) => {
+                    let _ = proxy.send_event(UserEvent::ScreenshotSaved(Err(format!(
+                        "Création image impossible : {e}"
+                    ))));
+                }
+            }
+        }
+    }
+
+    pub fn reset_settings(&mut self) {
+        let kept_ext = self.store.settings.installed_extensions.clone();
+        let kept_prov = self.store.settings.account_provider.clone();
+        let kept_email = self.store.settings.account_email.clone();
+        let kept_name = self.store.settings.account_name.clone();
+        let mut next = state::Settings::default();
+        next.onboarding_completed = true;
+        next.installed_extensions = kept_ext;
+        next.account_provider = kept_prov;
+        next.account_email = kept_email;
+        next.account_name = kept_name;
+        self.store.settings = next;
+        self.store.save_settings();
+        if let Ok(mut lv) = self.adblock.level.write() {
+            *lv = self.store.settings.tracker_level.clone();
+        }
+        if let Ok(mut wl) = self.adblock.whitelist.write() {
+            *wl = self.store.settings.adblock_whitelist.clone();
+        }
+        self.apply_preferred_color_scheme_all();
+        self.apply_engine_settings_all();
+        self.layout();
+        self.push_chrome_state();
+        self.push_panel_state();
+        self.sync_web_tab_config(None);
+        self.last_status_msg = Some("Paramètres réinitialisés aux valeurs par défaut.".into());
+        self.broadcast_internal_state(false);
     }
 }
 

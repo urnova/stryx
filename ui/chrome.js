@@ -1,14 +1,30 @@
 (function () {
   const send = window.STRYX_BRAND.send;
+  const sfx = (kind) => window.STRYX_SFX && window.STRYX_SFX.play(kind);
 
   document.getElementById("brandBtn").innerHTML = window.STRYX_BRAND.markSvg;
+  document.getElementById("brandBtnV").innerHTML = window.STRYX_BRAND.markSvg;
   document.getElementById("splashMark").innerHTML = window.STRYX_BRAND.markSvg;
   document.getElementById("splashWordmark").innerHTML = window.STRYX_BRAND.wordmarkSvg;
 
+  const tabbar = document.getElementById("tabbar");
   const tabsScroll = document.getElementById("tabsScroll");
+  const addTabBtn = document.getElementById("addTabBtn");
+  const vrail = document.getElementById("verticalTabsRail");
+  const vrailList = document.getElementById("vrailList");
+  const bookmarksBar = document.getElementById("bookmarksBar");
+  const bookmarksScroll = document.getElementById("bookmarksScroll");
+  const sidebarDock = document.getElementById("sidebarDock");
+  const dockApps = document.getElementById("dockApps");
+  const dropHint = document.getElementById("dropHint");
+  const dropHintIcon = document.getElementById("dropHintIcon");
+  const dropHintText = document.getElementById("dropHintText");
+
   const omniboxInput = document.getElementById("omniboxInput");
   const omniIcon = document.getElementById("omniIcon");
   const omniIconBtn = document.getElementById("omniIconBtn");
+  const installAppBtn = document.getElementById("installAppBtn");
+  const translateBtn = document.getElementById("translateBtn");
   const bookmarkBtn = document.getElementById("bookmarkBtn");
   const shieldBadge = document.getElementById("shieldBadge");
   const shieldBtn = document.getElementById("shieldBtn");
@@ -21,6 +37,9 @@
 
   let state = {
     tabs: [],
+    groups: [],
+    bookmarks: [],
+    webApps: [],
     activeTabId: 0,
     splitTabId: null,
     activeUrl: "",
@@ -28,7 +47,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.7.0",
+    version: "0.8.0",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -38,98 +57,417 @@
     edgeFrame: true,
     accent: "#ffffff",
     lang: "fr",
-    maximized: false
+    maximized: false,
+    bookmarksBarVisible: false,
+    bookmarksBarMode: "never",
+    bookmarksBarIconsOnly: false,
+    verticalTabs: false,
+    verticalTabsCollapsed: false,
+    sidebarDockEnabled: false,
+    sidebarDockSide: "right",
+    uiSfxEnabled: false,
+    uiSfxPack: "mechanical"
   };
 
   let omniboxFocused = false;
+  let draggingTabId = null;
 
   const iconSparkle = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></svg>`;
   const iconIncognito = `<svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.9" stroke-linecap="round"><path d="M3 12h18"/><path d="M6 12l2-6h8l2 6"/><circle cx="9" cy="17" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>`;
+  const iconFile = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>`;
   const iconClose = `<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`;
   const iconLock = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
   const iconGlobe = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>`;
   const iconBrandMini = window.STRYX_BRAND.markSvg;
 
   function openBubble(mode, btnEl) {
+    sfx("click");
     const r = btnEl.getBoundingClientRect();
     const anchorX = mode === "siteinfo" ? r.left : r.right;
     send("toggle_panel", { mode, anchorX });
   }
 
-  function renderTabs() {
-    tabsScroll.innerHTML = "";
-    for (const tab of state.tabs) {
-      const el = document.createElement("div");
-      const cls = ["tab"];
-      if (tab.id === state.activeTabId) cls.push("active");
-      if (state.splitTabId && tab.id === state.splitTabId) cls.push("split-secondary");
-      if (tab.incognito) cls.push("incognito");
-      if (tab.sleeping) cls.push("sleeping");
-      if (tab.unloaded) cls.push("unloaded");
-      if (tab.pinned) cls.push("pinned");
-      el.className = cls.join(" ");
-      el.title = tab.title || tab.displayUrl || "STRYX";
-
-      if (tab.groupId && Array.isArray(state.groups)) {
-        const g = state.groups.find((x) => x.id === tab.groupId);
-        if (g) el.style.boxShadow = `inset 0 2px 0 ${g.color}`;
+  function tabIconMarkup(tab) {
+    if (tab.incognito) return iconIncognito;
+    if (tab.url && tab.url.startsWith("file://")) return iconFile;
+    if (tab.url && /^https?:\/\//i.test(tab.url) && !tab.url.includes("stryx.localhost")) {
+      try {
+        const u = new URL(tab.url);
+        return `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(u.hostname)}" onerror="this.style.display='none'">`;
+      } catch {
+        return iconGlobe;
       }
+    }
+    return iconSparkle;
+  }
 
-      let iconHtml = iconSparkle;
-      if (tab.incognito) {
-        iconHtml = iconIncognito;
-      } else if (tab.url && /^https?:\/\//i.test(tab.url) && !tab.url.includes("stryx.localhost")) {
-        try {
-          const u = new URL(tab.url);
-          iconHtml = `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(u.hostname)}" onerror="this.style.display='none'">`;
-        } catch {
-          iconHtml = iconGlobe;
-        }
+  function createTabNode(tab) {
+    const el = document.createElement("div");
+    el.dataset.tabId = String(tab.id);
+    el.draggable = true;
+
+    const iconEl = document.createElement("span");
+    iconEl.className = "tab-icon";
+    const titleEl = document.createElement("span");
+    titleEl.className = "tab-title";
+    const sleepEl = document.createElement("span");
+    sleepEl.className = "tab-sleep-dot";
+    sleepEl.title = "En veille";
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "tab-close";
+    closeBtn.innerHTML = iconClose;
+    closeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sfx("tab_close");
+      send("close_tab", { tabId: Number(el.dataset.tabId) });
+    });
+
+    el.appendChild(iconEl);
+    el.appendChild(titleEl);
+    el.appendChild(sleepEl);
+    el.appendChild(closeBtn);
+
+    el.addEventListener("click", () => {
+      sfx("switch");
+      send("switch_tab", { tabId: Number(el.dataset.tabId) });
+    });
+    el.addEventListener("auxclick", (e) => {
+      if (e.button === 1) {
+        sfx("tab_close");
+        send("close_tab", { tabId: Number(el.dataset.tabId) });
       }
-
-      const sleepDot = (tab.sleeping || tab.unloaded) ? `<span class="tab-sleep-dot" title="En veille"></span>` : "";
-      const closeBtn = document.createElement("button");
-      closeBtn.className = "tab-close";
-      closeBtn.innerHTML = iconClose;
-      closeBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        send("close_tab", { tabId: tab.id });
+    });
+    el.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      send("open_tab_context_menu", {
+        tabId: Number(el.dataset.tabId),
+        x: e.clientX,
+        y: e.clientY
       });
+    });
 
-      el.innerHTML = `<span class="tab-icon">${iconHtml}</span><span class="tab-title"></span>${sleepDot}`;
-      el.querySelector(".tab-title").textContent = tab.title || (tab.incognito ? window.t("privateTab", state.lang) : window.t("newTab", state.lang));
-      if (tab.pinned) {
-        el.title = `📌 ${tab.title || tab.displayUrl || "STRYX"}`;
-      } else {
-        el.appendChild(closeBtn);
-      }
-      el.addEventListener("click", () => send("switch_tab", { tabId: tab.id }));
-      el.addEventListener("auxclick", (e) => {
-        if (e.button === 1) send("close_tab", { tabId: tab.id });
+    // Drag-and-drop reorder
+    el.addEventListener("dragstart", (e) => {
+      draggingTabId = Number(el.dataset.tabId);
+      el.classList.add("dragging");
+      try {
+        e.dataTransfer.setData("application/x-stryx-tab", String(draggingTabId));
+        e.dataTransfer.effectAllowed = "move";
+      } catch (_) {}
+    });
+    el.addEventListener("dragend", () => {
+      draggingTabId = null;
+      document.querySelectorAll(".tab.dragging, .tab.drag-over").forEach((n) => {
+        n.classList.remove("dragging", "drag-over");
       });
-      el.addEventListener("contextmenu", (e) => {
+    });
+    el.addEventListener("dragover", (e) => {
+      if (draggingTabId !== null && draggingTabId !== Number(el.dataset.tabId)) {
         e.preventDefault();
-        send("open_tab_context_menu", { tabId: tab.id, x: e.clientX, y: 40 });
+        el.classList.add("drag-over");
+      }
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("drag-over"));
+    el.addEventListener("drop", (e) => {
+      const targetId = Number(el.dataset.tabId);
+      el.classList.remove("drag-over");
+      if (draggingTabId !== null && draggingTabId !== targetId) {
+        e.preventDefault();
+        e.stopPropagation();
+        send("reorder_tab", { fromId: draggingTabId, toId: targetId });
+      }
+    });
+
+    el.classList.add("tab-enter");
+    el.addEventListener("animationend", () => el.classList.remove("tab-enter"), { once: true });
+    return el;
+  }
+
+  function updateTabNode(el, tab, densityClass) {
+    const cls = ["tab"];
+    if (el.classList.contains("tab-enter")) cls.push("tab-enter");
+    if (tab.id === state.activeTabId) cls.push("active");
+    if (state.splitTabId && tab.id === state.splitTabId) cls.push("split-secondary");
+    if (tab.incognito) cls.push("incognito");
+    if (tab.sleeping) cls.push("sleeping");
+    if (tab.unloaded) cls.push("unloaded");
+    if (tab.pinned) cls.push("pinned");
+    if (!tab.pinned && densityClass) cls.push(densityClass);
+    const nextClass = cls.join(" ");
+    if (el.className !== nextClass) el.className = nextClass;
+
+    const label = tab.title || (tab.incognito ? window.t("privateTab", state.lang) : window.t("newTab", state.lang));
+    el.title = tab.pinned ? `📌 ${label}` : (tab.displayUrl ? `${label}\n${tab.displayUrl}` : label);
+
+    if (tab.groupId && Array.isArray(state.groups)) {
+      const g = state.groups.find((x) => x.id === tab.groupId);
+      el.style.boxShadow = g ? `inset 0 2px 0 ${g.color}` : "";
+    } else {
+      el.style.boxShadow = "";
+    }
+
+    const iconKey = tab.incognito ? "incog" : (tab.url || "");
+    const iconEl = el.querySelector(".tab-icon");
+    if (iconEl.dataset.key !== iconKey) {
+      iconEl.dataset.key = iconKey;
+      iconEl.innerHTML = tabIconMarkup(tab);
+    }
+
+    const titleEl = el.querySelector(".tab-title");
+    if (titleEl.textContent !== label) titleEl.textContent = label;
+
+    const sleepEl = el.querySelector(".tab-sleep-dot");
+    sleepEl.style.display = (tab.sleeping || tab.unloaded) && !tab.pinned ? "" : "none";
+
+    const closeBtn = el.querySelector(".tab-close");
+    closeBtn.style.display = tab.pinned ? "none" : "";
+  }
+
+  function computeHorizontalDensity() {
+    const unpinnedCount = state.tabs.filter((t) => !t.pinned).length;
+    if (!unpinnedCount) return "";
+    const pinnedW = state.tabs.filter((t) => t.pinned).length * 38;
+    const avail = Math.max(120, (tabsScroll.clientWidth || 600) - pinnedW);
+    const avg = avail / unpinnedCount;
+    if (avg < 62) return "icon-only";
+    if (avg < 126) return "compact";
+    return "";
+  }
+
+  function reconcileTabContainer(container, densityClass) {
+    const existing = new Map();
+    for (const child of Array.from(container.children)) {
+      if (child.dataset && child.dataset.tabId) {
+        existing.set(Number(child.dataset.tabId), child);
+      }
+    }
+    const seen = new Set();
+    let cursor = container.firstElementChild;
+    for (const tab of state.tabs) {
+      seen.add(tab.id);
+      let node = existing.get(tab.id);
+      if (!node) node = createTabNode(tab);
+      updateTabNode(node, tab, densityClass);
+      if (node !== cursor) {
+        container.insertBefore(node, cursor);
+      } else {
+        cursor = cursor ? cursor.nextElementSibling : null;
+      }
+    }
+    for (const [id, node] of existing.entries()) {
+      if (!seen.has(id)) node.remove();
+    }
+  }
+
+  function renderTabs() {
+    const density = state.verticalTabs ? "" : computeHorizontalDensity();
+    reconcileTabContainer(tabsScroll, density);
+    if (state.verticalTabs) {
+      reconcileTabContainer(vrailList, "");
+    }
+  }
+
+  // Smooth wheel scrolling for overflowing horizontal tabs
+  tabsScroll.addEventListener("wheel", (e) => {
+    if (tabsScroll.scrollWidth <= tabsScroll.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      tabsScroll.scrollLeft += e.deltaY * 1.1;
+    }
+  }, { passive: false });
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      if (!state.verticalTabs) renderTabs();
+    }).observe(tabsScroll);
+  }
+
+  // === Edge-style Drag & Drop onto empty tab bar / + button / vertical rail ===
+  const IMG_EXT_RE = /\.(png|jpe?g|webp|gif|avif|bmp)(\?|#|$)/i;
+  function extractDropPayload(dt) {
+    if (!dt) return null;
+    if (dt.types && Array.from(dt.types).includes("application/x-stryx-tab")) {
+      return null; // Internal tab reorder
+    }
+    const html = dt.getData ? dt.getData("text/html") : "";
+    if (html) {
+      const m = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+      if (m && m[1] && /^https?:\/\//i.test(m[1])) {
+        return { kind: "image", value: m[1], icon: "⌖", label: "Rechercher cette image" };
+      }
+    }
+    const uriList = dt.getData ? dt.getData("text/uri-list") : "";
+    const firstUri = uriList.split(/\r?\n/).map((s) => s.trim()).find((s) => s && !s.startsWith("#"));
+    if (firstUri) {
+      if (IMG_EXT_RE.test(firstUri)) {
+        return { kind: "image", value: firstUri, icon: "⌖", label: "Rechercher cette image" };
+      }
+      return { kind: "url", value: firstUri, icon: "+", label: "Ouvrir le lien dans un nouvel onglet" };
+    }
+    const txt = (dt.getData ? dt.getData("text/plain") : "").trim();
+    if (txt) {
+      if (/^https?:\/\/\S+$/i.test(txt)) {
+        if (IMG_EXT_RE.test(txt)) {
+          return { kind: "image", value: txt, icon: "⌖", label: "Rechercher cette image" };
+        }
+        return { kind: "url", value: txt, icon: "+", label: "Ouvrir le lien dans un nouvel onglet" };
+      }
+      return { kind: "text", value: txt, icon: "⌕", label: `Rechercher « ${txt.slice(0, 28)}${txt.length > 28 ? "…" : ""} »` };
+    }
+    // Generic dragover hint when browsers hide data until drop
+    if (dt.types && dt.types.length > 0) {
+      const types = Array.from(dt.types);
+      if (types.includes("Files")) return { kind: "file", value: "", icon: "+", label: "Ouvrir le fichier dans un nouvel onglet" };
+      if (types.includes("text/uri-list")) return { kind: "url", value: "", icon: "+", label: "Ouvrir le lien dans un nouvel onglet" };
+      if (types.includes("text/plain")) return { kind: "text", value: "", icon: "⌕", label: "Rechercher ou ouvrir" };
+    }
+    return null;
+  }
+
+  function bindDropZone(el) {
+    if (!el) return;
+    let enterDepth = 0;
+    el.addEventListener("dragenter", (e) => {
+      if (draggingTabId !== null) return;
+      const hint = extractDropPayload(e.dataTransfer);
+      if (!hint) return;
+      enterDepth++;
+      e.preventDefault();
+      el.classList.add("drop-active");
+      dropHintIcon.textContent = hint.icon;
+      dropHintText.textContent = hint.label;
+      dropHint.classList.remove("hidden");
+    });
+    el.addEventListener("dragover", (e) => {
+      if (draggingTabId !== null) return;
+      const hint = extractDropPayload(e.dataTransfer);
+      if (!hint) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    });
+    el.addEventListener("dragleave", () => {
+      enterDepth = Math.max(0, enterDepth - 1);
+      if (enterDepth === 0) {
+        el.classList.remove("drop-active");
+        dropHint.classList.add("hidden");
+      }
+    });
+    el.addEventListener("drop", (e) => {
+      enterDepth = 0;
+      el.classList.remove("drop-active");
+      dropHint.classList.add("hidden");
+      if (draggingTabId !== null) return;
+      const payload = extractDropPayload(e.dataTransfer);
+      if (!payload || !payload.value) return;
+      e.preventDefault();
+      e.stopPropagation();
+      sfx("tab_open");
+      send("open_dropped_item", { kind: payload.kind, value: payload.value });
+    });
+  }
+  bindDropZone(tabbar);
+  bindDropZone(addTabBtn);
+  bindDropZone(vrail);
+
+  function renderBookmarksBar() {
+    bookmarksBar.classList.toggle("hidden", !state.bookmarksBarVisible);
+    bookmarksBar.classList.toggle("icons-only", !!state.bookmarksBarIconsOnly);
+    if (!state.bookmarksBarVisible) return;
+    const list = Array.isArray(state.bookmarks) ? state.bookmarks : [];
+    const sig = list.map((b) => b.url + "|" + b.title).join(";;");
+    if (bookmarksScroll.dataset.sig === sig) return;
+    bookmarksScroll.dataset.sig = sig;
+    bookmarksScroll.innerHTML = "";
+    if (!list.length) {
+      const empty = document.createElement("span");
+      empty.style.cssText = "font-size:11px;color:var(--text-muted);padding-left:4px;";
+      empty.textContent = "Barre des favoris — cliquez sur + pour épingler la page actuelle";
+      bookmarksScroll.appendChild(empty);
+      return;
+    }
+    for (const bm of list.slice(0, 18)) {
+      const btn = document.createElement("button");
+      btn.className = "bm-pill";
+      btn.title = `${bm.title}\n${bm.url}`;
+      try {
+        const host = new URL(bm.url).hostname;
+        const img = document.createElement("img");
+        img.src = `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(host)}`;
+        img.onerror = () => { img.style.display = "none"; };
+        btn.appendChild(img);
+      } catch (_) {}
+      const sp = document.createElement("span");
+      sp.textContent = bm.title || bm.url;
+      btn.appendChild(sp);
+      btn.addEventListener("click", () => { sfx("click"); send("navigate", { input: bm.url }); });
+      btn.addEventListener("auxclick", (e) => {
+        if (e.button === 1) send("new_tab", { url: bm.url });
       });
-      tabsScroll.appendChild(el);
+      bookmarksScroll.appendChild(btn);
+    }
+  }
+
+  function renderDockApps() {
+    sidebarDock.classList.toggle("hidden", !state.sidebarDockEnabled);
+    document.body.classList.toggle("dock-left", !!state.sidebarDockEnabled && state.sidebarDockSide === "left");
+    if (!state.sidebarDockEnabled) return;
+    const apps = Array.isArray(state.webApps) ? state.webApps.slice(0, 6) : [];
+    const sig = apps.map((a) => a.id).join(",");
+    if (dockApps.dataset.sig === sig) return;
+    dockApps.dataset.sig = sig;
+    dockApps.innerHTML = "";
+    for (const app of apps) {
+      const btn = document.createElement("button");
+      btn.className = "dock-btn";
+      btn.title = app.name;
+      if (app.icon_data) {
+        const img = document.createElement("img");
+        img.src = app.icon_data;
+        img.alt = app.name;
+        btn.appendChild(img);
+      } else {
+        btn.textContent = (app.name || "A").charAt(0).toUpperCase();
+        btn.style.fontWeight = "700";
+        btn.style.fontSize = "12px";
+      }
+      btn.addEventListener("click", () => { sfx("click"); send("launch_web_app", { id: app.id }); });
+      dockApps.appendChild(btn);
+    }
+    if (apps.length) {
+      const sep = document.createElement("div");
+      sep.className = "dock-sep";
+      dockApps.appendChild(sep);
     }
   }
 
   function renderChrome() {
     window.__STRYX_LANG = state.lang || "fr";
     window.STRYX_BRAND.applyAccent(state.accent || "#ffffff");
+    if (window.STRYX_SFX) {
+      window.STRYX_SFX.configure({
+        enabled: !!state.uiSfxEnabled,
+        pack: state.uiSfxPack || "mechanical"
+      });
+    }
+
     document.body.classList.toggle("no-frame", state.edgeFrame === false);
     document.body.classList.toggle("maximized", !!state.maximized);
+    document.body.classList.toggle("mode-vertical-tabs", !!state.verticalTabs);
+    vrail.classList.toggle("hidden", !state.verticalTabs);
+    vrail.classList.toggle("collapsed", !!state.verticalTabsCollapsed);
+
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.7.0";
+    versionText.textContent = state.version || "0.8.0";
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
-    if (state.updateAvailable && state.latestVersion) {
-      versionPill.title = `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`;
-    } else {
-      versionPill.title = window.t("updates", state.lang);
-    }
+    versionPill.title = state.updateAvailable && state.latestVersion
+      ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
+      : window.t("updates", state.lang);
+
+    const isWeb = /^https?:\/\//i.test(state.activeUrl || "") && !(state.activeUrl || "").includes("stryx.localhost");
+    installAppBtn.classList.toggle("hidden", !isWeb);
+    translateBtn.classList.toggle("hidden", !isWeb);
 
     splitBtn.classList.toggle("active", !!state.splitTabId);
     bookmarkBtn.classList.toggle("bookmarked", !!state.isBookmarked);
@@ -148,26 +486,36 @@
     document.getElementById("extPanelBtn").classList.toggle("active", state.panelMode === "extensions");
     document.getElementById("menuBtn").classList.toggle("active", state.panelMode === "menu");
 
-    // Render pinned active WebView2 extension icons right beside the puzzle button
+    document.querySelectorAll(".dock-btn[data-dock-panel]").forEach((b) => {
+      b.classList.toggle("active", state.panelMode === b.dataset.dockPanel);
+    });
+
+    // Extension bar icons
     const extBar = document.getElementById("extBar");
     if (extBar) {
-      extBar.innerHTML = "";
-      for (const ext of (state.installedExtensions || []).slice(0, 6)) {
-        const b = document.createElement("button");
-        b.className = "ext-bar-btn";
-        b.title = ext.name || "Extension";
-        if (ext.icon_data) {
-          const img = document.createElement("img");
-          img.src = ext.icon_data;
-          img.alt = ext.name || "";
-          b.appendChild(img);
-        } else {
-          b.textContent = (ext.name || "E").charAt(0).toUpperCase();
+      const exts = (state.installedExtensions || []).slice(0, 6);
+      const sig = exts.map((e) => e.id).join(",");
+      if (extBar.dataset.sig !== sig) {
+        extBar.dataset.sig = sig;
+        extBar.innerHTML = "";
+        for (const ext of exts) {
+          const b = document.createElement("button");
+          b.className = "ext-bar-btn";
+          b.title = ext.name || "Extension";
+          if (ext.icon_data) {
+            const img = document.createElement("img");
+            img.src = ext.icon_data;
+            img.alt = ext.name || "";
+            b.appendChild(img);
+          } else {
+            b.textContent = (ext.name || "E").charAt(0).toUpperCase();
+          }
+          b.addEventListener("click", () => {
+            sfx("click");
+            send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path || "" });
+          });
+          extBar.appendChild(b);
         }
-        b.addEventListener("click", () => {
-          send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path || "" });
-        });
-        extBar.appendChild(b);
       }
     }
 
@@ -198,6 +546,8 @@
     fwdBtn.disabled = !state.canGoForward;
 
     renderTabs();
+    renderBookmarksBar();
+    renderDockApps();
   }
 
   window.__stryxUpdateChrome = function (next) {
@@ -227,27 +577,48 @@
     if (splashTimer) clearTimeout(splashTimer);
     splashTimer = setTimeout(dismissSplash, durationMs);
   };
-
   splash.addEventListener("click", dismissSplash);
 
   // Events
   document.getElementById("brandBtn").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
-  document.getElementById("addTabBtn").addEventListener("click", () => send("new_tab", { url: "stryx://newtab", incognito: false }));
-  document.getElementById("versionPill").addEventListener("click", () => send("new_or_focus_internal", { url: "stryx://updates" }));
-  document.getElementById("cmdBtn").addEventListener("click", () => send("open_command_palette"));
-  document.getElementById("tabsMgrBtn").addEventListener("click", (e) => openBubble("tabs", e.currentTarget));
-  document.getElementById("splitBtn").addEventListener("click", () => send("toggle_split_view"));
-  document.getElementById("googleBtn").addEventListener("click", (e) => openBubble("account", e.currentTarget));
-  document.getElementById("winMin").addEventListener("click", () => send("window_minimize"));
-  document.getElementById("winMax").addEventListener("click", () => send("window_maximize"));
-  document.getElementById("winClose").addEventListener("click", () => send("window_close"));
+  document.getElementById("brandBtnV").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
+  document.getElementById("vtabToggleBtn").addEventListener("click", () => { sfx("click"); send("toggle_vertical_tabs"); });
+  document.getElementById("vtabBackHorizBtn").addEventListener("click", () => { sfx("click"); send("toggle_vertical_tabs"); });
+  document.getElementById("vrailCollapseBtn").addEventListener("click", () => { sfx("click"); send("toggle_vertical_tabs_collapse"); });
+  document.getElementById("vrailAddBtn").addEventListener("click", () => { sfx("tab_open"); send("new_tab", { url: "stryx://newtab" }); });
+  document.getElementById("vrailCmdBtn").addEventListener("click", () => { sfx("click"); send("open_command_palette"); });
+  document.getElementById("vrailSplitBtn").addEventListener("click", () => { sfx("click"); send("toggle_split_view"); });
+  document.getElementById("vrailSettingsBtn").addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings" }); });
 
-  backBtn.addEventListener("click", () => send("go_back"));
-  fwdBtn.addEventListener("click", () => send("go_forward"));
-  document.getElementById("reloadBtn").addEventListener("click", () => send("reload"));
-  document.getElementById("homeBtn").addEventListener("click", () => send("navigate", { input: "stryx://newtab" }));
-  document.getElementById("readerBtn").addEventListener("click", () => send("toggle_reader_mode"));
-  bookmarkBtn.addEventListener("click", () => send("toggle_bookmark"));
+  document.getElementById("bmBarAddBtn").addEventListener("click", () => { sfx("click"); send("toggle_bookmark"); });
+  document.getElementById("bmBarManageBtn").addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings#bookmarks" }); });
+
+  document.querySelectorAll(".dock-btn[data-dock-panel]").forEach((btn) => {
+    btn.addEventListener("click", (e) => openBubble(btn.dataset.dockPanel, e.currentTarget));
+  });
+  document.getElementById("dockTranslateBtn").addEventListener("click", () => { sfx("click"); send("trigger_translate_page"); });
+  document.getElementById("dockShotBtn").addEventListener("click", () => { sfx("click"); send("capture_screenshot"); });
+  document.getElementById("dockSettingsBtn").addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings" }); });
+
+  addTabBtn.addEventListener("click", () => { sfx("tab_open"); send("new_tab", { url: "stryx://newtab", incognito: false }); });
+  versionPill.addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://updates" }); });
+  document.getElementById("cmdBtn").addEventListener("click", () => { sfx("click"); send("open_command_palette"); });
+  document.getElementById("tabsMgrBtn").addEventListener("click", (e) => openBubble("tabs", e.currentTarget));
+  splitBtn.addEventListener("click", () => { sfx("click"); send("toggle_split_view"); });
+  document.getElementById("googleBtn").addEventListener("click", (e) => openBubble("account", e.currentTarget));
+
+  ["winMin", "winMinV"].forEach((id) => document.getElementById(id).addEventListener("click", () => send("window_minimize")));
+  ["winMax", "winMaxV"].forEach((id) => document.getElementById(id).addEventListener("click", () => send("window_maximize")));
+  ["winClose", "winCloseV"].forEach((id) => document.getElementById(id).addEventListener("click", () => send("window_close")));
+
+  backBtn.addEventListener("click", () => { sfx("click"); send("go_back"); });
+  fwdBtn.addEventListener("click", () => { sfx("click"); send("go_forward"); });
+  document.getElementById("reloadBtn").addEventListener("click", () => { sfx("click"); send("reload"); });
+  document.getElementById("homeBtn").addEventListener("click", () => { sfx("click"); send("navigate", { input: "stryx://newtab" }); });
+  installAppBtn.addEventListener("click", () => { sfx("click"); send("install_current_site_as_app"); });
+  translateBtn.addEventListener("click", () => { sfx("click"); send("trigger_translate_page"); });
+  document.getElementById("readerBtn").addEventListener("click", () => { sfx("click"); send("toggle_reader_mode"); });
+  bookmarkBtn.addEventListener("click", () => { sfx("click"); send("toggle_bookmark"); });
   omniIconBtn.addEventListener("click", (e) => openBubble("siteinfo", e.currentTarget));
   shieldBtn.addEventListener("click", (e) => openBubble("shield", e.currentTarget));
   document.getElementById("bookmarksPanelBtn").addEventListener("click", (e) => openBubble("bookmarks", e.currentTarget));
@@ -267,12 +638,13 @@
     e.preventDefault();
     const val = omniboxInput.value.trim();
     if (!val) return;
+    sfx("click");
     omniboxInput.blur();
     send("navigate", { input: val });
   });
 
-  // Drag window from empty tabbar space
-  const dragTargets = [document.getElementById("dragSpacer"), document.getElementById("tabbar")];
+  // Drag window from empty tabbar/toolbar space
+  const dragTargets = [document.getElementById("dragSpacer"), tabbar, document.getElementById("toolbar")];
   for (const target of dragTargets) {
     target.addEventListener("mousedown", (e) => {
       if (e.target !== target || e.button !== 0) return;
@@ -296,25 +668,34 @@
   // Keyboard shortcuts from chrome
   document.addEventListener("keydown", (e) => {
     const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key.toLowerCase() === "t" && !e.shiftKey) {
-      e.preventDefault(); send("new_tab", { url: "stryx://newtab" });
-    } else if (ctrl && e.shiftKey && e.key.toLowerCase() === "n") {
-      e.preventDefault(); send("new_tab", { url: "stryx://newtab", incognito: true });
-    } else if (ctrl && e.shiftKey && e.key.toLowerCase() === "t") {
+    const k = (e.key || "").toLowerCase();
+    if (ctrl && k === "t" && !e.shiftKey) {
+      e.preventDefault(); sfx("tab_open"); send("new_tab", { url: "stryx://newtab" });
+    } else if (ctrl && e.shiftKey && k === "n") {
+      e.preventDefault(); sfx("tab_open"); send("new_tab", { url: "stryx://newtab", incognito: true });
+    } else if (ctrl && e.shiftKey && k === "t") {
       e.preventDefault(); send("reopen_closed_tab");
-    } else if (ctrl && e.key.toLowerCase() === "w") {
-      e.preventDefault(); send("close_active_tab");
-    } else if (ctrl && e.key.toLowerCase() === "l") {
+    } else if (ctrl && e.shiftKey && k === "b") {
+      e.preventDefault(); send("toggle_bookmarks_bar");
+    } else if (ctrl && e.shiftKey && k === "v") {
+      e.preventDefault(); send("toggle_vertical_tabs");
+    } else if (ctrl && e.shiftKey && k === "s") {
+      e.preventDefault(); send("capture_screenshot");
+    } else if (ctrl && !e.shiftKey && k === "f") {
+      e.preventDefault(); send("open_find_in_page");
+    } else if (ctrl && k === "w") {
+      e.preventDefault(); sfx("tab_close"); send("close_active_tab");
+    } else if (ctrl && k === "l") {
       e.preventDefault(); omniboxInput.focus(); omniboxInput.select();
-    } else if (ctrl && e.key.toLowerCase() === "k") {
+    } else if (ctrl && k === "k") {
       e.preventDefault(); send("open_command_palette");
-    } else if (ctrl && e.key.toLowerCase() === "r") {
+    } else if (ctrl && k === "r") {
       e.preventDefault(); send("reload");
-    } else if (ctrl && e.key.toLowerCase() === "d") {
+    } else if (ctrl && k === "d") {
       e.preventDefault(); send("toggle_bookmark");
-    } else if (ctrl && e.key.toLowerCase() === "h") {
+    } else if (ctrl && k === "h") {
       e.preventDefault(); send("toggle_panel", { mode: "history" });
-    } else if (ctrl && e.key.toLowerCase() === "j") {
+    } else if (ctrl && k === "j") {
       e.preventDefault(); send("toggle_panel", { mode: "downloads" });
     } else if (ctrl && (e.key === "=" || e.key === "+")) {
       e.preventDefault(); send("zoom_in");

@@ -180,6 +180,7 @@
       this.homeBlink = opts.homeBlink !== false;
       this.cursorSparkles = opts.cursorSparkles !== false;
       this.paused = false;
+      this.audioPlaying = false;
       this.compact = !!opts.compact;
       this.characterBasePath = opts.characterBasePath || "/assets/themes";
 
@@ -227,26 +228,19 @@
         "anime-selene":    { open: "anime-selene/open.jpg",    closed: "anime-selene/closed.jpg",    face: [0.27, 0.36], hasBlink: true,  mode: 0.0 },
         "anime-vespera":   { open: "anime-vespera/open.jpg",   closed: "anime-vespera/closed.jpg",   face: [0.27, 0.35], hasBlink: true,  mode: 0.0 },
         "anime-nyx":       { open: "anime-nyx/open.jpg",       closed: "anime-nyx/closed.jpg",       face: [0.26, 0.36], hasBlink: true,  mode: 0.0 },
-        "anime-kira":      { open: "anime-kira/open.jpg",      closed: "anime-kira/closed.jpg",      face: [0.36, 0.35], hasBlink: true,  mode: 0.0 },
-        "anime-lyra":      { open: "anime-lyra/open.jpg",      closed: "anime-lyra/closed.jpg",      face: [0.31, 0.33], hasBlink: true,  mode: 0.0 },
-        "anime-nova":      { open: "anime-nova/open.jpg",      closed: "anime-nova/closed.jpg",      face: [0.31, 0.37], hasBlink: true,  mode: 0.0 },
-        "anime-ren":       { open: "anime-ren/open.jpg",       closed: "anime-ren/closed.jpg",       face: [0.28, 0.35], hasBlink: true,  mode: 0.0 },
-        "anime-kage":      { open: "anime-kage/open.jpg",      closed: "anime-kage/closed.jpg",      face: [0.29, 0.37], hasBlink: true,  mode: 0.0 },
-        "anime-raiden":    { open: "anime-raiden/open.jpg",    closed: "anime-raiden/closed.jpg",    face: [0.30, 0.35], hasBlink: true,  mode: 0.0 },
-        "anime-orion":     { open: "anime-orion/open.jpg",     closed: "anime-orion/closed.jpg",     face: [0.29, 0.34], hasBlink: true,  mode: 0.0 },
-        "anime-solaris":   { open: "anime-solaris/open.jpg",   closed: "anime-solaris/closed.jpg",   face: [0.43, 0.36], hasBlink: true,  mode: 0.0 },
-        "anime-kuro":      { open: "anime-kuro/open.jpg",      closed: "anime-kuro/closed.jpg",      face: [0.35, 0.31], hasBlink: true,  mode: 0.0 },
         "cosmos-blackhole":{ open: "cosmos-blackhole/open.jpg",closed: "cosmos-blackhole/open.jpg",  face: [0.26, 0.50], hasBlink: false, mode: 1.0 },
         "cosmos-saturn":   { open: "cosmos-saturn/open.jpg",   closed: "cosmos-saturn/open.jpg",     face: [0.27, 0.50], hasBlink: false, mode: 1.0 },
         "cosmos-exoplanet":{ open: "cosmos-exoplanet/open.jpg",closed: "cosmos-exoplanet/open.jpg",  face: [0.26, 0.49], hasBlink: false, mode: 1.0 },
         "cosmos-nebula":   { open: "cosmos-nebula/open.jpg",   closed: "cosmos-nebula/open.jpg",     face: [0.25, 0.50], hasBlink: false, mode: 1.0 },
         "cosmos-iss":      { open: "cosmos-iss/open.jpg",      closed: "cosmos-iss/open.jpg",        face: [0.25, 0.45], hasBlink: false, mode: 1.0 },
-        "cosmos-starship": { open: "cosmos-starship/open.jpg", closed: "cosmos-starship/open.jpg",   face: [0.23, 0.48], hasBlink: false, mode: 1.0 },
+        "cosmos-starship": { open: "cosmos-starship/open.jpg", closed: "cosmos-starship/open.jpg",   face: [0.24, 0.48], hasBlink: false, mode: 1.0 },
         "cosmos-jupiter":  { open: "cosmos-jupiter/open.jpg",  closed: "cosmos-jupiter/open.jpg",    face: [0.26, 0.50], hasBlink: false, mode: 1.0 },
         "cosmos-earth":    { open: "cosmos-earth/open.jpg",    closed: "cosmos-earth/open.jpg",      face: [0.25, 0.48], hasBlink: false, mode: 1.0 },
         "scene-torii":     { open: "scene-torii/open.jpg",     closed: "scene-torii/open.jpg",       face: [0.23, 0.45], hasBlink: false, mode: 2.0 },
         "scene-cybercity": { open: "scene-cybercity/open.jpg", closed: "scene-cybercity/open.jpg",   face: [0.24, 0.45], hasBlink: false, mode: 2.0 },
-        "scene-fuji":      { open: "scene-fuji/open.jpg",      closed: "scene-fuji/open.jpg",        face: [0.24, 0.45], hasBlink: false, mode: 2.0 }
+        "scene-fuji":      { open: "scene-fuji/open.jpg",      closed: "scene-fuji/open.jpg",        face: [0.24, 0.45], hasBlink: false, mode: 2.0 },
+        "scene-aurora":    { open: "scene-aurora/open.jpg",    closed: "scene-aurora/open.jpg",      face: [0.24, 0.46], hasBlink: false, mode: 2.0 },
+        "scene-lighthouse":{ open: "scene-lighthouse/open.jpg",closed: "scene-lighthouse/open.jpg",  face: [0.24, 0.46], hasBlink: false, mode: 2.0 }
       };
 
       this.initGL();
@@ -280,17 +274,31 @@
         }
       };
 
+      this._onVisibility = () => {
+        if (!document.hidden && !this._raf && !this._destroyed) {
+          this.lastFrame = performance.now();
+          this.loop();
+        }
+      };
+      this._destroyed = false;
       window.addEventListener("resize", this._onResize);
       window.addEventListener("mousemove", this._onMouseMove);
+      document.addEventListener("visibilitychange", this._onVisibility);
 
       this._raf = null;
       this.loop();
     }
 
     destroy() {
+      this._destroyed = true;
       if (this._raf) cancelAnimationFrame(this._raf);
       window.removeEventListener("resize", this._onResize);
       window.removeEventListener("mousemove", this._onMouseMove);
+      document.removeEventListener("visibilitychange", this._onVisibility);
+    }
+
+    setAudioPlaying(isPlaying) {
+      this.audioPlaying = !!isPlaying;
     }
 
     initGL() {
@@ -527,9 +535,12 @@
       const hx = this.w * 0.27 + this.mouse.x * 10;
       const hy = this.h * 0.44 + this.mouse.y * 6;
       const hr = Math.min(this.w, this.h) * (this.compact ? 0.52 : 0.48);
-      const pulse = 0.90 + 0.10 * Math.sin(this.time * 1.15);
+      const pulse = this.audioPlaying
+        ? (0.94 + 0.14 * Math.sin(this.time * 4.2) + 0.08 * Math.sin(this.time * 7.8))
+        : (0.90 + 0.10 * Math.sin(this.time * 1.15));
       const halo = ctx.createRadialGradient(hx, hy, hr * 0.08, hx, hy, hr);
-      halo.addColorStop(0, `rgba(${ar},${ag},${ab},${(0.24 * pulse).toFixed(3)})`);
+      const peakA = this.audioPlaying ? 0.30 : 0.24;
+      halo.addColorStop(0, `rgba(${ar},${ag},${ab},${(peakA * pulse).toFixed(3)})`);
       halo.addColorStop(0.45, `rgba(${ar},${ag},${ab},${(0.09 * pulse).toFixed(3)})`);
       halo.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = halo;
@@ -685,6 +696,10 @@
     }
 
     loop() {
+      if (this._destroyed || document.hidden) {
+        this._raf = null;
+        return;
+      }
       const now = performance.now();
       const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
       this.lastFrame = now;

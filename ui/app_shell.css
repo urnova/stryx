@@ -1,0 +1,21 @@
+html, body { margin: 0; width: 100%; height: 100%; background: #070a10; overflow: hidden; user-select: none; }
+.app-bar {
+  height: 36px; display: flex; align-items: center; padding: 0 0 0 10px;
+  background: #070a10; border-bottom: 1px solid rgba(255,255,255,0.08); gap: 8px;
+}
+.app-brand { display: flex; align-items: center; gap: 7px; max-width: 60%; overflow: hidden; }
+.app-stryx-mark { width: 14px; height: 14px; color: #fff; opacity: 0.72; display: inline-flex; flex-shrink: 0; }
+.app-stryx-mark svg { width: 14px; height: 14px; }
+.app-site-icon { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; }
+.app-title { font-size: 12.2px; font-weight: 600; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-drag { flex: 1; height: 100%; }
+.app-actions { display: flex; align-items: center; height: 100%; gap: 2px; }
+.ab-btn { width: 28px; height: 26px; border-radius: 6px; color: #9aa3b2; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.ab-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.ab-btn svg { width: 14px; height: 14px; }
+.ab-sep { width: 1px; height: 16px; background: rgba(255,255,255,0.1); margin: 0 4px; }
+.ab-win { width: 40px; height: 36px; color: #9aa3b2; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.ab-win:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.ab-win.close:hover { background: #e81123; color: #fff; }
+.ab-win svg { width: 11px; height: 11px; }
+

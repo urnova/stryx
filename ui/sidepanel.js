@@ -14,6 +14,7 @@
 
   let state = null;
   let lastMode = null;
+  let lastReportedH = 0;
   let historyTab = "all";
   let historySearchOpen = false;
   let historyFilter = "";
@@ -140,9 +141,24 @@
         ? Math.min(Math.max(natural, 180), 470)
         : mode === "notes"
           ? 360
-          : Math.min(Math.max(natural, 96), 490);
-      send("resize_popover", { height: Math.ceil(capped) });
+          : mode === "qrcode"
+            ? 344
+            : Math.min(Math.max(natural, 96), 540);
+      const nextH = Math.ceil(capped);
+      if (Math.abs(nextH - lastReportedH) < 4) return;
+      lastReportedH = nextH;
+      send("resize_popover", { height: nextH });
     });
+  }
+
+  // Minimal deterministic QR-like SVG? NO — real standard QR encoding helper (tiny byte-mode v1-v4?)
+  // Wait: let's embed a compact standards-compliant QR generator (version 1..6 byte mode) or use clean fallback.
+  function renderQrSvg(url) {
+    const img = document.createElement("img");
+    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=0b0f17&color=ffffff&margin=8&data=${encodeURIComponent(url)}`;
+    img.alt = "QR Code";
+    img.style.cssText = "width:200px;height:200px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);display:block;margin:8px auto;background:#0b0f17;";
+    return img;
   }
 
   function render() {
@@ -150,6 +166,9 @@
     const mode = state.mode || "menu";
     const s = state.settings || {};
     window.STRYX_BRAND.applyAccent(s.accent_color || "#ffffff");
+    if (window.STRYX_SFX) {
+      window.STRYX_SFX.configure({ enabled: !!s.ui_sfx_enabled, pack: s.ui_sfx_pack || "mechanical" });
+    }
 
     shell.classList.remove("closing");
     const isCtx = mode === "context" || mode === "tab_context";
@@ -161,6 +180,7 @@
       void shell.offsetWidth;
       shell.style.animation = "";
       lastMode = mode;
+      lastReportedH = 0;
       historySearchOpen = false;
       historyFilter = "";
       bmFilter = "";
@@ -202,12 +222,40 @@
         send("update_settings", { patch: { universal_dark_mode: !s.universal_dark_mode } });
       }));
       bodyEl.appendChild(menuBtn(IC.split, "Vue partagée", "", () => send("toggle_split_view")));
+      bodyEl.appendChild(menuBtn(IC.ext, s.vertical_tabs ? "Onglets horizontaux" : "Onglets verticaux", "Ctrl+Shift+V", () => send("toggle_vertical_tabs")));
+      bodyEl.appendChild(menuBtn(IC.star, s.bookmarks_bar_mode && s.bookmarks_bar_mode !== "never" ? "Masquer barre favoris" : "Afficher barre favoris", "Ctrl+Shift+B", () => send("toggle_bookmarks_bar")));
+      bodyEl.appendChild(menuBtn(IC.code, s.sidebar_dock_enabled ? "Masquer barre latérale" : "Afficher barre latérale", "", () => send("toggle_sidebar_dock")));
+      bodyEl.appendChild(el("div", "sp-sep"));
+      bodyEl.appendChild(menuBtn(IC.imp, "Installer comme appli", "", () => send("install_current_site_as_app")));
+      bodyEl.appendChild(menuBtn(IC.spark, "Traduire cette page", "", () => send("trigger_translate_page")));
+      bodyEl.appendChild(menuBtn(SVG_SEARCH, "Rechercher dans la page", "Ctrl+F", () => send("open_find_in_page")));
+      bodyEl.appendChild(menuBtn(IC.copy, "Capture d'écran (PNG)", "Ctrl+Shift+S", () => send("capture_screenshot")));
+      bodyEl.appendChild(menuBtn(IC.vol, "Picture-in-Picture", "", () => send("toggle_pip")));
+      bodyEl.appendChild(menuBtn(IC.ext_open, "Partager (QR Code)", "", () => send("toggle_panel", { mode: "qrcode" })));
+      bodyEl.appendChild(el("div", "sp-sep"));
       bodyEl.appendChild(menuBtn(IC.print, "Imprimer", "Ctrl+P", () => send("print_page")));
       bodyEl.appendChild(menuBtn(IC.cmd, "Commande rapide", "Ctrl+K", () => send("toggle_panel", { mode: "commands" })));
       bodyEl.appendChild(menuBtn(IC.code, "Outils développeur", "F12", () => send("toggle_devtools")));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.7.0"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.8.0"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+      reportExactHeight(mode);
+      return;
+    }
+
+    if (mode === "qrcode") {
+      titleEl.textContent = "Partager (QR Code)";
+      const url = state.activeUrl || "https://stryx.astraltechnologie.fr/";
+      const card = el("div", "sp-hero-card");
+      card.style.textAlign = "center";
+      card.appendChild(renderQrSvg(url));
+      const uTxt = el("small", "", url);
+      uTxt.style.cssText = "word-break:break-all;font-size:11px;color:#9aa3b2;";
+      card.appendChild(uTxt);
+      bodyEl.appendChild(card);
+      setFooter([
+        { label: "Copier le lien", onClick: () => { navigator.clipboard && navigator.clipboard.writeText(url); send("close_panel"); } }
+      ]);
       reportExactHeight(mode);
       return;
     }
@@ -483,8 +531,8 @@
       }
       bodyEl.appendChild(grid);
       setFooter([
-        { label: "Exporter JSON", onClick: () => send("export_sync_bundle") },
-        { label: "Importer navigateur", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) }
+        { label: "Importer navigateur", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) },
+        { label: "Paramètres", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) }
       ]);
       reportExactHeight(mode);
       return;

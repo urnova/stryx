@@ -37,6 +37,8 @@ fn perform_uninstall(purge: bool, progress: impl Fn(u8, &str)) {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let _ = hkcu.delete_subkey_all(r"Software\Classes\stryx");
     let _ = hkcu.delete_subkey_all(r"Software\Classes\STRYXHTML");
+    let _ = hkcu.delete_subkey_all(r"Software\Classes\STRYXPDF");
+    let _ = hkcu.delete_subkey_all(r"Software\Classes\Applications\stryx.exe");
     let _ = hkcu.delete_subkey_all(r"Software\Clients\StartMenuInternet\STRYX");
     let _ = hkcu.delete_subkey_all(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\STRYX");
     if let Ok(reg_apps) = hkcu.open_subkey_with_flags(
@@ -44,6 +46,14 @@ fn perform_uninstall(purge: bool, progress: impl Fn(u8, &str)) {
         winreg::enums::KEY_SET_VALUE,
     ) {
         let _ = reg_apps.delete_value("STRYX");
+    }
+    unsafe {
+        windows::Win32::UI::Shell::SHChangeNotify(
+            windows::Win32::UI::Shell::SHCNE_ASSOCCHANGED,
+            windows::Win32::UI::Shell::SHCNF_IDLIST,
+            None,
+            None,
+        );
     }
 
     progress(72, "Suppression des raccourcis…");

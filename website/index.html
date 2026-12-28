@@ -33,12 +33,12 @@
     <section class="hero">
       <div class="hero-logo" id="heroWordmark"></div>
       <p class="hero-sub">
-        Un navigateur Windows <strong>natif en Rust</strong>, ultra-léger et taillé pour les setups sombres. 23 thèmes animés (personnages, ISS, vaisseaux, planètes &amp; paysages), mode vocal, extensions WebView2 et bouclier antipub natif.
+        Un navigateur Windows <strong>natif en Rust</strong>, ultra-léger et taillé pour les setups sombres. 16 thèmes animés (personnages, ISS, Starship, planètes &amp; paysages), fichiers locaux <code>.html</code>/<code>.pdf</code>, lecteur média audio-réactif, applications web et bouclier antipub natif.
       </p>
       <div class="hero-actions">
-        <a href="https://github.com/urnova/stryx/releases/download/v0.7.0/STRYX-Setup-0.7.0-x64.exe" download="STRYX-Setup-0.7.0-x64.exe" class="btn-primary" id="heroDownloadBtn">
+        <a href="https://github.com/urnova/stryx/releases/download/v0.8.0/STRYX-Setup-0.8.0-x64.exe" download="STRYX-Setup-0.8.0-x64.exe" class="btn-primary" id="heroDownloadBtn">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
-          <span id="heroDlText">Télécharger STRYX v0.7.0</span>
+          <span id="heroDlText">Télécharger STRYX v0.8.0</span>
         </a>
         <a href="#themes" class="btn-ghost">
           <span>Découvrir les thèmes</span>
@@ -53,7 +53,7 @@
             <div class="mock-tab active">✦ Nouvel onglet</div>
             <div class="mock-tab">Paramètres</div>
             <div class="mock-spacer"></div>
-            <span class="mock-pill" id="mockVersionPill">✦ 0.7.0</span>
+            <span class="mock-pill" id="mockVersionPill">✦ 0.8.0</span>
           </div>
           <div class="mock-toolbar">
             <div class="mock-omni">stryx://newtab</div>
@@ -90,26 +90,19 @@
             <button class="pill active" data-theme="anime-selene">Sélène</button>
             <button class="pill" data-theme="anime-vespera">Vespera</button>
             <button class="pill" data-theme="anime-nyx">Nyx</button>
-            <button class="pill" data-theme="anime-kira">Kira</button>
-            <button class="pill" data-theme="anime-lyra">Lyra</button>
-            <button class="pill" data-theme="anime-nova">Nova</button>
-            <button class="pill" data-theme="anime-ren">Ren</button>
-            <button class="pill" data-theme="anime-kage">Kage</button>
-            <button class="pill" data-theme="anime-raiden">Raiden</button>
-            <button class="pill" data-theme="anime-orion">Orion</button>
-            <button class="pill" data-theme="anime-solaris">Solaris</button>
-            <button class="pill" data-theme="anime-kuro">Kuro</button>
             <button class="pill" data-theme="cosmos-blackhole">Gargantua</button>
             <button class="pill" data-theme="cosmos-saturn">Anneaux</button>
             <button class="pill" data-theme="cosmos-exoplanet">Exoplanète</button>
             <button class="pill" data-theme="cosmos-nebula">Nébuleuse</button>
             <button class="pill" data-theme="cosmos-iss">ISS</button>
-            <button class="pill" data-theme="cosmos-starship">Starship V3 &amp; Mechazilla</button>
+            <button class="pill" data-theme="cosmos-starship">Starship</button>
             <button class="pill" data-theme="cosmos-jupiter">Jupiter</button>
             <button class="pill" data-theme="cosmos-earth">Terre</button>
             <button class="pill" data-theme="scene-torii">Torii</button>
             <button class="pill" data-theme="scene-cybercity">Néo-Tokyo</button>
             <button class="pill" data-theme="scene-fuji">Mont Fuji</button>
+            <button class="pill" data-theme="scene-aurora">Aurore</button>
+            <button class="pill" data-theme="scene-lighthouse">Phare</button>
           </div>
           <div class="accent-dots" id="accentDots"></div>
         </div>
@@ -128,8 +121,8 @@
         </article>
         <article class="card">
           <span class="card-tag">Design</span>
-          <h3>23 thèmes artistiques &amp; Studio</h3>
-          <p>6 héroïnes &amp; 6 héros manga 3/4 (tous clignants), 8 thèmes espace (Starship V3 &amp; Mechazilla, ISS, Jupiter/Juno, Terre, Gargantua…), 3 paysages monochromes et contour de fenêtre style Edge.</p>
+          <h3>16 thèmes artistiques &amp; Studio</h3>
+          <p>3 héroïnes anime 3/4 à clignement IA natif, 8 thèmes espace (Starship, ISS, Jupiter/Juno, Terre, Gargantua…), 5 paysages monochromes (Torii, Néo-Tokyo, Fuji, Aurore, Phare) et studio de création de packs.</p>
         </article>
         <article class="card">
           <span class="card-tag">Immersion</span>
@@ -143,8 +136,8 @@
         </article>
         <article class="card">
           <span class="card-tag">Productivité</span>
-          <h3>Commande rapide &amp; Outils</h3>
-          <p>Palette <code>Ctrl+K</code>, gestionnaire &amp; groupes d'onglets, vue partagée, notes rapides, liste de lecture et Espace Compte Google intégré.</p>
+          <h3>Disposition flexible &amp; Média</h3>
+          <p>Onglets verticaux, barre des favoris configurable, barre d'outils latérale, glisser-déposer de liens/textes/images, lecteur média audio-réactif + bulle flottante, Applications Web autonomes, traduction et QR Code.</p>
         </article>
         <article class="card">
           <span class="card-tag">Mises à jour</span>
@@ -163,12 +156,12 @@
         <div class="dl-card featured">
           <div class="dl-head">
             <span class="dl-badge">Version Stable</span>
-            <span class="dl-version" id="dlVersion">v0.7.0</span>
+            <span class="dl-version" id="dlVersion">v0.8.0</span>
           </div>
           <h3>Installateur Windows officiel</h3>
-          <p class="dl-file" id="dlFileName">STRYX-Setup-0.7.0-x64.exe <span id="setupSize"></span></p>
-          <p class="dl-desc">Installateur &amp; désinstallateur personnalisés STRYX (éditeur : <strong>Astral</strong>), raccourcis Bureau &amp; Menu Démarrer, protocole <code>stryx://</code> et mises à jour automatiques.</p>
-          <a id="setupLink" href="https://github.com/urnova/stryx/releases/download/v0.7.0/STRYX-Setup-0.7.0-x64.exe" download="STRYX-Setup-0.7.0-x64.exe" class="btn-primary full">Télécharger STRYX-Setup-0.7.0-x64.exe</a>
+          <p class="dl-file" id="dlFileName">STRYX-Setup-0.8.0-x64.exe <span id="setupSize"></span></p>
+          <p class="dl-desc">Installateur &amp; désinstallateur personnalisés STRYX (éditeur : <strong>Astral</strong>), raccourcis Bureau &amp; Menu Démarrer, associations <code>.html</code> / <code>.pdf</code>, protocole <code>stryx://</code> et mises à jour automatiques.</p>
+          <a id="setupLink" href="https://github.com/urnova/stryx/releases/download/v0.8.0/STRYX-Setup-0.8.0-x64.exe" download="STRYX-Setup-0.8.0-x64.exe" class="btn-primary full">Télécharger STRYX-Setup-0.8.0-x64.exe</a>
         </div>
       </div>
 

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>STRYX Media</title>
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="/media_bubble.css">
+</head>
+<body>
+  <div class="mb-shell" id="mbShell">
+    <div class="mb-art-wrap" id="mbRestore" title="Ouvrir STRYX">
+      <img class="mb-art" id="mbArt" src="/assets/logo.svg" alt="">
+      <span class="mb-site-badge"><img id="mbSiteIcon" alt=""></span>
+    </div>
+
+    <div class="mb-meta" id="mbRestoreText" title="Restaurer STRYX">
+      <div class="mb-top-row">
+        <span class="mb-brand-dot" id="mbBrandMark"></span>
+        <span class="mb-site-name" id="mbSiteName">STRYX Audio</span>
+        <div class="mb-eq" id="mbEq"><span></span><span></span><span></span><span></span></div>
+      </div>
+      <div class="mb-title" id="mbTitle">Lecture en cours</div>
+      <div class="mb-artist" id="mbArtist"></div>
+    </div>
+
+    <div class="mb-controls">
+      <button class="mb-btn" id="mbPrev" title="Précédent">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+      </button>
+      <button class="mb-btn primary" id="mbPlay" title="Lecture / Pause">
+        <svg id="mbIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+        <svg id="mbIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
+      </button>
+      <button class="mb-btn" id="mbNext" title="Suivant">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+      </button>
+    </div>
+
+    <button class="mb-close" id="mbClose" title="Masquer la bulle">×</button>
+  </div>
+
+  <script src="/shared/brand.js"></script>
+  <script src="/media_bubble.js"></script>
+</body>
+</html>
+

@@ -31,15 +31,6 @@
     "anime-selene",
     "anime-vespera",
     "anime-nyx",
-    "anime-kira",
-    "anime-lyra",
-    "anime-nova",
-    "anime-ren",
-    "anime-kage",
-    "anime-raiden",
-    "anime-orion",
-    "anime-solaris",
-    "anime-kuro",
     "cosmos-blackhole",
     "cosmos-saturn",
     "cosmos-exoplanet",
@@ -50,16 +41,28 @@
     "cosmos-earth",
     "scene-torii",
     "scene-cybercity",
-    "scene-fuji"
+    "scene-fuji",
+    "scene-aurora",
+    "scene-lighthouse"
   ];
 
   const soundToggle = document.getElementById("soundToggle");
   const soundIconOff = document.getElementById("soundIconOff");
   const soundIconOn = document.getElementById("soundIconOn");
+  const mediaDock = document.getElementById("mediaDock");
+  const mdArt = document.getElementById("mdArt");
+  const mdSiteIcon = document.getElementById("mdSiteIcon");
+  const mdTitle = document.getElementById("mdTitle");
+  const mdArtist = document.getElementById("mdArtist");
+  const mdIconPause = document.getElementById("mdIconPause");
+  const mdIconPlay = document.getElementById("mdIconPlay");
+  const mdVol = document.getElementById("mdVol");
   const onboardingOverlay = document.getElementById("onboardingOverlay");
   const ambientAudio = new window.StryxAmbientAudio();
   let userThemes = [];
   let userSounds = [];
+  let activeMedia = null;
+  let lastAppliedThemeKey = "";
   let wizStep = 0;
   let wizCat = "all";
   let wizDismissedSession = false;
@@ -76,6 +79,10 @@
     ambient_sound_enabled: false,
     ambient_sound_id: "cosmos-drift",
     ambient_volume: 0.35,
+    media_home_widget: true,
+    media_floating_bubble: true,
+    ui_sfx_enabled: false,
+    ui_sfx_pack: "mechanical",
     custom_animated: false,
     custom_wallpaper_path: null,
     custom_wallpaper_closed_path: null,
@@ -194,38 +201,73 @@
   }
 
   function syncAudio() {
-    const enabled = !!settings.ambient_sound_enabled;
-    soundToggle.classList.toggle("active", enabled);
-    soundIconOff.classList.toggle("hidden", enabled);
-    soundIconOn.classList.toggle("hidden", !enabled);
+    const userEnabled = !!settings.ambient_sound_enabled;
+    const duckedByMedia = !!(activeMedia && activeMedia.playing);
+    const effectiveEnabled = userEnabled && !duckedByMedia;
+    soundToggle.classList.toggle("active", userEnabled && !duckedByMedia);
+    soundToggle.classList.toggle("ducked", userEnabled && duckedByMedia);
+    soundToggle.title = duckedByMedia
+      ? "Ambiance mise en pause automatiquement (média actif dans le navigateur)"
+      : "Ambiance sonore (désactivée par défaut)";
+    soundIconOff.classList.toggle("hidden", effectiveEnabled);
+    soundIconOn.classList.toggle("hidden", !effectiveEnabled);
     let soundId = settings.ambient_sound_id || "cosmos-drift";
-    // If active theme pack bundles an ambient audio file and user hasn't picked a custom file explicitly
     const activePack = userThemes.find((p) => p.id === settings.theme);
     if (activePack && activePack.sound_file && soundId === "pack-auto") {
       soundId = `theme-sound:/assets/user-themes/${encodeURIComponent(activePack.id)}/${encodeURIComponent(activePack.sound_file)}`;
     }
     ambientAudio.configure({
-      enabled,
+      enabled: effectiveEnabled,
       soundId,
       volume: typeof settings.ambient_volume === "number" ? settings.ambient_volume : 0.35,
       paused: animationsPaused
     });
   }
 
-  function applyTheme() {
+  function renderMediaDock() {
+    const show = !!(settings.media_home_widget !== false && activeMedia && activeMedia.active);
+    mediaDock.classList.toggle("hidden", !show);
+    stage.setAudioPlaying(!!(activeMedia && activeMedia.playing));
+    syncAudio();
+    if (!show) return;
+    mediaDock.classList.toggle("playing", !!activeMedia.playing);
+    mdIconPause.classList.toggle("hidden", !activeMedia.playing);
+    mdIconPlay.classList.toggle("hidden", !!activeMedia.playing);
+    mdTitle.textContent = activeMedia.title || "Lecture en cours";
+    mdArtist.textContent = activeMedia.artist || activeMedia.siteName || "";
+    if (activeMedia.artwork) mdArt.src = activeMedia.artwork;
+    if (activeMedia.siteIcon) mdSiteIcon.src = activeMedia.siteIcon;
+    if (typeof activeMedia.volume === "number") {
+      mdVol.value = String(Math.round(activeMedia.volume * 100));
+    }
+  }
+
+  function applyTheme(force) {
     const theme = settings.theme || "anime-selene";
     registerPackThemesOnStage();
     const wizOpen = document.body.classList.contains("wizard-open");
     document.body.className = `theme-${theme}${animationsPaused ? " paused" : ""}${wizOpen ? " wizard-open" : ""}`;
-    stage.setOptions({
-      theme,
-      accent: settings.accent_color || "#ffffff",
-      shootingStars: !!settings.shooting_stars,
-      homeBlink: !!settings.home_blink,
-      cursorSparkles: !!settings.cursor_sparkles,
-      paused: animationsPaused
-    });
-    syncCustomMedia();
+    const themeKey = `${theme}|${settings.custom_wallpaper_path || ""}|${settings.custom_wallpaper_closed_path || ""}|${settings.custom_animated}`;
+    if (force || themeKey !== lastAppliedThemeKey) {
+      lastAppliedThemeKey = themeKey;
+      stage.setOptions({
+        theme,
+        accent: settings.accent_color || "#ffffff",
+        shootingStars: !!settings.shooting_stars,
+        homeBlink: !!settings.home_blink,
+        cursorSparkles: !!settings.cursor_sparkles,
+        paused: animationsPaused
+      });
+      syncCustomMedia();
+    } else {
+      stage.setOptions({
+        accent: settings.accent_color || "#ffffff",
+        shootingStars: !!settings.shooting_stars,
+        homeBlink: !!settings.home_blink,
+        cursorSparkles: !!settings.cursor_sparkles,
+        paused: animationsPaused
+      });
+    }
     syncAudio();
   }
 
@@ -326,7 +368,7 @@
       wg.parentNode.insertBefore(catsEl, wg);
     }
     catsEl.innerHTML = "";
-    for (const [cid, clbl] of [["all", "Tous"], ["female", "Femmes"], ["male", "Hommes"], ["cosmos", "Cosmos"], ["scenic", "Paysages"]]) {
+    for (const [cid, clbl] of [["all", "Tous"], ["female", "Personnages"], ["cosmos", "Cosmos"], ["scenic", "Paysages"]]) {
       const cb = document.createElement("button");
       cb.type = "button";
       cb.className = `wiz-cat-btn${wizCat === cid ? " active" : ""}`;
@@ -400,6 +442,12 @@
       wsg.appendChild(b);
     }
 
+    // Step 2 SFX & Media controls
+    document.getElementById("wizSfxEnable").classList.toggle("on", !!settings.ui_sfx_enabled);
+    document.getElementById("wizSfxPack").value = settings.ui_sfx_pack || "mechanical";
+    document.getElementById("wizMediaHome").classList.toggle("on", settings.media_home_widget !== false);
+    document.getElementById("wizMediaBubble").classList.toggle("on", settings.media_floating_bubble !== false);
+
     // Step 3 controls
     document.getElementById("wizEngine").value = settings.search_engine || "google";
     document.getElementById("wizGoogleStyle").classList.toggle("on", settings.stryx_google_style !== false);
@@ -437,6 +485,36 @@
     ambientAudio.preview(settings.ambient_sound_id || "cosmos-drift", settings.ambient_volume || 0.35, 3500);
   });
   document.getElementById("wizAddSound").addEventListener("click", () => send("pick_custom_sound"));
+  document.getElementById("wizSfxEnable").addEventListener("click", () => {
+    settings.ui_sfx_enabled = !settings.ui_sfx_enabled;
+    if (window.STRYX_SFX) window.STRYX_SFX.configure({ enabled: settings.ui_sfx_enabled, pack: settings.ui_sfx_pack || "mechanical" });
+    if (settings.ui_sfx_enabled && window.STRYX_SFX) window.STRYX_SFX.play("click");
+    renderWizard();
+    send("update_settings", { patch: { ui_sfx_enabled: settings.ui_sfx_enabled } });
+  });
+  document.getElementById("wizSfxPack").addEventListener("change", (e) => {
+    settings.ui_sfx_pack = e.target.value;
+    if (window.STRYX_SFX) {
+      window.STRYX_SFX.configure({ enabled: !!settings.ui_sfx_enabled, pack: e.target.value });
+      window.STRYX_SFX.play("tab_open", e.target.value);
+    }
+    send("update_settings", { patch: { ui_sfx_pack: e.target.value } });
+  });
+  document.getElementById("wizMediaHome").addEventListener("click", () => {
+    settings.media_home_widget = settings.media_home_widget === false;
+    renderMediaDock();
+    renderWizard();
+    send("update_settings", { patch: { media_home_widget: settings.media_home_widget } });
+  });
+  document.getElementById("wizMediaBubble").addEventListener("click", () => {
+    settings.media_floating_bubble = settings.media_floating_bubble === false;
+    renderWizard();
+    send("update_settings", { patch: { media_floating_bubble: settings.media_floating_bubble } });
+  });
+  document.getElementById("mdPrev").addEventListener("click", () => send("media_control", { action: "prev" }));
+  document.getElementById("mdPlay").addEventListener("click", () => send("media_control", { action: "play_pause" }));
+  document.getElementById("mdNext").addEventListener("click", () => send("media_control", { action: "next" }));
+  mdVol.addEventListener("input", (e) => send("media_control", { action: "set_volume", volume: Number(e.target.value) / 100 }));
   document.getElementById("wizEngine").addEventListener("change", (e) => {
     settings.search_engine = e.target.value;
     send("update_settings", { patch: { search_engine: e.target.value } });
@@ -466,19 +544,29 @@
     }
     window.__STRYX_LANG = settings.language || "fr";
     window.STRYX_BRAND.applyAccent(settings.accent_color || "#ffffff");
+    if (window.STRYX_SFX) {
+      window.STRYX_SFX.configure({ enabled: !!settings.ui_sfx_enabled, pack: settings.ui_sfx_pack || "mechanical" });
+    }
     searchInput.placeholder = window.t("searchPlaceholder", settings.language);
     document.getElementById("customizeLabel").textContent = window.t("customize", settings.language);
     document.getElementById("brandCreditText").textContent = settings.language === "en" ? "Made by" : "Fait par";
     updateClock();
-    applyTheme();
+    applyTheme(false);
     renderEngineMenu();
     renderShortcuts();
+    renderMediaDock();
     renderWizard();
   }
+
+  window.__stryxMediaState = function (data) {
+    activeMedia = data || null;
+    renderMediaDock();
+  };
 
   window.__stryxApplyState = function (data) {
     if (data && Array.isArray(data.userThemes)) userThemes = data.userThemes;
     if (data && Array.isArray(data.userSounds)) userSounds = data.userSounds;
+    if (data && "activeMedia" in data) activeMedia = data.activeMedia || null;
     if (data && data.settings) applySettings(data.settings);
     if (data && data.triggerPreview) {
       if (settings.theme && (settings.theme.startsWith("anime-") || stage.charConfigs[settings.theme])) {

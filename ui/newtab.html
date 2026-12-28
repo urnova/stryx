@@ -69,6 +69,34 @@
     </div>
 
     <section class="shortcuts" id="shortcutsGrid"></section>
+
+    <!-- Audio-reactive Media Player Dock (shown when music/video plays in any tab & enabled) -->
+    <div class="media-dock hidden" id="mediaDock">
+      <img class="md-art" id="mdArt" alt="">
+      <div class="md-meta">
+        <div class="md-title-row">
+          <img class="md-site-icon" id="mdSiteIcon" alt="">
+          <span class="md-title" id="mdTitle">Lecture en cours</span>
+        </div>
+        <div class="md-sub" id="mdArtist">STRYX</div>
+      </div>
+      <div class="md-eq" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="md-ctrls">
+        <button type="button" class="md-btn" id="mdPrev" title="Précédent">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button type="button" class="md-btn md-play" id="mdPlay" title="Lecture / Pause">
+          <svg id="mdIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+          <svg id="mdIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
+        </button>
+        <button type="button" class="md-btn" id="mdNext" title="Suivant">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+        </button>
+      </div>
+      <input type="range" class="md-vol" id="mdVol" min="0" max="100" value="100" title="Volume de l'onglet">
+    </div>
   </main>
 
   <!-- Bottom Controls -->
@@ -145,14 +173,14 @@
         </div>
       </div>
 
-      <!-- Step 2: Ambient Audio (OFF by default) -->
+      <!-- Step 2: Audio, Media & Interface (OFF by default for sounds) -->
       <div class="wizard-step" data-step="1">
-        <h2>Ambiance sonore</h2>
-        <p class="wiz-sub">Désactivée par défaut. Active-la si tu veux un fond sonore relaxant ou ajoute ton propre fichier audio.</p>
+        <h2>Son, Média &amp; Disposition</h2>
+        <p class="wiz-sub">Ambiance et bruitages sont désactivés par défaut. L'ambiance se coupe automatiquement quand une musique joue.</p>
         <div class="wiz-toggle-card">
           <div>
             <strong>Activer le son d'arrière-plan</strong>
-            <small>Lecture douce sur la page d'accueil</small>
+            <small>Lecture douce sur la page d'accueil (auto-pause si vidéo/musique)</small>
           </div>
           <button type="button" class="wiz-toggle" id="wizSoundEnable"></button>
         </div>
@@ -167,6 +195,30 @@
             <button type="button" class="btn" id="wizTestSound">Tester</button>
             <button type="button" class="btn" id="wizAddSound">Ajouter un son…</button>
           </div>
+        </div>
+        <div class="wiz-toggle-card">
+          <div>
+            <strong>Bruitages clavier &amp; interface (style GX)</strong>
+            <small>Désactivé par défaut — clics, onglets et frappe discrets</small>
+          </div>
+          <button type="button" class="wiz-toggle" id="wizSfxEnable"></button>
+        </div>
+        <div class="wiz-toggle-card">
+          <div><strong>Pack de bruitages</strong><small>Choisis la signature sonore</small></div>
+          <select class="wiz-select" id="wizSfxPack">
+            <option value="mechanical">Mécanique</option>
+            <option value="cyber">Cyber</option>
+            <option value="soft">Doux</option>
+            <option value="crystal">Cristal</option>
+          </select>
+        </div>
+        <div class="wiz-toggle-card">
+          <div><strong>Mini-lecteur sur l'accueil</strong><small>Contrôle audio-réactif sous les raccourcis</small></div>
+          <button type="button" class="wiz-toggle on" id="wizMediaHome"></button>
+        </div>
+        <div class="wiz-toggle-card">
+          <div><strong>Bulle flottante quand réduit</strong><small>Affiche la musique en bas à droite sur le bureau</small></div>
+          <button type="button" class="wiz-toggle on" id="wizMediaBubble"></button>
         </div>
       </div>
 
@@ -212,6 +264,7 @@
   <script src="/shared/brand.js"></script>
   <script src="/shared/live_stage.js"></script>
   <script src="/shared/ambient_audio.js"></script>
+  <script src="/shared/ui_sfx.js"></script>
   <script src="/newtab.js"></script>
 </body>
 </html>

@@ -147,23 +147,35 @@ impl PerfMonitor {
         // Remove stale PIDs
         prev_map.retain(|k, _| seen.contains(k));
 
-        // Sort WebView2 children by memory descending and label realistically
+        // Sort WebView2 children by memory descending and label accurately:
+        // When real web tabs are open, the largest renderer processes belong to those web tabs
+        // (e.g. YouTube Music / video players), NEVER mislabeled as "Interface STRYX"!
         wv_items.sort_by(|a, b| b.2.cmp(&a.2));
-        for (idx, (pid, raw_name, mem, cpu_pct)) in wv_items.into_iter().enumerate() {
+        let mut ui_assigned = false;
+        let mut gpu_assigned = false;
+        let mut main_assigned = false;
+        for (pid, raw_name, mem, cpu_pct) in wv_items.into_iter() {
             let is_wv = raw_name.to_lowercase().contains("webview2") || raw_name.to_lowercase().contains("msedge");
             let (label, kind) = if !is_wv {
                 (raw_name, "engine")
-            } else if idx == 0 {
-                ui_bytes += mem;
-                ("Interface STRYX".into(), "ui")
-            } else if idx == 1 {
+            } else if has_web_tabs > 0 && (site_count as usize) < has_web_tabs && mem > 60 * 1024 * 1024 {
+                sites_bytes += mem;
+                site_count += 1;
+                (format!("Onglet web #{site_count}"), "site")
+            } else if !gpu_assigned && mem > 80 * 1024 * 1024 {
+                gpu_assigned = true;
                 engine_bytes += mem;
                 engine_count += 1;
                 ("Graphismes (GPU)".into(), "engine")
-            } else if idx == 2 {
+            } else if !main_assigned && mem > 40 * 1024 * 1024 {
+                main_assigned = true;
                 engine_bytes += mem;
                 engine_count += 1;
                 ("Processus principal WebView2".into(), "engine")
+            } else if !ui_assigned {
+                ui_assigned = true;
+                ui_bytes += mem;
+                ("Interface STRYX".into(), "ui")
             } else if has_web_tabs > 0 && (site_count as usize) < has_web_tabs {
                 sites_bytes += mem;
                 site_count += 1;

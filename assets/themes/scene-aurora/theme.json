@@ -1,0 +1,11 @@
+{
+  "id": "scene-aurora",
+  "name": "Aurore Boréale — Fjord Nocturne",
+  "mode": "scenic",
+  "open": "open.jpg",
+  "hasBlink": false,
+  "hairSway": false,
+  "faceCenter": [0.25, 0.45],
+  "license": "CC BY-SA 3.0 Wikimedia Commons"
+}
+
