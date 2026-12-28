@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>STRYX Media</title>
+  <script>(function(){try{var t=localStorage.getItem("stryx_ui_theme")||"dark";document.documentElement.dataset.uiTheme=t;}catch(e){}})();</script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="/media_bubble.css">
 </head>
@@ -17,10 +18,16 @@
       <div class="mb-top-row">
         <span class="mb-brand-dot" id="mbBrandMark"></span>
         <span class="mb-site-name" id="mbSiteName">STRYX Audio</span>
+        <span class="mb-kind-pill hidden" id="mbKindPill">APP</span>
         <div class="mb-eq" id="mbEq"><span></span><span></span><span></span><span></span></div>
       </div>
       <div class="mb-title" id="mbTitle">Lecture en cours</div>
       <div class="mb-artist" id="mbArtist"></div>
+      <div class="mb-src-switch hidden" id="mbSrcSwitch">
+        <button class="mb-src-btn" id="mbSrcPrev" title="Source précédente">‹</button>
+        <span class="mb-src-count" id="mbSrcCount">1/2</span>
+        <button class="mb-src-btn" id="mbSrcNext" title="Source suivante">›</button>
+      </div>
     </div>
 
     <div class="mb-controls">

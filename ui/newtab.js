@@ -235,10 +235,20 @@
     mdIconPlay.classList.toggle("hidden", !!activeMedia.playing);
     mdTitle.textContent = activeMedia.title || "Lecture en cours";
     mdArtist.textContent = activeMedia.artist || activeMedia.siteName || "";
+    mdArt.onerror = () => { mdArt.src = "/assets/logo.svg"; };
+    mdSiteIcon.onerror = () => { mdSiteIcon.style.display = "none"; };
     if (activeMedia.artwork) mdArt.src = activeMedia.artwork;
-    if (activeMedia.siteIcon) mdSiteIcon.src = activeMedia.siteIcon;
+    else mdArt.src = "/assets/logo.svg";
+    if (activeMedia.siteIcon) { mdSiteIcon.style.display = ""; mdSiteIcon.src = activeMedia.siteIcon; }
     if (typeof activeMedia.volume === "number") {
       mdVol.value = String(Math.round(activeMedia.volume * 100));
+    }
+    const mdSw = document.getElementById("mdSrcSwitch");
+    const mdCnt = document.getElementById("mdSrcCount");
+    const count = activeMedia.sourcesCount || 1;
+    if (mdSw && mdCnt) {
+      mdSw.classList.toggle("hidden", count < 2);
+      if (count >= 2) mdCnt.textContent = `${(activeMedia.sourceIndex || 0) + 1}/${count}`;
     }
   }
 
@@ -246,7 +256,9 @@
     const theme = settings.theme || "anime-selene";
     registerPackThemesOnStage();
     const wizOpen = document.body.classList.contains("wizard-open");
-    document.body.className = `theme-${theme}${animationsPaused ? " paused" : ""}${wizOpen ? " wizard-open" : ""}`;
+    const isChar = theme.startsWith("anime-") || (stage.charConfigs[theme] && stage.charConfigs[theme].mode === 0.0);
+    const isPhoto = !isChar && (theme.startsWith("cosmos-") || theme.startsWith("scene-") || theme === "custom" || theme.startsWith("user-"));
+    document.body.className = `theme-${theme}${isChar ? " is-character-theme" : ""}${isPhoto ? " is-photo-theme" : ""}${animationsPaused ? " paused" : ""}${wizOpen ? " wizard-open" : ""}`;
     const themeKey = `${theme}|${settings.custom_wallpaper_path || ""}|${settings.custom_wallpaper_closed_path || ""}|${settings.custom_animated}`;
     if (force || themeKey !== lastAppliedThemeKey) {
       lastAppliedThemeKey = themeKey;
@@ -413,6 +425,28 @@
       ws.appendChild(sw);
     }
 
+    // UI Surface Themes (dark/light/system/obsidian/rose/ocean/forest/violet)
+    const wui = document.getElementById("wizUiThemes");
+    if (wui) {
+      wui.innerHTML = "";
+      for (const item of window.STRYX_BRAND.uiThemes || []) {
+        const sw = document.createElement("button");
+        sw.type = "button";
+        sw.title = item.label;
+        sw.className = `wiz-swatch${(settings.ui_theme || "dark") === item.id ? " active" : ""}`;
+        sw.style.background = item.swatch;
+        sw.addEventListener("click", () => {
+          settings.ui_theme = item.id;
+          lastResolvedUiTheme = null;
+          window.STRYX_BRAND.applyUiTheme(item.id, null);
+          window.STRYX_BRAND.applyAccent(settings.accent_color || "#ffffff");
+          renderWizard();
+          send("update_settings", { patch: { ui_theme: item.id } });
+        });
+        wui.appendChild(sw);
+      }
+    }
+
     // Sounds
     const wEnable = document.getElementById("wizSoundEnable");
     wEnable.classList.toggle("on", !!settings.ambient_sound_enabled);
@@ -511,10 +545,12 @@
     renderWizard();
     send("update_settings", { patch: { media_floating_bubble: settings.media_floating_bubble } });
   });
-  document.getElementById("mdPrev").addEventListener("click", () => send("media_control", { action: "prev" }));
-  document.getElementById("mdPlay").addEventListener("click", () => send("media_control", { action: "play_pause" }));
-  document.getElementById("mdNext").addEventListener("click", () => send("media_control", { action: "next" }));
-  mdVol.addEventListener("input", (e) => send("media_control", { action: "set_volume", volume: Number(e.target.value) / 100 }));
+  document.getElementById("mdPrev").addEventListener("click", () => send("media_control", { action: "prev", tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
+  document.getElementById("mdPlay").addEventListener("click", () => send("media_control", { action: "play_pause", tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
+  document.getElementById("mdNext").addEventListener("click", () => send("media_control", { action: "next", tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
+  document.getElementById("mdSrcPrev").addEventListener("click", () => send("media_select_source", { delta: -1 }));
+  document.getElementById("mdSrcNext").addEventListener("click", () => send("media_select_source", { delta: 1 }));
+  mdVol.addEventListener("input", (e) => send("media_control", { action: "set_volume", volume: Number(e.target.value) / 100, tabId: activeMedia ? activeMedia.tabId : 0, sourceKey: activeMedia ? activeMedia.sourceKey : "" }));
   document.getElementById("wizEngine").addEventListener("change", (e) => {
     settings.search_engine = e.target.value;
     send("update_settings", { patch: { search_engine: e.target.value } });
@@ -535,14 +571,27 @@
     send("update_settings", { patch: { update_channel: settings.update_channel } });
   });
 
+  let randomThemePicked = false;
+  let lastResolvedUiTheme = null;
+
   function applySettings(next) {
     const wasCompleted = settings.onboarding_completed;
     settings = { ...settings, ...next };
+    // Random theme on every newly opened New Tab (once per newtab instance)
+    if (settings.random_theme_on_newtab && !randomThemePicked && settings.onboarding_completed) {
+      randomThemePicked = true;
+      const pool = [...THEME_CYCLE, ...userThemes.map((p) => p.id)];
+      if (pool.length > 1) {
+        const candidates = pool.filter((id) => id !== settings.theme);
+        settings.theme = candidates[Math.floor(Math.random() * candidates.length)];
+      }
+    }
     if (wasCompleted === true && settings.onboarding_completed === false) {
       wizDismissedSession = false;
       wizStep = 0;
     }
     window.__STRYX_LANG = settings.language || "fr";
+    window.STRYX_BRAND.applyUiTheme(settings.ui_theme || "dark", lastResolvedUiTheme);
     window.STRYX_BRAND.applyAccent(settings.accent_color || "#ffffff");
     if (window.STRYX_SFX) {
       window.STRYX_SFX.configure({ enabled: !!settings.ui_sfx_enabled, pack: settings.ui_sfx_pack || "mechanical" });
@@ -566,6 +615,7 @@
   window.__stryxApplyState = function (data) {
     if (data && Array.isArray(data.userThemes)) userThemes = data.userThemes;
     if (data && Array.isArray(data.userSounds)) userSounds = data.userSounds;
+    if (data && data.resolvedUiTheme) lastResolvedUiTheme = data.resolvedUiTheme;
     if (data && "activeMedia" in data) activeMedia = data.activeMedia || null;
     if (data && data.settings) applySettings(data.settings);
     if (data && data.triggerPreview) {
@@ -591,11 +641,6 @@
     if (e.clientX < window.innerWidth * 0.48 && settings.theme && settings.theme.startsWith("anime-")) {
       stage.triggerBlink(false);
     }
-  });
-  document.addEventListener("contextmenu", (e) => {
-    if (e.target.closest("input, textarea")) return;
-    e.preventDefault();
-    send("open_newtab_context_menu", { x: e.clientX, y: e.clientY });
   });
 
   // Search form
@@ -654,82 +699,126 @@
     send("update_settings", { patch: { shortcuts: next } });
   });
 
-  // Voice Search Mode (Web Speech API + animated waveform overlay)
+  // Inline Voice Recording Bubble (replaces mic icon, transcribes directly into searchInput — click again to stop & keep text!)
+  const searchForm = document.getElementById("searchForm");
   const voiceBtn = document.getElementById("voiceBtn");
-  const voiceOverlay = document.getElementById("voiceOverlay");
-  const voiceStatus = document.getElementById("voiceStatus");
-  const voiceTranscript = document.getElementById("voiceTranscript");
-  const voiceCancelBtn = document.getElementById("voiceCancelBtn");
+  const voiceMicIcon = document.getElementById("voiceMicIcon");
+  const voiceLiveBars = document.getElementById("voiceLiveBars");
+  const voiceInlineTip = document.getElementById("voiceInlineTip");
   let activeRecog = null;
+  let tipTimer = null;
+  let voiceListening = false;
+  let voiceBaseText = "";
+  let voiceFinalText = "";
 
-  function stopVoice() {
-    if (activeRecog) {
-      try { activeRecog.stop(); } catch (_) {}
-      activeRecog = null;
+  function showVoiceTip(msg, ms) {
+    clearTimeout(tipTimer);
+    voiceInlineTip.textContent = msg;
+    voiceInlineTip.classList.remove("hidden");
+    if (ms > 0) {
+      tipTimer = setTimeout(() => voiceInlineTip.classList.add("hidden"), ms);
     }
-    voiceBtn.classList.remove("listening");
-    voiceOverlay.classList.add("hidden");
+  }
+
+  function setVoiceUi(listening) {
+    voiceListening = listening;
+    voiceBtn.classList.toggle("listening", listening);
+    voiceBtn.setAttribute("aria-pressed", String(listening));
+    voiceBtn.title = listening
+      ? (settings.language === "en" ? "Stop recording (keep text)" : "Arrêter l'enregistrement (garder le texte)")
+      : (settings.language === "en" ? "Voice search" : "Recherche vocale");
+    voiceMicIcon.classList.toggle("hidden", listening);
+    voiceLiveBars.classList.toggle("hidden", !listening);
+    searchForm.classList.toggle("voice-active", listening);
+  }
+
+  function stopVoice(keepText) {
+    const rec = activeRecog;
+    activeRecog = null;
+    if (rec) {
+      try { rec.stop(); } catch (_) {}
+    }
+    setVoiceUi(false);
+    searchInput.placeholder = window.t("searchPlaceholder", settings.language);
+    if (keepText && searchInput.value.trim()) {
+      searchInput.focus();
+      showVoiceTip(settings.language === "en" ? "Text saved — press Enter or → to search" : "Texte enregistré — Entrée ou → pour rechercher", 2400);
+    } else {
+      voiceInlineTip.classList.add("hidden");
+    }
   }
 
   function startVoice() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    voiceOverlay.classList.remove("hidden");
-    voiceTranscript.textContent = "";
-    voiceBtn.classList.add("listening");
-
     if (!SR) {
-      voiceStatus.textContent = "Reconnaissance vocale indisponible sur ce WebView2";
-      voiceTranscript.textContent = "Tapez votre recherche directement ou vérifiez l'accès microphone Windows.";
+      showVoiceTip(settings.language === "en" ? "Voice recognition unavailable in WebView2" : "Reconnaissance vocale indisponible", 3200);
       return;
     }
     try {
       const recog = new SR();
       activeRecog = recog;
+      voiceBaseText = searchInput.value.trim();
+      voiceFinalText = "";
       recog.lang = settings.voice_lang || (settings.language === "en" ? "en-US" : "fr-FR");
+      recog.continuous = true;
       recog.interimResults = true;
       recog.maxAlternatives = 1;
-      voiceStatus.textContent = settings.language === "en" ? "Listening…" : "Écoute en cours… Parlez maintenant";
 
-      let finalText = "";
+      setVoiceUi(true);
+      searchInput.placeholder = settings.language === "en" ? "Listening… speak now" : "Écoute en cours… parlez maintenant";
+      showVoiceTip(settings.language === "en" ? "Listening… click the bubble to stop" : "Écoute en cours… recliquez pour arrêter", 0);
+
       recog.onresult = (ev) => {
         let interim = "";
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const chunk = ev.results[i][0].transcript;
-          if (ev.results[i].isFinal) finalText += chunk;
-          else interim += chunk;
+        let finalChunk = "";
+        for (let i = 0; i < ev.results.length; i++) {
+          const t = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) finalChunk += t + " ";
+          else interim += t;
         }
-        const txt = (finalText || interim).trim();
-        voiceTranscript.textContent = txt;
-        searchInput.value = txt;
+        voiceFinalText = finalChunk.trim();
+        const spoken = `${voiceFinalText} ${interim}`.trim();
+        searchInput.value = [voiceBaseText, spoken].filter(Boolean).join(" ").trim();
       };
       recog.onerror = (ev) => {
-        voiceStatus.textContent = ev.error === "not-allowed"
-          ? "Accès microphone refusé dans Windows"
-          : `Micro indisponible (${ev.error || "erreur"})`;
-        voiceBtn.classList.remove("listening");
+        if (activeRecog !== recog) return;
+        const msg = ev.error === "not-allowed"
+          ? (settings.language === "en" ? "Microphone permission denied in Windows" : "Accès micro refusé dans Windows")
+          : `Micro : ${ev.error || "erreur"}`;
+        activeRecog = null;
+        setVoiceUi(false);
+        searchInput.placeholder = window.t("searchPlaceholder", settings.language);
+        showVoiceTip(msg, 3400);
       };
       recog.onend = () => {
-        const q = (finalText || voiceTranscript.textContent || "").trim();
         if (activeRecog === recog) {
-          stopVoice();
-          if (q) send("navigate", { input: q });
+          activeRecog = null;
+          setVoiceUi(false);
+          searchInput.placeholder = window.t("searchPlaceholder", settings.language);
+          if (searchInput.value.trim()) {
+            showVoiceTip(settings.language === "en" ? "Text saved — click → to search" : "Texte enregistré — cliquez sur → pour rechercher", 2400);
+          } else {
+            voiceInlineTip.classList.add("hidden");
+          }
         }
       };
       recog.start();
     } catch (_) {
-      voiceStatus.textContent = "Impossible de démarrer le microphone";
-      voiceBtn.classList.remove("listening");
+      activeRecog = null;
+      setVoiceUi(false);
+      showVoiceTip(settings.language === "en" ? "Could not start microphone" : "Impossible de démarrer le micro", 3200);
     }
   }
 
   voiceBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (activeRecog) stopVoice();
+    if (voiceListening || activeRecog) stopVoice(true);
     else startVoice();
   });
-  voiceCancelBtn.addEventListener("click", stopVoice);
-  voiceOverlay.addEventListener("click", (e) => {
-    if (e.target === voiceOverlay) stopVoice();
+
+  // Stop recording cleanly if user submits or presses Enter
+  searchForm.addEventListener("submit", () => {
+    if (voiceListening || activeRecog) stopVoice(false);
   });
 
   send("internal_ready", { page: "newtab" });

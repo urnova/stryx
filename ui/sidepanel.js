@@ -154,10 +154,13 @@
   // Minimal deterministic QR-like SVG? NO — real standard QR encoding helper (tiny byte-mode v1-v4?)
   // Wait: let's embed a compact standards-compliant QR generator (version 1..6 byte mode) or use clean fallback.
   function renderQrSvg(url) {
+    const isLight = document.documentElement.dataset.uiTheme === "light";
+    const bg = isLight ? "ffffff" : "18191d";
+    const fg = isLight ? "141519" : "ffffff";
     const img = document.createElement("img");
-    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=0b0f17&color=ffffff&margin=8&data=${encodeURIComponent(url)}`;
+    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=${bg}&color=${fg}&margin=8&data=${encodeURIComponent(url)}`;
     img.alt = "QR Code";
-    img.style.cssText = "width:200px;height:200px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);display:block;margin:8px auto;background:#0b0f17;";
+    img.style.cssText = `width:200px;height:200px;border-radius:12px;border:1px solid var(--border-strong);display:block;margin:8px auto;background:#${bg};`;
     return img;
   }
 
@@ -165,6 +168,7 @@
     if (!state) return;
     const mode = state.mode || "menu";
     const s = state.settings || {};
+    window.STRYX_BRAND.applyUiTheme(s.ui_theme || "dark", state.resolvedUiTheme);
     window.STRYX_BRAND.applyAccent(s.accent_color || "#ffffff");
     if (window.STRYX_SFX) {
       window.STRYX_SFX.configure({ enabled: !!s.ui_sfx_enabled, pack: s.ui_sfx_pack || "mechanical" });
@@ -237,7 +241,7 @@
       bodyEl.appendChild(menuBtn(IC.cmd, "Commande rapide", "Ctrl+K", () => send("toggle_panel", { mode: "commands" })));
       bodyEl.appendChild(menuBtn(IC.code, "Outils développeur", "F12", () => send("toggle_devtools")));
       bodyEl.appendChild(el("div", "sp-sep"));
-      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.8.0"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(menuBtn(IC.sync, "Mises à jour", `v${state.version || "0.9.0"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
       reportExactHeight(mode);
       return;
@@ -250,7 +254,7 @@
       card.style.textAlign = "center";
       card.appendChild(renderQrSvg(url));
       const uTxt = el("small", "", url);
-      uTxt.style.cssText = "word-break:break-all;font-size:11px;color:#9aa3b2;";
+      uTxt.style.cssText = "word-break:break-all;font-size:11px;color:var(--text-soft);";
       card.appendChild(uTxt);
       bodyEl.appendChild(card);
       setFooter([
@@ -277,8 +281,16 @@
           item.appendChild(ic);
           const main = el("div", "sp-item-main");
           main.appendChild(el("strong", "", ext.name || ext.id));
-          main.appendChild(el("small", "", ext.enabled ? (ext.popup_path ? "Cliquer pour ouvrir" : "Active") : "Désactivée"));
+          main.appendChild(el("small", "", ext.enabled ? (ext.popup_path ? "Ouvrir en popup" : "Active") : "Désactivée"));
           item.appendChild(main);
+          const pinBtn = el("button", "sp-pin-btn" + (ext.pinned ? " pinned" : ""));
+          pinBtn.title = ext.pinned ? "Détacher de la barre" : "Épingler dans la barre";
+          pinBtn.innerHTML = IC.pin;
+          pinBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            send("toggle_pin_extension", { id: ext.id });
+          });
+          item.appendChild(pinBtn);
           item.addEventListener("click", () => send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path || "" }));
           bodyEl.appendChild(item);
         }
@@ -362,13 +374,18 @@
       return;
     }
 
-    if (mode === "bookmarks") {
-      titleEl.textContent = "Favoris";
+    if (mode === "bookmarks" || mode === "bookmarks_overflow" || mode === "bookmark_folder") {
+      const targetFolder = mode === "bookmark_folder" ? (state.folder || "") : null;
+      titleEl.textContent = mode === "bookmark_folder"
+        ? `📁 ${targetFolder}`
+        : mode === "bookmarks_overflow"
+          ? "Tous les favoris"
+          : "Favoris";
       const inp = el("input", "sp-cmd-input");
       inp.placeholder = "Filtrer les favoris…";
       inp.value = bmFilter;
       inp.addEventListener("input", () => { bmFilter = inp.value; drawBm(); });
-      bodyEl.appendChild(inp);
+      if (mode !== "bookmark_folder") bodyEl.appendChild(inp);
 
       const listWrap = el("div", "sp-cmd-list");
       bodyEl.appendChild(listWrap);
@@ -376,17 +393,22 @@
       function drawBm() {
         listWrap.innerHTML = "";
         const q = bmFilter.trim().toLowerCase();
-        const list = (state.bookmarks || []).filter((b) => !q || `${b.title} ${b.url}`.toLowerCase().includes(q));
+        const all = state.bookmarks || [];
+        const list = all.filter((b) => {
+          if (targetFolder !== null && (b.folder || "").trim() !== targetFolder) return false;
+          if (!q) return true;
+          return `${b.title} ${b.url} ${b.folder || ""}`.toLowerCase().includes(q);
+        });
         if (!list.length) {
-          listWrap.appendChild(el("div", "sp-empty", "Aucun favori (Ctrl+D pour ajouter)."));
+          listWrap.appendChild(el("div", "sp-empty", "Aucun favori ici."));
           return;
         }
-        for (const b of list.slice(0, 40)) {
+        for (const b of list.slice(0, 100)) {
           const item = el("div", "sp-item");
           item.appendChild(faviconBadge(b.url));
           const main = el("div", "sp-item-main");
           main.appendChild(el("strong", "", b.title || b.url));
-          main.appendChild(el("small", "", getDomain(b.url) || b.url));
+          main.appendChild(el("small", "", `${b.folder && targetFolder === null ? `[${b.folder}] ` : ""}${getDomain(b.url) || b.url}`));
           item.appendChild(main);
           const del = el("button", "sp-del", "×");
           del.addEventListener("click", (e) => { e.stopPropagation(); send("remove_bookmark", { url: b.url }); });
@@ -499,11 +521,11 @@
     }
 
     if (mode === "account") {
-      titleEl.textContent = "Compte & Sync";
+      titleEl.textContent = "Profils & Compte";
       const card = el("div", "sp-account-card");
       if (s.account_provider) {
         card.appendChild(el("span", "sp-badge-ok", `● Connecté (${s.account_provider === "outlook" ? "Outlook" : "Google"})`));
-        card.appendChild(el("strong", "", s.account_email || "Session active dans le navigateur"));
+        card.appendChild(el("strong", "", s.account_email || "Session active dans WebView2"));
         const btns = el("div", "sp-btn-row");
         const bSync = el("button", "sp-foot-btn", s.sync_folder ? "Synchroniser" : "Dossier Sync");
         bSync.addEventListener("click", () => send(s.sync_folder ? "sync_now" : "pick_sync_folder"));
@@ -513,26 +535,58 @@
         card.appendChild(btns);
       } else {
         card.appendChild(el("strong", "", "Connecter un compte"));
-        const bg = el("button", "sp-btn-primary", "Se connecter avec Google");
+        const bg = el("button", "sp-btn-primary", "Continuer avec Google");
         bg.addEventListener("click", () => send("account_signin", { provider: "google" }));
-        const bo = el("button", "sp-foot-btn", "Se connecter avec Outlook");
+        const bo = el("button", "sp-foot-btn", "Continuer avec Outlook");
         bo.addEventListener("click", () => send("account_signin", { provider: "outlook" }));
         card.appendChild(bg); card.appendChild(bo);
       }
       bodyEl.appendChild(card);
+
+      // Multi-profile quick switcher
+      const profs = Array.isArray(state.profiles) ? state.profiles : [];
+      bodyEl.appendChild(el("div", "sp-section-label", "Profils STRYX"));
+      for (const p of profs) {
+        const isCur = p.id === (state.activeProfileId || "default");
+        const row = el("div", "sp-profile-row" + (isCur ? " active" : ""));
+        const dot = el("span", "sp-prof-dot", (p.name || "P").charAt(0).toUpperCase());
+        dot.style.background = p.avatar_color || "#7aa2ff";
+        row.appendChild(dot);
+        const pm = el("div", "sp-prof-meta");
+        pm.appendChild(el("strong", "", p.name));
+        pm.appendChild(el("small", "", isCur ? "Fenêtre active" : "Ouvrir dans une fenêtre"));
+        row.appendChild(pm);
+        if (!isCur) {
+          row.addEventListener("click", () => send("open_profile_window", { id: p.id }));
+        }
+        bodyEl.appendChild(row);
+      }
+
       bodyEl.appendChild(el("div", "sp-section-label", "Accès rapides"));
       const grid = el("div", "sp-google-grid");
-      for (const [ic, lbl, url] of [["G", "Compte", "https://myaccount.google.com"], ["M", "Gmail", "https://mail.google.com"], ["D", "Drive", "https://drive.google.com"], ["▶", "YouTube", "https://www.youtube.com"], ["O", "Outlook", "https://outlook.live.com"], ["C", "Agenda", "https://calendar.google.com"]]) {
+      for (const [dom, lbl, url] of [
+        ["myaccount.google.com", "Compte", "https://myaccount.google.com"],
+        ["mail.google.com", "Gmail", "https://mail.google.com"],
+        ["drive.google.com", "Drive", "https://drive.google.com"],
+        ["youtube.com", "YouTube", "https://www.youtube.com"],
+        ["outlook.live.com", "Outlook", "https://outlook.live.com"],
+        ["calendar.google.com", "Agenda", "https://calendar.google.com"]
+      ]) {
         const t = el("button", "sp-google-tile");
-        t.appendChild(el("span", "sp-g-ic", ic));
+        const ic = el("span", "sp-g-ic");
+        const img = document.createElement("img");
+        img.src = `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}`;
+        img.onerror = () => { ic.textContent = lbl.charAt(0); };
+        ic.appendChild(img);
+        t.appendChild(ic);
         t.appendChild(el("span", "", lbl));
         t.addEventListener("click", () => send("navigate", { input: url }));
         grid.appendChild(t);
       }
       bodyEl.appendChild(grid);
       setFooter([
-        { label: "Importer navigateur", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) },
-        { label: "Paramètres", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) }
+        { label: "Gérer les profils", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) },
+        { label: "Importer", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) }
       ]);
       reportExactHeight(mode);
       return;
@@ -722,6 +776,8 @@
       bodyEl.appendChild(el("div", "sp-sep"));
       bodyEl.appendChild(menuBtn(IC.star, "Favoris", "Ctrl+D", () => { send("toggle_bookmark"); send("close_panel"); }));
       bodyEl.appendChild(menuBtn(IC.book, "Mode lecture", "", () => send("toggle_reader_mode")));
+      bodyEl.appendChild(menuBtn(IC.spark, "Traduire la page", "", () => send("trigger_translate_page")));
+      bodyEl.appendChild(menuBtn(IC.copy, "Capture PNG", "Ctrl+Shift+S", () => send("capture_screenshot")));
       bodyEl.appendChild(menuBtn(IC.lock, "Infos du site", "", () => send("toggle_panel", { mode: "siteinfo", anchorX: 160 })));
       if (state.activeDomain) {
         bodyEl.appendChild(menuBtn(IC.moon, "Mode sombre ici", "", () => { send("toggle_dark_whitelist", { domain: state.activeDomain }); send("close_panel"); }));

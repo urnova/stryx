@@ -47,7 +47,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.8.0",
+    version: "0.9.0",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -63,6 +63,7 @@
     bookmarksBarIconsOnly: false,
     verticalTabs: false,
     verticalTabsCollapsed: false,
+    verticalTabsAutoRetract: true,
     sidebarDockEnabled: false,
     sidebarDockSide: "right",
     uiSfxEnabled: false,
@@ -76,6 +77,8 @@
   const iconIncognito = `<svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.9" stroke-linecap="round"><path d="M3 12h18"/><path d="M6 12l2-6h8l2 6"/><circle cx="9" cy="17" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>`;
   const iconFile = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>`;
   const iconClose = `<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+  const iconAudioOn = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>`;
+  const iconAudioMute = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6"/></svg>`;
   const iconLock = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
   const iconGlobe = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>`;
   const iconBrandMini = window.STRYX_BRAND.markSvg;
@@ -113,6 +116,14 @@
     const sleepEl = document.createElement("span");
     sleepEl.className = "tab-sleep-dot";
     sleepEl.title = "En veille";
+    const audioBtn = document.createElement("button");
+    audioBtn.className = "tab-audio-btn";
+    audioBtn.style.display = "none";
+    audioBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sfx("click");
+      send("toggle_mute_tab", { tabId: Number(el.dataset.tabId) });
+    });
     const closeBtn = document.createElement("button");
     closeBtn.className = "tab-close";
     closeBtn.innerHTML = iconClose;
@@ -125,6 +136,7 @@
     el.appendChild(iconEl);
     el.appendChild(titleEl);
     el.appendChild(sleepEl);
+    el.appendChild(audioBtn);
     el.appendChild(closeBtn);
 
     el.addEventListener("click", () => {
@@ -218,6 +230,15 @@
 
     const sleepEl = el.querySelector(".tab-sleep-dot");
     sleepEl.style.display = (tab.sleeping || tab.unloaded) && !tab.pinned ? "" : "none";
+
+    const audioBtn = el.querySelector(".tab-audio-btn");
+    const showAudio = !!(tab.isPlayingAudio || tab.muted);
+    audioBtn.style.display = showAudio && !tab.pinned ? "" : "none";
+    if (showAudio) {
+      audioBtn.innerHTML = tab.muted ? iconAudioMute : iconAudioOn;
+      audioBtn.title = tab.muted ? "Réactiver le son" : "Couper le son de l'onglet";
+      audioBtn.classList.toggle("muted", !!tab.muted);
+    }
 
     const closeBtn = el.querySelector(".tab-close");
     closeBtn.style.display = tab.pinned ? "none" : "";
@@ -372,10 +393,14 @@
   function renderBookmarksBar() {
     bookmarksBar.classList.toggle("hidden", !state.bookmarksBarVisible);
     bookmarksBar.classList.toggle("icons-only", !!state.bookmarksBarIconsOnly);
+    const moreBtn = document.getElementById("bmBarMoreBtn");
     if (!state.bookmarksBarVisible) return;
     const list = Array.isArray(state.bookmarks) ? state.bookmarks : [];
-    const sig = list.map((b) => b.url + "|" + b.title).join(";;");
-    if (bookmarksScroll.dataset.sig === sig) return;
+    const sig = list.map((b) => `${b.folder || ""}|${b.url}|${b.title}`).join(";;");
+    if (bookmarksScroll.dataset.sig === sig) {
+      if (moreBtn) moreBtn.classList.toggle("hidden", bookmarksScroll.scrollWidth <= bookmarksScroll.clientWidth + 4);
+      return;
+    }
     bookmarksScroll.dataset.sig = sig;
     bookmarksScroll.innerHTML = "";
     if (!list.length) {
@@ -383,9 +408,36 @@
       empty.style.cssText = "font-size:11px;color:var(--text-muted);padding-left:4px;";
       empty.textContent = "Barre des favoris — cliquez sur + pour épingler la page actuelle";
       bookmarksScroll.appendChild(empty);
+      if (moreBtn) moreBtn.classList.add("hidden");
       return;
     }
-    for (const bm of list.slice(0, 18)) {
+    const folders = [];
+    const folderSet = new Set();
+    const loose = [];
+    for (const bm of list) {
+      const f = (bm.folder || "").trim();
+      if (f) {
+        if (!folderSet.has(f)) { folderSet.add(f); folders.push(f); }
+      } else {
+        loose.push(bm);
+      }
+    }
+    for (const fname of folders) {
+      const btn = document.createElement("button");
+      btn.className = "bm-pill bm-folder-pill";
+      btn.title = `Dossier : ${fname}`;
+      btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>`;
+      const sp = document.createElement("span");
+      sp.textContent = fname;
+      btn.appendChild(sp);
+      btn.addEventListener("click", (e) => {
+        sfx("click");
+        const r = e.currentTarget.getBoundingClientRect();
+        send("toggle_panel", { mode: "bookmark_folder", folder: fname, anchorX: r.left });
+      });
+      bookmarksScroll.appendChild(btn);
+    }
+    for (const bm of loose) {
       const btn = document.createElement("button");
       btn.className = "bm-pill";
       btn.title = `${bm.title}\n${bm.url}`;
@@ -405,17 +457,34 @@
       });
       bookmarksScroll.appendChild(btn);
     }
+    requestAnimationFrame(() => {
+      if (moreBtn) moreBtn.classList.toggle("hidden", bookmarksScroll.scrollWidth <= bookmarksScroll.clientWidth + 4);
+    });
   }
+
+  bookmarksScroll.addEventListener("wheel", (e) => {
+    if (bookmarksScroll.scrollWidth <= bookmarksScroll.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      bookmarksScroll.scrollLeft += e.deltaY * 1.1;
+    }
+  }, { passive: false });
 
   function renderDockApps() {
     sidebarDock.classList.toggle("hidden", !state.sidebarDockEnabled);
-    document.body.classList.toggle("dock-left", !!state.sidebarDockEnabled && state.sidebarDockSide === "left");
+    document.body.classList.toggle("dock-enabled", !!state.sidebarDockEnabled);
+    document.body.classList.toggle("dock-left", !!state.sidebarDockEnabled && state.sidebarDockSide === "left" && !state.verticalTabs);
     if (!state.sidebarDockEnabled) return;
-    const apps = Array.isArray(state.webApps) ? state.webApps.slice(0, 6) : [];
+    const apps = Array.isArray(state.webApps) ? state.webApps.slice(0, 8) : [];
     const sig = apps.map((a) => a.id).join(",");
     if (dockApps.dataset.sig === sig) return;
     dockApps.dataset.sig = sig;
     dockApps.innerHTML = "";
+    if (apps.length) {
+      const sep = document.createElement("div");
+      sep.className = "dock-sep";
+      dockApps.appendChild(sep);
+    }
     for (const app of apps) {
       const btn = document.createElement("button");
       btn.className = "dock-btn";
@@ -434,14 +503,15 @@
       dockApps.appendChild(btn);
     }
     if (apps.length) {
-      const sep = document.createElement("div");
-      sep.className = "dock-sep";
-      dockApps.appendChild(sep);
+      const sep2 = document.createElement("div");
+      sep2.className = "dock-sep";
+      dockApps.appendChild(sep2);
     }
   }
 
   function renderChrome() {
     window.__STRYX_LANG = state.lang || "fr";
+    window.STRYX_BRAND.applyUiTheme(state.uiTheme || "dark", state.resolvedUiTheme);
     window.STRYX_BRAND.applyAccent(state.accent || "#ffffff");
     if (window.STRYX_SFX) {
       window.STRYX_SFX.configure({
@@ -453,13 +523,39 @@
     document.body.classList.toggle("no-frame", state.edgeFrame === false);
     document.body.classList.toggle("maximized", !!state.maximized);
     document.body.classList.toggle("mode-vertical-tabs", !!state.verticalTabs);
+    document.body.classList.toggle("dock-enabled", !!state.sidebarDockEnabled);
     vrail.classList.toggle("hidden", !state.verticalTabs);
     vrail.classList.toggle("collapsed", !!state.verticalTabsCollapsed);
+
+    // Hide duplicate buttons when Sidebar Dock is ON (zero clutter, single Settings gear!)
+    const dockOn = !!state.sidebarDockEnabled;
+    const bmTop = document.getElementById("bookmarksPanelBtn");
+    const histTop = document.getElementById("historyPanelBtn");
+    const vrailGear = document.getElementById("vrailSettingsBtn");
+    if (bmTop) bmTop.classList.toggle("hidden", dockOn);
+    if (histTop) histTop.classList.toggle("hidden", dockOn);
+    if (vrailGear) vrailGear.classList.toggle("hidden", dockOn);
+
+    // Active profile avatar badge
+    const prof = state.activeProfile;
+    const pDot = document.getElementById("profileAvatarDot");
+    const pSvg = document.getElementById("profileAvatarSvg");
+    if (prof && prof.id && prof.id !== "default") {
+      if (pDot) {
+        pDot.classList.remove("hidden");
+        pDot.textContent = (prof.name || "P").charAt(0).toUpperCase();
+        pDot.style.background = prof.avatar_color || "#7aa2ff";
+      }
+      if (pSvg) pSvg.classList.add("hidden");
+    } else {
+      if (pDot) pDot.classList.add("hidden");
+      if (pSvg) pSvg.classList.remove("hidden");
+    }
 
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.8.0";
+    versionText.textContent = state.version || "0.9.0";
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion
       ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
@@ -480,7 +576,7 @@
     googleBtn.title = state.accountProvider
       ? `Compte ${state.accountProvider === "outlook" ? "Outlook" : "Google"} connecté`
       : "Compte Google / Outlook & Sync";
-    googleBtn.style.color = state.accountProvider ? "#6ee7b7" : "";
+    googleBtn.style.color = state.accountProvider ? "var(--success)" : "";
     document.getElementById("bookmarksPanelBtn").classList.toggle("active", state.panelMode === "bookmarks");
     document.getElementById("historyPanelBtn").classList.toggle("active", state.panelMode === "history");
     document.getElementById("extPanelBtn").classList.toggle("active", state.panelMode === "extensions");
@@ -510,9 +606,10 @@
           } else {
             b.textContent = (ext.name || "E").charAt(0).toUpperCase();
           }
-          b.addEventListener("click", () => {
+          b.addEventListener("click", (e) => {
             sfx("click");
-            send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path || "" });
+            const r = e.currentTarget.getBoundingClientRect();
+            send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path || "", anchorX: r.right });
           });
           extBar.appendChild(b);
         }
@@ -591,7 +688,24 @@
   document.getElementById("vrailSettingsBtn").addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings" }); });
 
   document.getElementById("bmBarAddBtn").addEventListener("click", () => { sfx("click"); send("toggle_bookmark"); });
+  const bmBarMoreBtn = document.getElementById("bmBarMoreBtn");
+  if (bmBarMoreBtn) bmBarMoreBtn.addEventListener("click", (e) => openBubble("bookmarks_overflow", e.currentTarget));
   document.getElementById("bmBarManageBtn").addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings#bookmarks" }); });
+
+  // Vertical Tabs Auto-Retract on hover / leave
+  let vrailLeaveTimer = null;
+  vrail.addEventListener("mouseenter", () => {
+    clearTimeout(vrailLeaveTimer);
+    if (state.verticalTabs && state.verticalTabsAutoRetract) {
+      send("vrail_hover", { hovered: true });
+    }
+  });
+  vrail.addEventListener("mouseleave", () => {
+    clearTimeout(vrailLeaveTimer);
+    if (state.verticalTabs && state.verticalTabsAutoRetract) {
+      vrailLeaveTimer = setTimeout(() => send("vrail_hover", { hovered: false }), 160);
+    }
+  });
 
   document.querySelectorAll(".dock-btn[data-dock-panel]").forEach((btn) => {
     btn.addEventListener("click", (e) => openBubble(btn.dataset.dockPanel, e.currentTarget));

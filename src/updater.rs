@@ -54,6 +54,7 @@ pub struct GhAsset {
 pub fn http_agent() -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     ureq::Agent::config_builder()
         .tls_config(tls)
@@ -259,5 +260,13 @@ mod tests {
     #[test]
     fn http_agent_initializes_with_native_tls() {
         let _agent = http_agent();
+    }
+
+    #[test]
+    fn checks_github_releases_with_platform_certs() {
+        let res = check_latest_release("0.8.0", "stable");
+        if let UpdaterState::Error { message } = &res {
+            panic!("GitHub updater TLS/HTTP failed: {message}");
+        }
     }
 }

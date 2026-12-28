@@ -13,11 +13,15 @@
     } catch (_) {}
   }
 
+  // Close STRYX popup windows on Escape or outside interaction
+  document.addEventListener("pointerdown", () => {
+    send({ type: "close_panel" });
+  }, true);
+
   // === 1. Find in Page (Ctrl+F) ===
   let findBar = null;
   let findCountEl = null;
   let findInput = null;
-  let lastQuery = "";
 
   function ensureFindBar() {
     if (findBar) return findBar;
@@ -27,9 +31,9 @@
       "position:fixed", "top:12px", "right:16px", "z-index:2147483646",
       "display:flex", "align-items:center", "gap:6px",
       "padding:6px 8px 6px 12px", "border-radius:12px",
-      "background:rgba(12,16,24,0.96)", "color:#f1f5f9",
-      "border:1px solid rgba(255,255,255,0.16)",
-      "box-shadow:0 16px 40px rgba(0,0,0,0.65)",
+      "background:rgba(24,25,29,0.97)", "color:#f1f2f5",
+      "border:1px solid rgba(255,255,255,0.14)",
+      "box-shadow:0 14px 36px rgba(0,0,0,0.62)",
       "font-family:'Segoe UI',system-ui,sans-serif", "font-size:13px"
     ].join(";");
 
@@ -39,20 +43,19 @@
     findInput.style.cssText = "width:210px;background:transparent;border:none;outline:none;color:#fff;font-size:13px;";
 
     findCountEl = document.createElement("span");
-    findCountEl.style.cssText = "font-size:11.5px;color:#9aa3b2;min-width:44px;text-align:center;";
+    findCountEl.style.cssText = "font-size:11.5px;color:#9a9ca5;min-width:44px;text-align:center;";
     findCountEl.textContent = "0 / 0";
 
     const mkBtn = (txt, title, fn) => {
       const b = document.createElement("button");
       b.textContent = txt; b.title = title;
-      b.style.cssText = "width:26px;height:26px;border-radius:7px;background:rgba(255,255,255,0.06);border:none;color:#e2e8f0;cursor:pointer;font-size:13px;";
+      b.style.cssText = "width:26px;height:26px;border-radius:7px;background:rgba(255,255,255,0.07);border:none;color:#e4e5ea;cursor:pointer;font-size:13px;";
       b.onclick = fn;
       return b;
     };
 
     const runFind = (backwards) => {
       const q = (findInput.value || "").trim();
-      lastQuery = q;
       if (!q) { findCountEl.textContent = "0 / 0"; return; }
       const bodyText = (document.body && document.body.innerText) || "";
       const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
@@ -99,13 +102,28 @@
     }
   }, true);
 
-  // === 2. Built-in Page Translation (Rust backend avoids CORS/CSP) ===
+  // === 2. Built-in Page Translation (Rust POST backend — honest errors & language persistence) ===
   const originalTexts = new Map();
-  let pendingBatches = new Map();
+  const pendingBatches = new Map();
   let batchSeq = 1;
   let trBar = null;
+  let activeLang = null;
+  let activeRunId = 0;
 
-  function showTranslateBar(lang, statusText) {
+  const LANGS = [
+    ["fr", "Français"],
+    ["en", "English"],
+    ["es", "Español"],
+    ["de", "Deutsch"],
+    ["it", "Italiano"],
+    ["pt", "Português"],
+    ["ja", "日本語"],
+    ["zh-CN", "中文"],
+    ["ru", "Русский"],
+    ["nl", "Nederlands"]
+  ];
+
+  function showTranslateBar(lang, statusText, isError) {
     if (!trBar) {
       trBar = document.createElement("div");
       trBar.id = "stryx-translate-bar";
@@ -113,9 +131,9 @@
         "position:fixed", "top:12px", "right:16px", "z-index:2147483645",
         "display:flex", "align-items:center", "gap:8px",
         "padding:7px 10px 7px 14px", "border-radius:12px",
-        "background:rgba(12,16,24,0.96)", "color:#f1f5f9",
-        "border:1px solid rgba(255,255,255,0.16)",
-        "box-shadow:0 16px 40px rgba(0,0,0,0.65)",
+        "background:rgba(24,25,29,0.97)", "color:#f1f2f5",
+        "border:1px solid rgba(255,255,255,0.14)",
+        "box-shadow:0 14px 36px rgba(0,0,0,0.62)",
         "font-family:'Segoe UI',system-ui,sans-serif", "font-size:12.5px"
       ].join(";");
       (document.body || document.documentElement).appendChild(trBar);
@@ -125,26 +143,42 @@
     const lbl = document.createElement("span");
     lbl.textContent = statusText || `Traduit (${lang.toUpperCase()})`;
     lbl.style.fontWeight = "600";
+    lbl.style.color = isError ? "#fca5a5" : "#f1f2f5";
 
     const sel = document.createElement("select");
-    sel.style.cssText = "background:#0a0e16;color:#fff;border:1px solid rgba(255,255,255,0.14);border-radius:6px;padding:3px 6px;font-size:12px;";
-    for (const [code, name] of [["fr","Français"],["en","English"],["es","Español"],["de","Deutsch"],["it","Italiano"],["pt","Português"],["ja","日本語"],["zh-CN","中文"]]) {
+    sel.style.cssText = "background:#141519;color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:3px 6px;font-size:12px;";
+    for (const [code, name] of LANGS) {
       const o = document.createElement("option");
       o.value = code; o.textContent = name;
       if (code === lang) o.selected = true;
       sel.appendChild(o);
     }
-    sel.onchange = () => { restoreOriginal(); window.__stryxTranslatePage(sel.value); };
+    sel.onchange = () => {
+      const next = sel.value;
+      activeLang = next;
+      // Persist user's chosen translation language across tabs & future clicks!
+      send({ type: "update_settings", patch: { translate_target_lang: next } });
+      window.__stryxTranslatePage(next, true);
+    };
 
     const origBtn = document.createElement("button");
     origBtn.textContent = "Original";
     origBtn.style.cssText = "padding:4px 10px;border-radius:7px;background:rgba(255,255,255,0.09);border:none;color:#fff;cursor:pointer;font-size:12px;";
-    origBtn.onclick = () => { restoreOriginal(); if (trBar) { trBar.remove(); trBar = null; } };
+    origBtn.onclick = () => {
+      activeRunId++;
+      pendingBatches.clear();
+      restoreOriginal();
+      activeLang = null;
+      if (trBar) { trBar.remove(); trBar = null; }
+    };
 
     const closeBtn = document.createElement("button");
     closeBtn.textContent = "×";
-    closeBtn.style.cssText = "width:24px;height:24px;border-radius:6px;background:transparent;border:none;color:#9aa3b2;cursor:pointer;font-size:14px;";
-    closeBtn.onclick = () => { if (trBar) { trBar.remove(); trBar = null; } };
+    closeBtn.title = "Fermer (conserve la traduction)";
+    closeBtn.style.cssText = "width:24px;height:24px;border-radius:6px;background:transparent;border:none;color:#9a9ca5;cursor:pointer;font-size:14px;";
+    closeBtn.onclick = () => {
+      if (trBar) { trBar.remove(); trBar = null; }
+    };
 
     trBar.appendChild(lbl);
     trBar.appendChild(sel);
@@ -160,6 +194,7 @@
   }
 
   function collectTextNodes() {
+    // Include previously translated nodes (we read their saved original text!)
     const out = [];
     if (!document.body) return out;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
@@ -169,61 +204,99 @@
         const tag = p.tagName;
         if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "CODE" || tag === "PRE" || tag === "TEXTAREA" || tag === "INPUT") return NodeFilter.FILTER_REJECT;
         if (p.closest("#stryx-translate-bar, #stryx-find-bar")) return NodeFilter.FILTER_REJECT;
-        const t = (node.nodeValue || "").trim();
-        if (t.length < 3 || /^[\d\s.,:/\-+!?()]+$/.test(t)) return NodeFilter.FILTER_REJECT;
+        const raw = originalTexts.has(node) ? originalTexts.get(node) : node.nodeValue;
+        const t = (raw || "").trim();
+        if (t.length < 2 || /^[\d\s.,:/\-+!?()•·]+$/.test(t)) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
     });
     let n;
-    while ((n = walker.nextNode()) && out.length < 180) {
+    while ((n = walker.nextNode()) && out.length < 260) {
       out.push(n);
     }
     return out;
   }
 
-  window.__stryxTranslatePage = function (targetLang) {
-    const lang = targetLang || "fr";
-    const nodes = collectTextNodes();
-    if (!nodes.length) {
-      showTranslateBar(lang, "Aucun texte à traduire");
+  window.__stryxTranslatePage = function (targetLang, forceRetranslate) {
+    const lang = targetLang || activeLang || "fr";
+    // If already open & user clicked toolbar icon again without specifying a new lang, simply show bar
+    if (!forceRetranslate && trBar && activeLang === lang && originalTexts.size > 0) {
       return;
     }
-    showTranslateBar(lang, "Traduction en cours…");
-    const chunkSize = 25;
-    let remaining = Math.ceil(nodes.length / chunkSize);
-    for (let i = 0; i < nodes.length; i += chunkSize) {
-      const slice = nodes.slice(i, i + chunkSize);
-      const texts = slice.map((node) => {
-        if (!originalTexts.has(node)) originalTexts.set(node, node.nodeValue);
-        return (originalTexts.get(node) || "").trim();
-      });
+    activeLang = lang;
+    const runId = ++activeRunId;
+    pendingBatches.clear();
+
+    const nodes = collectTextNodes();
+    if (!nodes.length) {
+      showTranslateBar(lang, "Aucun texte à traduire", true);
+      return;
+    }
+    showTranslateBar(lang, `Traduction (${lang.toUpperCase()})…`, false);
+
+    // Chunk by node count (16 max) AND character count (1400 max) for fast reliable POST batches
+    const chunks = [];
+    let cur = [];
+    let curLen = 0;
+    for (const node of nodes) {
+      if (!originalTexts.has(node)) originalTexts.set(node, node.nodeValue);
+      const src = (originalTexts.get(node) || "").trim();
+      if (cur.length > 0 && (cur.length >= 16 || curLen + src.length > 1400)) {
+        chunks.push(cur);
+        cur = [];
+        curLen = 0;
+      }
+      cur.push({ node, src });
+      curLen += src.length + 24;
+    }
+    if (cur.length) chunks.push(cur);
+
+    let remaining = chunks.length;
+    let okCount = 0;
+    let errMsg = "";
+    for (const ch of chunks) {
       const bid = batchSeq++;
-      pendingBatches.set(bid, { nodes: slice, lang, onDone: () => {
-        remaining--;
-        if (remaining <= 0) showTranslateBar(lang, `Traduit en ${lang.toUpperCase()}`);
-      }});
+      pendingBatches.set(bid, {
+        runId,
+        nodes: ch.map((c) => c.node),
+        lang,
+        onDone: (ok, err) => {
+          if (runId !== activeRunId) return;
+          if (ok) okCount++;
+          else if (err && !errMsg) errMsg = err;
+          remaining--;
+          if (remaining <= 0) {
+            if (okCount === 0) {
+              showTranslateBar(lang, errMsg || "Traduction indisponible", true);
+            } else {
+              showTranslateBar(lang, `Traduit en ${lang.toUpperCase()}`, false);
+            }
+          }
+        }
+      });
       send({
         type: "translate_page_batch",
         tabId: window.__STRYX_TAB_ID || 0,
         targetLang: lang,
         batchId: bid,
-        texts
+        texts: ch.map((c) => c.src)
       });
     }
   };
 
-  window.__stryxApplyTranslation = function (batchId, translatedList) {
+  window.__stryxApplyTranslation = function (batchId, ok, translatedList, err) {
     const entry = pendingBatches.get(batchId);
     if (!entry) return;
     pendingBatches.delete(batchId);
-    if (Array.isArray(translatedList)) {
+    if (entry.runId !== activeRunId) return;
+    if (ok && Array.isArray(translatedList)) {
       entry.nodes.forEach((node, idx) => {
         if (node && node.parentNode && typeof translatedList[idx] === "string" && translatedList[idx].trim()) {
           node.nodeValue = translatedList[idx];
         }
       });
     }
-    entry.onDone();
+    entry.onDone(!!ok, err || "");
   };
 
   // === 3. Picture-in-Picture 1-click ===
@@ -239,4 +312,3 @@
     } catch (_) {}
   };
 })();
-

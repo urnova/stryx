@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nouvel onglet</title>
-  <style>html,body{margin:0;background:#000000!important;color:#f3f5f8;}</style>
+  <script>(function () { try { var t = localStorage.getItem("stryx_ui_theme") || "dark"; document.documentElement.dataset.uiTheme = t; } catch (e) { } })();</script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="/newtab.css">
 </head>
+
 <body class="theme-anime-selene">
   <!-- Strict 3-layer depth stack:
        1. skyCanvas  (z=1): pure black + stars + shooting stars + radial halo BEHIND character + 60fps cosmos
@@ -35,38 +37,38 @@
     <form class="search-bar" id="searchForm">
       <div class="engine-wrap">
         <button type="button" class="engine-btn" id="engineBtn" title="Changer de moteur">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
         </button>
         <div class="engine-menu hidden" id="engineMenu"></div>
       </div>
       <span class="search-sep"></span>
-      <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="Rechercher ou saisir une adresse">
-      <button type="button" class="search-mic" id="voiceBtn" title="Recherche vocale">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+      <input id="searchInput" type="text" autocomplete="off" spellcheck="false"
+        placeholder="Rechercher ou saisir une adresse">
+      <button type="button" class="search-mic" id="voiceBtn" title="Recherche vocale" aria-pressed="false">
+        <svg class="mic-icon" id="voiceMicIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="3" width="6" height="12" rx="3" />
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
+        </svg>
+        <span class="mic-live-bars hidden" id="voiceLiveBars" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </span>
       </button>
+      <div class="voice-inline-tip hidden" id="voiceInlineTip"></div>
       <button type="submit" class="search-submit" aria-label="Rechercher">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
       </button>
     </form>
-
-    <!-- Animated Voice Search Overlay -->
-    <div class="voice-overlay hidden" id="voiceOverlay">
-      <div class="voice-orb-wrap">
-        <div class="voice-ring r1"></div>
-        <div class="voice-ring r2"></div>
-        <div class="voice-orb">
-          <div class="voice-bars" id="voiceBars">
-            <span></span><span></span><span></span><span></span><span></span>
-          </div>
-        </div>
-      </div>
-      <div class="voice-status" id="voiceStatus">Parlez maintenant…</div>
-      <div class="voice-transcript" id="voiceTranscript"></div>
-      <div class="voice-actions">
-        <button type="button" class="btn" id="voiceCancelBtn">Annuler</button>
-      </div>
-    </div>
 
     <section class="shortcuts" id="shortcutsGrid"></section>
 
@@ -80,19 +82,33 @@
         </div>
         <div class="md-sub" id="mdArtist">STRYX</div>
       </div>
+      <div class="md-src-switch hidden" id="mdSrcSwitch">
+        <button type="button" class="md-src-btn" id="mdSrcPrev" title="Source précédente">‹</button>
+        <span class="md-src-count" id="mdSrcCount">1/2</span>
+        <button type="button" class="md-src-btn" id="mdSrcNext" title="Source suivante">›</button>
+      </div>
       <div class="md-eq" aria-hidden="true">
         <span></span><span></span><span></span><span></span>
       </div>
       <div class="md-ctrls">
         <button type="button" class="md-btn" id="mdPrev" title="Précédent">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+          </svg>
         </button>
         <button type="button" class="md-btn md-play" id="mdPlay" title="Lecture / Pause">
-          <svg id="mdIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-          <svg id="mdIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
+          <svg id="mdIconPause" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="5" width="4" height="14" rx="1" />
+            <rect x="14" y="5" width="4" height="14" rx="1" />
+          </svg>
+          <svg id="mdIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 5v14l11-7-11-7Z" />
+          </svg>
         </button>
         <button type="button" class="md-btn" id="mdNext" title="Suivant">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" />
+          </svg>
         </button>
       </div>
       <input type="range" class="md-vol" id="mdVol" min="0" max="100" value="100" title="Volume de l'onglet">
@@ -102,28 +118,53 @@
   <!-- Bottom Controls -->
   <div class="bottom-left-controls">
     <button class="anim-toggle" id="animToggle" title="Mettre en pause les animations">
-      <svg id="animIconPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-      <svg id="animIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7-11-7Z"/></svg>
+      <svg id="animIconPause" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="6" y="5" width="4" height="14" rx="1" />
+        <rect x="14" y="5" width="4" height="14" rx="1" />
+      </svg>
+      <svg id="animIconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M7 5v14l11-7-11-7Z" />
+      </svg>
     </button>
     <button class="anim-toggle" id="soundToggle" title="Ambiance sonore (désactivée par défaut)">
-      <svg id="soundIconOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6"/></svg>
-      <svg id="soundIconOn" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+      <svg id="soundIconOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+        stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+        <path d="m22 9-6 6M16 9l6 6" />
+      </svg>
+      <svg id="soundIconOn" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+        stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+        <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
+      </svg>
     </button>
   </div>
 
   <footer class="bottom-bar">
     <span class="credit" id="brandCredit">
       <span id="brandCreditText">Fait par</span>
-      <img src="/assets/astral-logo.svg" alt="Astral" class="astral-logo-white">
+      <img src="/assets/astral-logo.svg" alt="Astral" class="astral-logo-themed"
+        style="height:15px;width:auto;display:block;">
     </span>
     <button class="round-btn" id="openBookmarksBtn" title="Favoris">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z"/><path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z" />
+        <path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z" />
+      </svg>
     </button>
     <button class="round-btn" id="cycleThemeBtn" title="Changer de thème">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z" />
+      </svg>
     </button>
     <button class="customize-pill" id="customizeBtn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+        <circle cx="16" cy="7" r="2" />
+        <circle cx="10" cy="17" r="2" />
+      </svg>
       <span id="customizeLabel">Personnaliser</span>
     </button>
   </footer>
@@ -171,12 +212,17 @@
           <span>Couleur d'accent</span>
           <div class="wiz-swatches" id="wizSwatches"></div>
         </div>
+        <div class="wiz-accent-row">
+          <span>Couleur du navigateur</span>
+          <div class="wiz-swatches" id="wizUiThemes"></div>
+        </div>
       </div>
 
       <!-- Step 2: Audio, Media & Interface (OFF by default for sounds) -->
       <div class="wizard-step" data-step="1">
         <h2>Son, Média &amp; Disposition</h2>
-        <p class="wiz-sub">Ambiance et bruitages sont désactivés par défaut. L'ambiance se coupe automatiquement quand une musique joue.</p>
+        <p class="wiz-sub">Ambiance et bruitages sont désactivés par défaut. L'ambiance se coupe automatiquement quand
+          une musique joue.</p>
         <div class="wiz-toggle-card">
           <div>
             <strong>Activer le son d'arrière-plan</strong>
@@ -213,11 +259,13 @@
           </select>
         </div>
         <div class="wiz-toggle-card">
-          <div><strong>Mini-lecteur sur l'accueil</strong><small>Contrôle audio-réactif sous les raccourcis</small></div>
+          <div><strong>Mini-lecteur sur l'accueil</strong><small>Contrôle audio-réactif sous les raccourcis</small>
+          </div>
           <button type="button" class="wiz-toggle on" id="wizMediaHome"></button>
         </div>
         <div class="wiz-toggle-card">
-          <div><strong>Bulle flottante quand réduit</strong><small>Affiche la musique en bas à droite sur le bureau</small></div>
+          <div><strong>Bulle flottante quand réduit</strong><small>Affiche la musique en bas à droite sur le
+              bureau</small></div>
           <button type="button" class="wiz-toggle on" id="wizMediaBubble"></button>
         </div>
       </div>
@@ -246,7 +294,8 @@
           <button type="button" class="wiz-toggle on" id="wizAdblock"></button>
         </div>
         <div class="wiz-toggle-card">
-          <div><strong>Canal Bêta (pré-releases)</strong><small>Désactivé par défaut — canal Stable recommandé</small></div>
+          <div><strong>Canal Bêta (pré-releases)</strong><small>Désactivé par défaut — canal Stable recommandé</small>
+          </div>
           <button type="button" class="wiz-toggle" id="wizBeta"></button>
         </div>
       </div>
@@ -267,4 +316,5 @@
   <script src="/shared/ui_sfx.js"></script>
   <script src="/newtab.js"></script>
 </body>
+
 </html>

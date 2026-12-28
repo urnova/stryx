@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>STRYX Chrome</title>
-  <style>html,body{margin:0;background:#07090d!important;color:#f3f5f8;}</style>
+  <script>(function(){try{var t=localStorage.getItem("stryx_ui_theme")||"dark";document.documentElement.dataset.uiTheme=t;var a=localStorage.getItem("stryx_ui_accent");if(a){var c=a.replace("#","");if(c.length===6){var e=(t==="light"&&a.toLowerCase()==="#ffffff")?"#141519":a;var ec=e.replace("#","");document.documentElement.style.setProperty("--accent",e);document.documentElement.style.setProperty("--accent-rgb",(parseInt(ec.slice(0,2),16)||20)+", "+(parseInt(ec.slice(2,4),16)||21)+", "+(parseInt(ec.slice(4,6),16)||25));}}}catch(e){}})();</script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="/chrome.css">
 </head>
@@ -49,7 +49,7 @@
     <div class="tabbar-actions">
       <button class="version-pill" id="versionPill" title="Mises à jour">
         <span class="sparkle">✦</span>
-        <span id="versionText">0.8.0</span>
+        <span id="versionText">0.9.0</span>
         <span class="update-dot" id="updateDot"></span>
       </button>
       <button class="icon-btn" id="cmdBtn" title="Commande rapide (Ctrl+K)">
@@ -135,8 +135,9 @@
       <button class="icon-btn" id="historyPanelBtn" title="Historique (Ctrl+H)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg>
       </button>
-      <button class="icon-btn" id="googleBtn" title="Compte Google &amp; Services">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+      <button class="icon-btn" id="googleBtn" title="Profils, Compte &amp; Sync">
+        <span class="profile-avatar-dot hidden" id="profileAvatarDot"></span>
+        <svg id="profileAvatarSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
       </button>
       <button class="icon-btn" id="menuBtn" title="Menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -155,9 +156,10 @@
     </div>
   </div>
 
-  <!-- Optional Bookmarks Bar (28px, configurable: never / newtab / always, icons-only) -->
+  <!-- Optional Bookmarks Bar (28px, configurable: never / newtab / always, icons-only, folders & overflow ») -->
   <div class="bookmarks-bar hidden" id="bookmarksBar">
     <div class="bookmarks-scroll" id="bookmarksScroll"></div>
+    <button class="bm-bar-more hidden" id="bmBarMoreBtn" title="Tous les favoris">»</button>
     <button class="bm-bar-add" id="bmBarAddBtn" title="Ajouter la page actuelle aux favoris (Ctrl+D)">+</button>
     <button class="bm-bar-manage" id="bmBarManageBtn" title="Gérer les favoris">Gérer</button>
   </div>
@@ -196,9 +198,8 @@
       <div class="viewport-slot secondary hidden" id="splitSlot"></div>
     </div>
 
-    <!-- Optional Edge-style Sidebar Dock (42px, right or left) -->
+    <!-- Optional Edge-style Sidebar Dock (42px, right or left — tools at TOP, WebApps at BOTTOM, zero duplicate settings!) -->
     <aside class="sidebar-dock hidden" id="sidebarDock">
-      <div class="dock-apps" id="dockApps"></div>
       <button class="dock-btn" data-dock-panel="bookmarks" title="Favoris">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1Z"/></svg>
       </button>
@@ -222,6 +223,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="14" r="3.5"/></svg>
       </button>
       <div class="dock-spacer"></div>
+      <div class="dock-apps" id="dockApps"></div>
       <button class="dock-btn" id="dockSettingsBtn" title="Paramètres">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>
       </button>

@@ -2,6 +2,7 @@
 
 use serde_json::{json, Value};
 use std::fs;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -15,6 +16,7 @@ use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
 use wry::WebViewBuilder;
 
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const STRYX_EXE: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/stryx.exe"));
 const UNINSTALL_EXE: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/stryx-uninstall.exe"));
 const INSTALLER_HTML: &str = include_str!("../../ui/installer.html");
@@ -24,7 +26,7 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 enum SetupEvent {
     Ipc(String),
     Progress(u8, String),
-    Done(bool),
+    Done { auto_launched: bool, taskbar_note: String },
     Error(String),
 }
 
@@ -35,14 +37,16 @@ fn install_dir() -> Option<PathBuf> {
 fn perform_install(
     desktop: bool,
     startmenu: bool,
+    taskbar: bool,
     register: bool,
     launch: bool,
     progress: impl Fn(u8, &str),
-) -> Result<PathBuf, String> {
+) -> Result<(PathBuf, String), String> {
     let dir = install_dir().ok_or("LOCALAPPDATA introuvable.")?;
     progress(12, "Arrêt des instances STRYX en cours…");
     let _ = std::process::Command::new("taskkill")
         .args(["/F", "/IM", "stryx.exe"])
+        .creation_flags(CREATE_NO_WINDOW)
         .status();
     std::thread::sleep(std::time::Duration::from_millis(250));
 
@@ -53,30 +57,40 @@ fn perform_install(
     progress(42, "Extraction de STRYX Browser…");
     fs::write(&exe_path, STRYX_EXE).map_err(|e| format!("Écriture stryx.exe impossible : {e}"))?;
 
-    progress(68, "Installation du désinstallateur…");
+    progress(66, "Installation du désinstallateur…");
     let _ = fs::write(&uninstall_path, UNINSTALL_EXE);
 
     if register {
-        progress(82, "Enregistrement Windows (stryx:// & Programmes)…");
+        progress(78, "Enregistrement Windows (stryx:// & Programmes)…");
         register_windows_integration(&exe_path, &uninstall_path, &dir);
     }
 
-    if desktop || startmenu {
-        progress(92, "Création des raccourcis…");
-        create_shortcuts(&exe_path, desktop, startmenu);
+    if desktop || startmenu || taskbar {
+        progress(88, "Création des raccourcis…");
+        create_shortcuts(&exe_path, desktop, startmenu || taskbar);
+    }
+
+    let mut taskbar_note = String::new();
+    if taskbar {
+        progress(94, "Épinglage à la barre des tâches…");
+        if try_pin_to_taskbar(&exe_path) {
+            taskbar_note = "STRYX a été ajouté à la barre des tâches.".into();
+        } else {
+            taskbar_note = "Raccourci ajouté au Menu Démarrer (sous Windows 11, faites clic droit sur STRYX → Épingler à la barre des tâches si non épinglé automatiquement).".into();
+        }
     }
 
     progress(100, "Installation terminée !");
     if launch {
         let _ = std::process::Command::new(&exe_path).spawn();
     }
-    Ok(exe_path)
+    Ok((exe_path, taskbar_note))
 }
 
 fn main() {
     let silent = std::env::args().any(|a| a == "--silent" || a == "/S");
     if silent {
-        let _ = perform_install(true, true, true, true, |_, _| {});
+        let _ = perform_install(true, true, false, true, true, |_, _| {});
         return;
     }
 
@@ -87,7 +101,7 @@ fn main() {
         .with_title("Installer STRYX")
         .with_decorations(false)
         .with_resizable(false)
-        .with_inner_size(LogicalSize::new(560.0, 470.0))
+        .with_inner_size(LogicalSize::new(560.0, 512.0))
         .build(&event_loop)
         .expect("Failed to create installer window");
 
@@ -108,7 +122,7 @@ fn main() {
     let ipc_proxy = proxy.clone();
     let webview = WebViewBuilder::new()
         .with_html(INSTALLER_HTML)
-        .with_background_color((6, 9, 15, 255))
+        .with_background_color((17, 18, 21, 255))
         .with_ipc_handler(move |req| {
             let _ = ipc_proxy.send_event(SetupEvent::Ipc(req.body().to_string()));
         })
@@ -128,10 +142,11 @@ fn main() {
                     let msg_js = serde_json::to_string(&msg).unwrap_or_else(|_| "\"\"".into());
                     let _ = webview.evaluate_script(&format!("window.__setProgress({pct}, {msg_js});"));
                 }
-                SetupEvent::Done(auto_launched) => {
+                SetupEvent::Done { auto_launched, taskbar_note } => {
                     installed_exe = install_dir().map(|d| d.join("stryx.exe"));
-                    let _ = webview.evaluate_script(&format!("window.__setDone({auto_launched});"));
-                    if auto_launched {
+                    let note_js = serde_json::to_string(&taskbar_note).unwrap_or_else(|_| "\"\"".into());
+                    let _ = webview.evaluate_script(&format!("window.__setDone({auto_launched}, {note_js});"));
+                    if auto_launched && taskbar_note.is_empty() {
                         *control_flow = ControlFlow::Exit;
                     }
                 }
@@ -161,17 +176,18 @@ fn main() {
                         Some("install") => {
                             let desktop = val.get("desktop").and_then(|v| v.as_bool()).unwrap_or(true);
                             let startmenu = val.get("startmenu").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let taskbar = val.get("taskbar").and_then(|v| v.as_bool()).unwrap_or(true);
                             let register = val.get("register").and_then(|v| v.as_bool()).unwrap_or(true);
                             let launch = val.get("launch").and_then(|v| v.as_bool()).unwrap_or(true);
                             let p = proxy.clone();
                             std::thread::spawn(move || {
-                                let res = perform_install(desktop, startmenu, register, launch, |pct, msg| {
+                                let res = perform_install(desktop, startmenu, taskbar, register, launch, |pct, msg| {
                                     let _ = p.send_event(SetupEvent::Progress(pct, msg.to_string()));
                                 });
                                 match res {
-                                    Ok(_) => {
-                                        std::thread::sleep(std::time::Duration::from_millis(350));
-                                        let _ = p.send_event(SetupEvent::Done(launch));
+                                    Ok((_, note)) => {
+                                        std::thread::sleep(std::time::Duration::from_millis(300));
+                                        let _ = p.send_event(SetupEvent::Done { auto_launched: launch, taskbar_note: note });
                                     }
                                     Err(err) => {
                                         let _ = p.send_event(SetupEvent::Error(err));
@@ -263,7 +279,7 @@ fn register_windows_integration(exe_path: &Path, uninstall_path: &Path, install_
         let _ = uninst.set_value("DisplayName", &"STRYX Browser");
         let _ = uninst.set_value("DisplayVersion", &APP_VERSION);
         let _ = uninst.set_value("Publisher", &"Astral");
-        let _ = uninst.set_value("URLInfoAbout", &"https://www.astraltechnologie.fr");
+        let _ = uninst.set_value("URLInfoAbout", &"https://stryx.astraltechnologie.fr");
         let _ = uninst.set_value("DisplayIcon", &format!("{exe_str},0"));
         let _ = uninst.set_value("InstallLocation", &install_dir.to_string_lossy().to_string());
         let _ = uninst.set_value("UninstallString", &format!("\"{}\"", uninstall_path.to_string_lossy()));
@@ -292,5 +308,38 @@ fn create_shortcuts(exe_path: &Path, desktop: bool, startmenu: bool) {
     );
     let _ = std::process::Command::new("powershell")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
         .status();
+}
+
+/// Best-effort silent taskbar pinning. Note: modern Windows 10/11 blocks third-party silent
+/// pinning in many builds; returns true ONLY if the pinned shortcut actually exists afterwards.
+fn try_pin_to_taskbar(_exe_path: &Path) -> bool {
+    let script = r#"
+$pinnedDir = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
+$targetLnk = Join-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs') 'STRYX.lnk'
+if (Test-Path (Join-Path $pinnedDir 'STRYX.lnk')) { Write-Output 'PINNED'; exit 0 }
+try {
+  $shell = New-Object -ComObject Shell.Application
+  $folder = $shell.NameSpace((Split-Path $targetLnk))
+  $item = $folder.ParseName((Split-Path $targetLnk -Leaf))
+  foreach ($verb in $item.Verbs()) {
+    $n = ($verb.Name -replace '&','').ToLowerInvariant()
+    if ($n -like '*pin to taskbar*' -or $n -like '*épingler à la barre des tâches*' -or $n -like '*epingler a la barre des taches*') {
+      $verb.DoIt()
+      Start-Sleep -Milliseconds 400
+      break
+    }
+  }
+} catch {}
+if (Test-Path (Join-Path $pinnedDir 'STRYX.lnk')) { Write-Output 'PINNED' } else { Write-Output 'BLOCKED' }
+"#;
+    let Ok(out) = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return false;
+    };
+    String::from_utf8_lossy(&out.stdout).contains("PINNED")
 }

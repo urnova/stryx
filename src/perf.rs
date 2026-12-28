@@ -43,7 +43,7 @@ struct CpuSample {
 
 pub struct PerfMonitor {
     start_instant: Instant,
-    startup_secs: f32,
+    startup_secs: Mutex<f32>,
     prev_cpu: Mutex<HashMap<u32, CpuSample>>,
     num_cpus: f32,
 }
@@ -56,15 +56,17 @@ impl PerfMonitor {
             .max(1.0);
         Self {
             start_instant,
-            startup_secs: 0.0,
+            startup_secs: Mutex::new(0.0),
             prev_cpu: Mutex::new(HashMap::new()),
             num_cpus,
         }
     }
 
-    pub fn mark_started(&mut self) {
-        if self.startup_secs <= 0.0 {
-            self.startup_secs = self.start_instant.elapsed().as_secs_f32().max(0.05);
+    pub fn mark_started(&self) {
+        if let Ok(mut s) = self.startup_secs.lock() {
+            if *s <= 0.0 {
+                *s = self.start_instant.elapsed().as_secs_f32().max(0.05);
+            }
         }
     }
 
@@ -209,7 +211,7 @@ impl PerfMonitor {
             engine_count,
             site_count,
             total_procs,
-            startup_secs: self.startup_secs,
+            startup_secs: self.startup_secs.lock().map(|s| *s).unwrap_or(0.0),
             processes: procs,
         }
     }

@@ -1,21 +1,44 @@
 :root {
   --bg-void: #000000;
-  --bg-base: #07090d;
-  --bg-chrome: #0a0d14;
-  --bg-surface: #0f131b;
-  --bg-card: #111620;
-  --bg-card-hover: #161d2b;
-  --bg-input: #0b0f16;
+  --bg-base: #111215;
+  --bg-tabbar: #0d0e11;
+  --bg-chrome: #141519;
+  --bg-rail: #0f1014;
+  --bg-surface: #18191d;
+  --bg-card: #18191d;
+  --bg-card-hover: #202227;
+  --bg-input: #121317;
+  --bg-omni: #1c1d22;
+  --bg-omni-focus: #202228;
+  --tab-active-bg: #1d1e24;
+  --tab-hover-bg: rgba(255, 255, 255, 0.06);
+  --hover-bg: rgba(255, 255, 255, 0.06);
+  --hover-bg-strong: rgba(255, 255, 255, 0.11);
+  --subtle-bg: rgba(255, 255, 255, 0.035);
+  --glass-bg: rgba(20, 21, 25, 0.88);
+  --glass-bg-focus: rgba(24, 25, 29, 0.96);
+  --overlay-bg: rgba(11, 12, 15, 0.84);
+  --slot-bg: #0b0c0e;
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
-  --text: #f3f5f8;
-  --text-soft: #9aa3b2;
-  --text-muted: #646e80;
+  --text: #f2f3f5;
+  --text-strong: #ffffff;
+  --text-soft: #a0a3ad;
+  --text-muted: #767a86;
+  --toggle-off: #2b2d34;
+  --toggle-knob: #e2e8f0;
+  --splash-bg: #111215;
+  --splash-fg: #ffffff;
+  --logo-filter: brightness(0) invert(1);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.13);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+  --shadow-pop: 0 22px 52px rgba(0, 0, 0, 0.72);
   --accent: #ffffff;
   --accent-rgb: 255, 255, 255;
-  --accent-ink: #07090d;
+  --accent-ink: #0f1013;
   --danger: #f87171;
   --success: #6ee7b7;
+  --fade-rgb: 17, 18, 21;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-display: "Segoe UI Variable Display", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
@@ -24,6 +47,164 @@
   --radius-lg: 16px;
   --radius-pill: 999px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-ui-theme="obsidian"] {
+  --bg-void: #000000;
+  --bg-base: #060608;
+  --bg-tabbar: #040405;
+  --bg-chrome: #0a0a0c;
+  --bg-rail: #070709;
+  --bg-surface: #0f1013;
+  --bg-card: #111215;
+  --bg-card-hover: #18191e;
+  --bg-input: #08090b;
+  --bg-omni: #131418;
+  --bg-omni-focus: #18191e;
+  --tab-active-bg: #16171b;
+  --glass-bg: rgba(10, 10, 12, 0.88);
+  --glass-bg-focus: rgba(15, 16, 19, 0.96);
+  --overlay-bg: rgba(4, 4, 6, 0.86);
+  --slot-bg: #040406;
+  --splash-bg: #050506;
+  --splash-fg: #ffffff;
+  --fade-rgb: 6, 6, 8;
+}
+
+[data-ui-theme="light"] {
+  --bg-void: #f2f3f5;
+  --bg-base: #f2f3f5;
+  --bg-tabbar: #e3e5ea;
+  --bg-chrome: #eef0f4;
+  --bg-rail: #e7e9ee;
+  --bg-surface: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f5f6f9;
+  --bg-input: #edf0f4;
+  --bg-omni: #e2e4ea;
+  --bg-omni-focus: #ffffff;
+  --tab-active-bg: #ffffff;
+  --tab-hover-bg: rgba(0, 0, 0, 0.055);
+  --hover-bg: rgba(0, 0, 0, 0.05);
+  --hover-bg-strong: rgba(0, 0, 0, 0.09);
+  --subtle-bg: rgba(0, 0, 0, 0.032);
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-bg-focus: rgba(255, 255, 255, 0.98);
+  --overlay-bg: rgba(242, 243, 245, 0.88);
+  --slot-bg: #ffffff;
+  --border: rgba(0, 0, 0, 0.09);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --text: #141519;
+  --text-strong: #0c0d10;
+  --text-soft: #4e525c;
+  --text-muted: #6c717d;
+  --toggle-off: #cfd2da;
+  --toggle-knob: #ffffff;
+  --splash-bg: #f2f3f5;
+  --splash-fg: #141519;
+  --logo-filter: brightness(0);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.30);
+  --shadow-pop: 0 18px 44px rgba(15, 23, 42, 0.18);
+  --danger: #dc2626;
+  --success: #059669;
+  --fade-rgb: 242, 243, 245;
+}
+
+[data-ui-theme="rose"] {
+  --bg-void: #120b0f;
+  --bg-base: #1b1117;
+  --bg-tabbar: #140c11;
+  --bg-chrome: #21151d;
+  --bg-rail: #170e14;
+  --bg-surface: #261821;
+  --bg-card: #261821;
+  --bg-card-hover: #301f29;
+  --bg-input: #170e14;
+  --bg-omni: #2d1c26;
+  --bg-omni-focus: #34212c;
+  --tab-active-bg: #32202b;
+  --glass-bg: rgba(33, 21, 29, 0.88);
+  --glass-bg-focus: rgba(42, 27, 37, 0.96);
+  --overlay-bg: rgba(20, 12, 17, 0.86);
+  --slot-bg: #150d12;
+  --border: rgba(255, 196, 224, 0.10);
+  --border-strong: rgba(255, 196, 224, 0.18);
+  --splash-bg: #1f131b;
+  --splash-fg: #ffeaf3;
+  --fade-rgb: 27, 17, 23;
+}
+
+[data-ui-theme="ocean"] {
+  --bg-void: #080d14;
+  --bg-base: #0f161f;
+  --bg-tabbar: #0b1118;
+  --bg-chrome: #131c27;
+  --bg-rail: #0d141d;
+  --bg-surface: #17212e;
+  --bg-card: #17212e;
+  --bg-card-hover: #1e2b3b;
+  --bg-input: #0c121a;
+  --bg-omni: #1c2736;
+  --bg-omni-focus: #223043;
+  --tab-active-bg: #1f2d3e;
+  --glass-bg: rgba(19, 28, 39, 0.88);
+  --glass-bg-focus: rgba(23, 33, 46, 0.96);
+  --overlay-bg: rgba(11, 17, 24, 0.86);
+  --slot-bg: #0b1017;
+  --border: rgba(152, 200, 255, 0.10);
+  --border-strong: rgba(152, 200, 255, 0.18);
+  --splash-bg: #101822;
+  --splash-fg: #eaf3ff;
+  --fade-rgb: 15, 22, 31;
+}
+
+[data-ui-theme="forest"] {
+  --bg-void: #09100c;
+  --bg-base: #0f1713;
+  --bg-tabbar: #0b120e;
+  --bg-chrome: #131e18;
+  --bg-rail: #0d1511;
+  --bg-surface: #17241d;
+  --bg-card: #17241d;
+  --bg-card-hover: #1e2f26;
+  --bg-input: #0c1410;
+  --bg-omni: #1c2b23;
+  --bg-omni-focus: #22342a;
+  --tab-active-bg: #203128;
+  --glass-bg: rgba(19, 30, 24, 0.88);
+  --glass-bg-focus: rgba(23, 36, 29, 0.96);
+  --overlay-bg: rgba(11, 18, 14, 0.86);
+  --slot-bg: #0b120e;
+  --border: rgba(162, 238, 198, 0.10);
+  --border-strong: rgba(162, 238, 198, 0.18);
+  --splash-bg: #101a15;
+  --splash-fg: #e7faef;
+  --fade-rgb: 15, 23, 19;
+}
+
+[data-ui-theme="violet"] {
+  --bg-void: #0c0913;
+  --bg-base: #15101f;
+  --bg-tabbar: #100c18;
+  --bg-chrome: #1b1428;
+  --bg-rail: #120e1b;
+  --bg-surface: #211931;
+  --bg-card: #211931;
+  --bg-card-hover: #2a203e;
+  --bg-input: #110d19;
+  --bg-omni: #271e39;
+  --bg-omni-focus: #2f2444;
+  --tab-active-bg: #2b2140;
+  --glass-bg: rgba(27, 20, 40, 0.88);
+  --glass-bg-focus: rgba(33, 25, 49, 0.96);
+  --overlay-bg: rgba(16, 12, 24, 0.86);
+  --slot-bg: #0f0b17;
+  --border: rgba(206, 180, 255, 0.11);
+  --border-strong: rgba(206, 180, 255, 0.19);
+  --splash-bg: #181224;
+  --splash-fg: #f3ecff;
+  --fade-rgb: 21, 16, 31;
 }
 
 * {
@@ -74,11 +255,11 @@ select:focus-visible {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--scrollbar-thumb);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* Toggle Switch */
@@ -89,8 +270,8 @@ select:focus-visible {
   width: 40px;
   height: 22px;
   border-radius: 999px;
-  background: #232a36;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--toggle-off);
+  border: 1px solid var(--border);
   transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
   flex-shrink: 0;
   cursor: pointer;
@@ -103,7 +284,8 @@ select:focus-visible {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #e2e8f0;
+  background: var(--toggle-knob);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
   transition: transform 0.2s var(--ease), background 0.2s var(--ease);
 }
 
@@ -128,7 +310,7 @@ select:focus-visible {
   padding: 0 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--subtle-bg);
   color: var(--text);
   font-weight: 500;
   font-size: 13px;
@@ -137,8 +319,8 @@ select:focus-visible {
 }
 
 .btn:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--hover-bg-strong);
+  border-color: var(--border-strong);
 }
 
 .btn:active {
@@ -168,7 +350,7 @@ select:focus-visible {
 
 .select {
   appearance: none;
-  background: #141a24;
+  background: var(--bg-omni);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text);
@@ -176,13 +358,17 @@ select:focus-visible {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239aa3b2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23858a96' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
   min-width: 140px;
 }
 
 .select:hover {
-  border-color: rgba(255, 255, 255, 0.26);
+  border-color: rgba(var(--accent-rgb), 0.45);
 }
 
+.astral-logo-themed {
+  filter: var(--logo-filter);
+  opacity: 0.88;
+}

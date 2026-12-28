@@ -535,18 +535,52 @@
       const hx = this.w * 0.27 + this.mouse.x * 10;
       const hy = this.h * 0.44 + this.mouse.y * 6;
       const hr = Math.min(this.w, this.h) * (this.compact ? 0.52 : 0.48);
+      const beat = this.audioPlaying
+        ? (0.5 + 0.5 * Math.sin(this.time * 5.2)) * 0.65 + (0.5 + 0.5 * Math.sin(this.time * 11.4)) * 0.35
+        : 0;
       const pulse = this.audioPlaying
-        ? (0.94 + 0.14 * Math.sin(this.time * 4.2) + 0.08 * Math.sin(this.time * 7.8))
+        ? (0.95 + beat * 0.36)
         : (0.90 + 0.10 * Math.sin(this.time * 1.15));
-      const halo = ctx.createRadialGradient(hx, hy, hr * 0.08, hx, hy, hr);
-      const peakA = this.audioPlaying ? 0.30 : 0.24;
-      halo.addColorStop(0, `rgba(${ar},${ag},${ab},${(peakA * pulse).toFixed(3)})`);
-      halo.addColorStop(0.45, `rgba(${ar},${ag},${ab},${(0.09 * pulse).toFixed(3)})`);
+      const radiusNow = hr * (this.audioPlaying ? (1.0 + beat * 0.16) : 1.0);
+      const halo = ctx.createRadialGradient(hx, hy, radiusNow * 0.08, hx, hy, radiusNow);
+      const peakA = this.audioPlaying ? (0.34 + beat * 0.18) : 0.24;
+      halo.addColorStop(0, `rgba(${ar},${ag},${ab},${Math.min(0.62, peakA * pulse).toFixed(3)})`);
+      halo.addColorStop(0.45, `rgba(${ar},${ag},${ab},${(0.11 * pulse).toFixed(3)})`);
       halo.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+      ctx.arc(hx, hy, radiusNow, 0, Math.PI * 2);
       ctx.fill();
+
+      // Subtle living audio-reactive halo ring & spectrum ticks behind character/cosmos
+      if (this.audioPlaying && !this.compact) {
+        const ringR = Math.min(this.w, this.h) * (0.29 + beat * 0.032);
+        ctx.save();
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${(0.14 + beat * 0.16).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const bars = 40;
+        for (let i = 0; i < bars; i++) {
+          const ang = (i / bars) * Math.PI * 2 + this.time * 0.18;
+          const wave = Math.abs(Math.sin(this.time * 4.5 + i * 0.55)) * 0.7 + Math.abs(Math.cos(this.time * 8.1 + i * 0.9)) * 0.3;
+          const len = 5 + wave * 18 * (0.65 + beat * 0.55);
+          const x1 = hx + Math.cos(ang) * (ringR + 4);
+          const y1 = hy + Math.sin(ang) * (ringR + 4);
+          const x2 = hx + Math.cos(ang) * (ringR + 4 + len);
+          const y2 = hy + Math.sin(ang) * (ringR + 4 + len);
+          ctx.strokeStyle = `rgba(${ar},${ag},${ab},${(0.12 + wave * 0.30).toFixed(3)})`;
+          ctx.lineWidth = 1.8;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     renderCharacterGL() {
@@ -627,19 +661,26 @@
 
     renderSkyBehind(ctx) {
       const [ar, ag, ab] = this.accentRgb;
+      const isLight = document.documentElement.dataset.uiTheme === "light";
+      const starRgb = isLight ? "30,36,52" : "255,255,255";
+      const meteorRgb = isLight ? [20, 24, 34] : [ar, ag, ab];
+      const musicBoost = this.audioPlaying ? (1.0 + 0.45 * (0.5 + 0.5 * Math.sin(this.time * 6.4))) : 1.0;
       for (const s of this.stars) {
-        const alpha = s.a * (0.48 + 0.52 * Math.sin(this.time * s.speed + s.phase));
+        const baseA = isLight ? s.a * 0.28 : s.a;
+        const alpha = Math.min(1, baseA * (0.48 + 0.52 * Math.sin(this.time * s.speed * (this.audioPlaying ? 1.8 : 1.0) + s.phase)) * musicBoost);
         const px = (s.x - this.mouse.x * 16 * s.depth + this.w) % this.w;
         const py = (s.y - this.mouse.y * 10 * s.depth + this.h) % this.h;
-        if (s.diamond) drawFourPointStar(ctx, px, py, s.r, s.phase + this.time * 0.08, "#ffffff", alpha);
+        const rNow = s.r * (this.audioPlaying ? 1.18 : 1.0);
+        if (s.diamond) drawFourPointStar(ctx, px, py, rNow, s.phase + this.time * 0.08, `rgb(${starRgb})`, alpha);
         else {
-          ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
+          ctx.fillStyle = `rgba(${starRgb},${alpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(px, py, s.r, 0, Math.PI * 2);
+          ctx.arc(px, py, rNow, 0, Math.PI * 2);
           ctx.fill();
         }
       }
-      if (!this.paused && this.shootingStars && Math.random() < 0.013 && this.meteors.length < 3) {
+      const meteorChance = this.audioPlaying ? 0.028 : 0.013;
+      if (!this.paused && this.shootingStars && Math.random() < meteorChance && this.meteors.length < (this.audioPlaying ? 4 : 3)) {
         this.spawnShootingStar();
       }
       for (let i = this.meteors.length - 1; i >= 0; i--) {
@@ -657,8 +698,8 @@
         const nx = m.vx / mag;
         const ny = m.vy / mag;
         const grad = ctx.createLinearGradient(m.x, m.y, m.x - nx * m.len, m.y - ny * m.len);
-        grad.addColorStop(0, `rgba(${ar},${ag},${ab},${(m.life * 0.96).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${ar},${ag},${ab},0)`);
+        grad.addColorStop(0, `rgba(${meteorRgb[0]},${meteorRgb[1]},${meteorRgb[2]},${(m.life * (isLight ? 0.42 : 0.96)).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${meteorRgb[0]},${meteorRgb[1]},${meteorRgb[2]},0)`);
         ctx.strokeStyle = grad;
         ctx.lineWidth = this.compact ? 1.3 : 1.7;
         ctx.lineCap = "round";
@@ -666,7 +707,7 @@
         ctx.moveTo(m.x, m.y);
         ctx.lineTo(m.x - nx * m.len, m.y - ny * m.len);
         ctx.stroke();
-        drawFourPointStar(ctx, m.x, m.y, this.compact ? 2.5 : 3.6, this.time, "#ffffff", m.life);
+        drawFourPointStar(ctx, m.x, m.y, this.compact ? 2.5 : 3.6, this.time, `rgb(${starRgb})`, m.life * (isLight ? 0.5 : 1.0));
       }
     }
 

@@ -198,6 +198,34 @@ window.STRYX_BRAND = {
     { name: "Gemini", url: "https://gemini.google.com", icon: "✦", desc: "Assistant IA Google" }
   ],
 
+  uiThemes: [
+    { id: "dark", label: "Sombre mat", swatch: "#18191d" },
+    { id: "light", label: "Clair", swatch: "#eef0f4" },
+    { id: "system", label: "Système PC", swatch: "linear-gradient(135deg,#18191d 50%,#eef0f4 50%)" },
+    { id: "obsidian", label: "Obsidienne", swatch: "#060608" },
+    { id: "rose", label: "Rose nuit", swatch: "#2a1923" },
+    { id: "ocean", label: "Océan", swatch: "#172330" },
+    { id: "forest", label: "Forêt", swatch: "#17261f" },
+    { id: "violet", label: "Violet", swatch: "#241b36" }
+  ],
+
+  applyUiTheme(pref, resolved) {
+    let eff = resolved;
+    if (!eff) {
+      if (pref === "system") {
+        eff = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      } else {
+        eff = pref || "dark";
+      }
+    }
+    if (!["dark", "light", "obsidian", "rose", "ocean", "forest", "violet"].includes(eff)) {
+      eff = "dark";
+    }
+    document.documentElement.dataset.uiTheme = eff;
+    try { localStorage.setItem("stryx_ui_theme", eff); } catch (_) {}
+    return eff;
+  },
+
   applyAccent(hex) {
     if (!hex || typeof hex !== "string") hex = "#ffffff";
     const clean = hex.replace("#", "");
@@ -207,10 +235,18 @@ window.STRYX_BRAND = {
       g = parseInt(clean.slice(2, 4), 16) || 255;
       b = parseInt(clean.slice(4, 6), 16) || 255;
     }
+    const isLight = document.documentElement.dataset.uiTheme === "light";
+    // On light mode, keep white accent legible as dark charcoal ink!
+    const effHex = (isLight && hex.toLowerCase() === "#ffffff") ? "#141519" : hex;
+    const ec = effHex.replace("#", "");
+    r = parseInt(ec.slice(0, 2), 16) || 20;
+    g = parseInt(ec.slice(2, 4), 16) || 21;
+    b = parseInt(ec.slice(4, 6), 16) || 25;
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    document.documentElement.style.setProperty("--accent", hex);
+    document.documentElement.style.setProperty("--accent", effHex);
     document.documentElement.style.setProperty("--accent-rgb", `${r}, ${g}, ${b}`);
-    document.documentElement.style.setProperty("--accent-ink", lum > 0.58 ? "#07090d" : "#f8fafc");
+    document.documentElement.style.setProperty("--accent-ink", lum > 0.58 ? "#0f1013" : "#f8fafc");
+    try { localStorage.setItem("stryx_ui_accent", hex); } catch (_) {}
   },
 
   send(type, payload = {}) {

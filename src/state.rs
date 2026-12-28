@@ -73,11 +73,200 @@ pub struct ExtensionMeta {
     pub path: String,
     pub enabled: bool,
     #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
     pub icon_data: Option<String>,
     #[serde(default)]
     pub popup_path: Option<String>,
     #[serde(default)]
     pub options_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProfileEntry {
+    pub id: String,
+    pub name: String,
+    pub avatar_color: String,
+    #[serde(default = "default_profile_icon")]
+    pub avatar_icon: String,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+fn default_profile_icon() -> String {
+    "user".into()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProfilesRegistry {
+    pub active_profile_id: String,
+    pub profiles: Vec<ProfileEntry>,
+}
+
+impl Default for ProfilesRegistry {
+    fn default() -> Self {
+        Self {
+            active_profile_id: "default".into(),
+            profiles: vec![ProfileEntry {
+                id: "default".into(),
+                name: "Principal".into(),
+                avatar_color: "#7aa2ff".into(),
+                avatar_icon: "user".into(),
+                created_at: String::new(),
+            }],
+        }
+    }
+}
+
+pub fn profile_data_dir(root_dir: &Path, profile_id: &str) -> PathBuf {
+    if profile_id.is_empty() || profile_id == "default" || !is_safe_id(profile_id) {
+        root_dir.to_path_buf()
+    } else {
+        root_dir.join("profiles").join(profile_id)
+    }
+}
+
+pub fn load_profiles_registry(root_dir: &Path) -> ProfilesRegistry {
+    let p = root_dir.join("profiles.json");
+    let mut reg = load_json::<ProfilesRegistry>(&p).unwrap_or_default();
+    if !reg.profiles.iter().any(|x| x.id == "default") {
+        reg.profiles.insert(
+            0,
+            ProfileEntry {
+                id: "default".into(),
+                name: "Principal".into(),
+                avatar_color: "#7aa2ff".into(),
+                avatar_icon: "user".into(),
+                created_at: String::new(),
+            },
+        );
+    }
+    if !reg.profiles.iter().any(|x| x.id == reg.active_profile_id) {
+        reg.active_profile_id = "default".into();
+    }
+    reg
+}
+
+pub fn save_profiles_registry(root_dir: &Path, reg: &ProfilesRegistry) {
+    save_json(&root_dir.join("profiles.json"), reg);
+}
+
+pub fn create_profile(
+    root_dir: &Path,
+    name: &str,
+    avatar_color: &str,
+    avatar_icon: &str,
+) -> Result<(ProfilesRegistry, ProfileEntry), String> {
+    let clean_name = name.trim();
+    if clean_name.is_empty() {
+        return Err("Veuillez saisir un nom de profil.".into());
+    }
+    let mut reg = load_profiles_registry(root_dir);
+    let base = sanitize_slug(clean_name);
+    let mut id = format!("p-{base}");
+    let mut n = 2usize;
+    while reg.profiles.iter().any(|p| p.id == id) {
+        id = format!("p-{base}-{n}");
+        n += 1;
+    }
+    let color = if avatar_color.starts_with('#') && avatar_color.len() == 7 {
+        avatar_color.to_string()
+    } else {
+        "#7aa2ff".to_string()
+    };
+    let entry = ProfileEntry {
+        id: id.clone(),
+        name: clean_name.to_string(),
+        avatar_color: color,
+        avatar_icon: if avatar_icon.trim().is_empty() {
+            "user".into()
+        } else {
+            avatar_icon.trim().to_string()
+        },
+        created_at: chrono::Local::now().to_rfc3339(),
+    };
+    let dir = profile_data_dir(root_dir, &id);
+    let _ = fs::create_dir_all(dir.join("WebView2Profile"));
+    let mut def_settings = Settings::default();
+    def_settings.onboarding_completed = true;
+    def_settings.accent_color = entry.avatar_color.clone();
+    save_json(&dir.join("settings.json"), &def_settings);
+    reg.profiles.push(entry.clone());
+    save_profiles_registry(root_dir, &reg);
+    Ok((reg, entry))
+}
+
+pub fn rename_profile(
+    root_dir: &Path,
+    profile_id: &str,
+    name: &str,
+    avatar_color: Option<&str>,
+) -> Result<ProfilesRegistry, String> {
+    let mut reg = load_profiles_registry(root_dir);
+    let Some(p) = reg.profiles.iter_mut().find(|x| x.id == profile_id) else {
+        return Err("Profil introuvable.".into());
+    };
+    if !name.trim().is_empty() {
+        p.name = name.trim().to_string();
+    }
+    if let Some(c) = avatar_color {
+        if c.starts_with('#') && c.len() == 7 {
+            p.avatar_color = c.to_string();
+        }
+    }
+    save_profiles_registry(root_dir, &reg);
+    Ok(reg)
+}
+
+pub fn delete_profile(root_dir: &Path, profile_id: &str) -> Result<ProfilesRegistry, String> {
+    if profile_id == "default" {
+        return Err("Le profil Principal ne peut pas être supprimé.".into());
+    }
+    if !is_safe_id(profile_id) {
+        return Err("Identifiant de profil invalide.".into());
+    }
+    let mut reg = load_profiles_registry(root_dir);
+    let before = reg.profiles.len();
+    reg.profiles.retain(|p| p.id != profile_id);
+    if reg.profiles.len() == before {
+        return Err("Profil introuvable.".into());
+    }
+    if reg.active_profile_id == profile_id {
+        reg.active_profile_id = "default".into();
+    }
+    let _ = fs::remove_dir_all(profile_data_dir(root_dir, profile_id));
+    save_profiles_registry(root_dir, &reg);
+    Ok(reg)
+}
+
+pub fn is_system_extension(id: &str, name: &str) -> bool {
+    let id_lc = id.to_ascii_lowercase();
+    let nm_lc = name.trim().to_ascii_lowercase();
+    const SYS_IDS: &[&str] = &[
+        "mhjfbmdgcfjbbpaeojofohoefgiehjai", // Chromium / Edge PDF Viewer
+        "nkeimhogjdpnpccoofpliimaahmaaome", // Google Hangouts internal
+        "ahfgeienlihckogmohjhadlkjgocpleb", // Chrome Web Store internal
+        "fignfifoniblkonapihmkfakmlgkbkcf", // Google Network Speech
+        "jdiccldimpdaibmpdkjnbmckianbfold", // Edge Voices
+        "jmjflgjpcpepeafmmgdpfkogkghcpiha", // Edge relevant text / clipboard
+        "ihmafllikibpmigkcoadcmckbfhibefp", // Edge feedback
+        "ncbjelpjchkpbikmflnhbdoflcbhkhko", // Edge internal
+    ];
+    if SYS_IDS.contains(&id_lc.as_str()) {
+        return true;
+    }
+    if nm_lc.is_empty() {
+        return false;
+    }
+    nm_lc == "microsoft clipboard extension"
+        || nm_lc == "microsoft edge pdf viewer"
+        || nm_lc == "edge pdf viewer"
+        || nm_lc == "chromium pdf viewer"
+        || nm_lc == "crypto token"
+        || nm_lc == "web store"
+        || nm_lc == "edge feedback"
+        || nm_lc == "microsoft voices"
+        || nm_lc.starts_with("microsoft edge ") && nm_lc.contains("internal")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -90,7 +279,9 @@ pub struct Settings {
     pub sleep_after_minutes: u32,
     pub unload_after_minutes: u32,
     pub theme: String,
+    pub ui_theme: String, // "dark" | "light" | "system" | "obsidian" | "rose" | "ocean" | "forest" | "violet"
     pub accent_color: String,
+    pub run_in_background: bool,
     pub shooting_stars: bool,
     pub home_blink: bool,
     pub cursor_sparkles: bool,
@@ -136,8 +327,10 @@ pub struct Settings {
     pub bookmarks_bar_icons_only: bool,
     pub vertical_tabs: bool,
     pub vertical_tabs_collapsed: bool,
+    pub vertical_tabs_auto_retract: bool,
     pub sidebar_dock_enabled: bool,
     pub sidebar_dock_side: String, // "right" | "left"
+    pub random_theme_on_newtab: bool,
     pub media_home_widget: bool,
     pub media_floating_bubble: bool,
     pub translate_target_lang: String,
@@ -156,7 +349,9 @@ impl Default for Settings {
             sleep_after_minutes: 5,
             unload_after_minutes: 30,
             theme: "anime-selene".into(),
+            ui_theme: "dark".into(),
             accent_color: "#ffffff".into(),
+            run_in_background: true,
             shooting_stars: true,
             home_blink: true,
             cursor_sparkles: true,
@@ -202,8 +397,10 @@ impl Default for Settings {
             bookmarks_bar_icons_only: false,
             vertical_tabs: false,
             vertical_tabs_collapsed: false,
+            vertical_tabs_auto_retract: true,
             sidebar_dock_enabled: false,
             sidebar_dock_side: "right".into(),
+            random_theme_on_newtab: false,
             media_home_widget: true,
             media_floating_bubble: true,
             translate_target_lang: "fr".into(),
@@ -254,6 +451,12 @@ impl Settings {
         }
         if let Some(v) = obj.get("theme").and_then(|v| v.as_str()) {
             self.theme = normalize_theme_id(v).to_string();
+        }
+        if let Some(v) = obj.get("ui_theme").and_then(|v| v.as_str()) {
+            self.ui_theme = normalize_ui_theme(v).to_string();
+        }
+        if let Some(v) = obj.get("run_in_background").and_then(|v| v.as_bool()) {
+            self.run_in_background = v;
         }
         if let Some(v) = obj.get("accent_color").and_then(|v| v.as_str()) {
             if v.starts_with('#') && v.len() == 7 {
@@ -409,15 +612,31 @@ impl Settings {
         }
         if let Some(v) = obj.get("vertical_tabs").and_then(|v| v.as_bool()) {
             self.vertical_tabs = v;
+            if v && self.sidebar_dock_side == "left" {
+                self.sidebar_dock_side = "right".into();
+            }
         }
         if let Some(v) = obj.get("vertical_tabs_collapsed").and_then(|v| v.as_bool()) {
             self.vertical_tabs_collapsed = v;
         }
+        if let Some(v) = obj.get("vertical_tabs_auto_retract").and_then(|v| v.as_bool()) {
+            self.vertical_tabs_auto_retract = v;
+        }
         if let Some(v) = obj.get("sidebar_dock_enabled").and_then(|v| v.as_bool()) {
             self.sidebar_dock_enabled = v;
+            if v && self.vertical_tabs && self.sidebar_dock_side == "left" {
+                self.sidebar_dock_side = "right".into();
+            }
         }
         if let Some(v) = obj.get("sidebar_dock_side").and_then(|v| v.as_str()) {
-            self.sidebar_dock_side = if v == "left" { "left".into() } else { "right".into() };
+            self.sidebar_dock_side = if v == "left" && !self.vertical_tabs {
+                "left".into()
+            } else {
+                "right".into()
+            };
+        }
+        if let Some(v) = obj.get("random_theme_on_newtab").and_then(|v| v.as_bool()) {
+            self.random_theme_on_newtab = v;
         }
         if let Some(v) = obj.get("media_home_widget").and_then(|v| v.as_bool()) {
             self.media_home_widget = v;
@@ -467,6 +686,8 @@ pub struct Bookmark {
     pub title: String,
     pub url: String,
     pub added_at: String,
+    #[serde(default)]
+    pub folder: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -507,8 +728,11 @@ pub struct SavedSession {
 }
 
 pub struct AppStore {
+    pub root_dir: PathBuf,
+    pub profile_id: String,
     pub data_dir: PathBuf,
     pub profile_dir: PathBuf,
+    pub profiles: ProfilesRegistry,
     pub settings: Settings,
     pub bookmarks: Vec<Bookmark>,
     pub history: Vec<HistoryEntry>,
@@ -519,8 +743,24 @@ pub struct AppStore {
 }
 
 impl AppStore {
+    #[allow(dead_code)]
     pub fn load() -> Self {
-        let data_dir = app_data_dir();
+        Self::load_for_profile(None)
+    }
+
+    pub fn load_for_profile(explicit_profile: Option<&str>) -> Self {
+        let root_dir = app_data_dir();
+        let _ = fs::create_dir_all(&root_dir);
+        let mut profiles = load_profiles_registry(&root_dir);
+        let profile_id = explicit_profile
+            .filter(|id| !id.trim().is_empty() && profiles.profiles.iter().any(|p| p.id == *id))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| profiles.active_profile_id.clone());
+        if profiles.active_profile_id != profile_id && explicit_profile.is_none() {
+            profiles.active_profile_id = profile_id.clone();
+            save_profiles_registry(&root_dir, &profiles);
+        }
+        let data_dir = profile_data_dir(&root_dir, &profile_id);
         let profile_dir = data_dir.join("WebView2Profile");
         let _ = fs::create_dir_all(&data_dir);
         let _ = fs::create_dir_all(&profile_dir);
@@ -534,6 +774,13 @@ impl AppStore {
         } else {
             settings.show_bookmarks_bar = settings.bookmarks_bar_mode != "never";
         }
+        if settings.vertical_tabs && settings.sidebar_dock_side == "left" {
+            settings.sidebar_dock_side = "right".into();
+        }
+        // Purge built-in WebView2 system extensions (Clipboard, Edge PDF Viewer, etc.)
+        settings
+            .installed_extensions
+            .retain(|e| !is_system_extension(&e.id, &e.name));
         if !matches!(settings.ui_sfx_pack.as_str(), "mechanical" | "cyber" | "soft" | "crystal") {
             settings.ui_sfx_pack = "mechanical".into();
         }
@@ -545,8 +792,11 @@ impl AppStore {
         let tab_groups = load_json::<Vec<TabGroup>>(&data_dir.join("tab_groups.json")).unwrap_or_default();
 
         let store = Self {
+            root_dir,
+            profile_id,
             data_dir,
             profile_dir,
+            profiles,
             settings,
             bookmarks,
             history,
@@ -558,7 +808,30 @@ impl AppStore {
         if !store.data_dir.join("settings.json").exists() {
             store.save_settings();
         }
+        if !store.root_dir.join("profiles.json").exists() {
+            save_profiles_registry(&store.root_dir, &store.profiles);
+        }
         store
+    }
+
+    pub fn active_profile(&self) -> ProfileEntry {
+        self.profiles
+            .profiles
+            .iter()
+            .find(|p| p.id == self.profile_id)
+            .cloned()
+            .unwrap_or_else(|| ProfileEntry {
+                id: "default".into(),
+                name: "Principal".into(),
+                avatar_color: "#7aa2ff".into(),
+                avatar_icon: "user".into(),
+                created_at: String::new(),
+            })
+    }
+
+    #[allow(dead_code)]
+    pub fn refresh_profiles(&mut self) {
+        self.profiles = load_profiles_registry(&self.root_dir);
     }
 
     pub fn save_reading_list(&self) {
@@ -621,6 +894,10 @@ impl AppStore {
     }
 
     pub fn toggle_bookmark(&mut self, title: String, url: String) -> bool {
+        self.toggle_bookmark_in_folder(title, url, "")
+    }
+
+    pub fn toggle_bookmark_in_folder(&mut self, title: String, url: String, folder: &str) -> bool {
         if let Some(idx) = self.bookmarks.iter().position(|b| b.url == url) {
             self.bookmarks.remove(idx);
             self.save_bookmarks();
@@ -632,10 +909,18 @@ impl AppStore {
                     title: if title.is_empty() { url.clone() } else { title },
                     url,
                     added_at: chrono::Local::now().to_rfc3339(),
+                    folder: folder.trim().to_string(),
                 },
             );
             self.save_bookmarks();
             true
+        }
+    }
+
+    pub fn set_bookmark_folder(&mut self, url: &str, folder: &str) {
+        if let Some(bm) = self.bookmarks.iter_mut().find(|b| b.url == url) {
+            bm.folder = folder.trim().to_string();
+            self.save_bookmarks();
         }
     }
 
@@ -649,7 +934,6 @@ impl AppStore {
                     first.title = title;
                 }
             }
-            self.save_history();
             return;
         }
         self.history.insert(
@@ -663,7 +947,6 @@ impl AppStore {
         if self.history.len() > 500 {
             self.history.truncate(500);
         }
-        self.save_history();
     }
 
     pub fn custom_wallpaper_file(&self) -> PathBuf {
@@ -1127,6 +1410,46 @@ fn is_safe_id(s: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
 }
 
+pub fn normalize_ui_theme(v: &str) -> &'static str {
+    match v.trim().to_ascii_lowercase().as_str() {
+        "light" | "clair" => "light",
+        "system" | "pc" | "auto" => "system",
+        "obsidian" | "oled" => "obsidian",
+        "rose" | "pink" => "rose",
+        "ocean" | "blue" => "ocean",
+        "forest" | "green" => "forest",
+        "violet" | "purple" => "violet",
+        _ => "dark",
+    }
+}
+
+pub fn resolve_ui_theme(pref: &str) -> &'static str {
+    let norm = normalize_ui_theme(pref);
+    if norm == "system" {
+        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        if let Ok(key) = hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") {
+            if let Ok(v) = key.get_value::<u32, _>("AppsUseLightTheme") {
+                return if v == 1 { "light" } else { "dark" };
+            }
+        }
+        return "dark";
+    }
+    norm
+}
+
+/// Returns `(rgba_tuple, win32_bgr_colorref, is_dark_dwm_frame)`.
+pub fn ui_theme_palette_rgb(resolved: &str) -> ((u8, u8, u8), u32, bool) {
+    match resolved {
+        "light" => ((242, 243, 245), 0x00F5F3F2, false),
+        "obsidian" => ((8, 9, 11), 0x000B0908, true),
+        "rose" => ((27, 17, 23), 0x0017111B, true),
+        "ocean" => ((16, 23, 32), 0x00201710, true),
+        "forest" => ((15, 23, 19), 0x0013170F, true),
+        "violet" => ((22, 16, 32), 0x00201016, true),
+        _ => ((20, 21, 25), 0x00191514, true),
+    }
+}
+
 pub fn normalize_theme_id(id: &str) -> &str {
     match id {
         "anime-celeste"
@@ -1190,12 +1513,51 @@ mod tests {
             "theme": "event-horizon",
             "accent_color": "#7aa2ff",
             "shooting_stars": false,
-            "sleep_after_minutes": 15
+            "sleep_after_minutes": 15,
+            "vertical_tabs": true,
+            "sidebar_dock_side": "left",
+            "random_theme_on_newtab": true
         });
         s.apply_patch(&patch);
         assert_eq!(s.theme, "cosmos-blackhole");
         assert_eq!(s.accent_color, "#7aa2ff");
         assert!(!s.shooting_stars);
         assert_eq!(s.sleep_after_minutes, 15);
+        assert_eq!(s.sidebar_dock_side, "right");
+        assert!(s.random_theme_on_newtab);
+    }
+
+    #[test]
+    fn filters_system_webview2_extensions() {
+        assert!(is_system_extension("mhjfbmdgcfjbbpaeojofohoefgiehjai", "PDF Viewer"));
+        assert!(is_system_extension("abc", "Microsoft Clipboard Extension"));
+        assert!(is_system_extension("xyz", "Microsoft Edge PDF Viewer"));
+        assert!(!is_system_extension("gighmmpiobklfepjocnamgkkbiglidom", "AdBlock"));
+    }
+
+    #[test]
+    fn normalizes_and_resolves_ui_themes() {
+        assert_eq!(normalize_ui_theme("rose"), "rose");
+        assert_eq!(normalize_ui_theme("clair"), "light");
+        assert_eq!(normalize_ui_theme("pc"), "system");
+        assert_eq!(normalize_ui_theme("unknown"), "dark");
+        let (_, _, light_dark) = ui_theme_palette_rgb("light");
+        assert!(!light_dark);
+        let (_, _, rose_dark) = ui_theme_palette_rgb("rose");
+        assert!(rose_dark);
+    }
+
+    #[test]
+    fn profile_lifecycle_isolates_and_protects_default() {
+        let tmp = std::env::temp_dir().join(format!("stryx-prof-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let (reg, p) = create_profile(&tmp, "Travail", "#6ee7b7", "briefcase").unwrap();
+        assert_eq!(reg.profiles.len(), 2);
+        assert!(profile_data_dir(&tmp, &p.id).join("settings.json").is_file());
+        assert!(delete_profile(&tmp, "default").is_err());
+        let reg2 = delete_profile(&tmp, &p.id).unwrap();
+        assert_eq!(reg2.profiles.len(), 1);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

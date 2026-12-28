@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 use std::fs;
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -16,6 +17,7 @@ use winreg::RegKey;
 use wry::WebViewBuilder;
 
 const UNINSTALLER_HTML: &str = include_str!("../../ui/uninstaller.html");
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone)]
 enum UninstEvent {
@@ -31,6 +33,7 @@ fn perform_uninstall(purge: bool, progress: impl Fn(u8, &str)) {
     progress(20, "Arrêt de STRYX…");
     let _ = std::process::Command::new("taskkill")
         .args(["/F", "/IM", "stryx.exe"])
+        .creation_flags(CREATE_NO_WINDOW)
         .status();
 
     progress(45, "Suppression des clés de registre Windows…");
@@ -76,6 +79,7 @@ fn perform_uninstall(purge: bool, progress: impl Fn(u8, &str)) {
             );
             let _ = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &cmd])
+                .creation_flags(CREATE_NO_WINDOW)
                 .spawn();
         }
     }

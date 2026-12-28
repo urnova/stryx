@@ -189,24 +189,41 @@ pub fn should_block_with_level(
     if lv == "off" {
         return false;
     }
+    // Fast skip for non-network URLs before any URL parsing or allocation
+    if !(request_url.starts_with("https://") || request_url.starts_with("http://")) {
+        return false;
+    }
     if whitelist
         .iter()
         .any(|w| w.eq_ignore_ascii_case(page_domain) && !page_domain.is_empty())
     {
         return false;
     }
-    let Ok(parsed) = url::Url::parse(request_url) else {
+    // Extract host without full url::Url allocation when possible
+    let after_scheme = request_url
+        .strip_prefix("https://")
+        .or_else(|| request_url.strip_prefix("http://"))
+        .unwrap_or(request_url);
+    let authority = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    let host_raw = authority
+        .rsplit('@')
+        .next()
+        .unwrap_or(authority)
+        .split(':')
+        .next()
+        .unwrap_or("");
+    if host_raw.is_empty() {
         return false;
-    };
-    let Some(host) = parsed.host_str() else {
-        return false;
-    };
-    let host = host.to_lowercase();
+    }
+    let host = host_raw.to_ascii_lowercase();
     if host == "stryx.localhost" || host == "localhost" || host == "127.0.0.1" {
         return false;
     }
     if !page_domain.is_empty()
-        && (host == page_domain || host.ends_with(&format!(".{page_domain}")))
+        && (host == page_domain || (host.len() > page_domain.len() && host.ends_with(page_domain) && host.as_bytes()[host.len() - page_domain.len() - 1] == b'.'))
     {
         return false;
     }

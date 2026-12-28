@@ -196,6 +196,9 @@ fn scan_chromium_extensions(browser_name: &str, profile_name: &str, ext_root: &P
             .and_then(|v| v.as_str())
             .unwrap_or(&ext_id)
             .to_string();
+        if crate::state::is_system_extension(&ext_id, &name) {
+            continue;
+        }
         if name.starts_with("__MSG_") {
             name = resolve_i18n_name(&ver_dir, &name).unwrap_or_else(|| {
                 // Human-readable fallback from description or folder id
@@ -224,6 +227,8 @@ fn scan_chromium_extensions(browser_name: &str, profile_name: &str, ext_root: &P
             icon_data,
         });
     }
+    // Filter out internal system extensions after i18n resolution as well
+    out.retain(|ext| !crate::state::is_system_extension(&ext.id, &ext.name));
     out
 }
 
@@ -332,6 +337,7 @@ pub fn import_from_browser(
                                 title: if title.is_empty() { url.clone() } else { title },
                                 url,
                                 added_at: chrono::Local::now().to_rfc3339(),
+                                folder: String::new(),
                             });
                             bookmarks_added += 1;
                         }
@@ -362,15 +368,16 @@ pub fn import_from_browser(
                         let mut found = Vec::new();
                         if let Some(roots) = val.get("roots").and_then(|r| r.as_object()) {
                             for (_, node) in roots {
-                                collect_chromium_bookmarks(node, &mut found);
+                                collect_chromium_bookmarks(node, "", &mut found);
                             }
                         }
-                        for (title, url) in found {
+                        for (title, url, folder) in found {
                             if existing_bm.insert(url.clone()) {
                                 bookmarks.push(Bookmark {
                                     title: if title.is_empty() { url.clone() } else { title },
                                     url,
                                     added_at: chrono::Local::now().to_rfc3339(),
+                                    folder,
                                 });
                                 bookmarks_added += 1;
                             }
@@ -447,19 +454,29 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn collect_chromium_bookmarks(node: &Value, out: &mut Vec<(String, String)>) {
+fn collect_chromium_bookmarks(node: &Value, current_folder: &str, out: &mut Vec<(String, String, String)>) {
     let kind = node.get("type").and_then(|v| v.as_str()).unwrap_or("");
     if kind == "url" {
         if let Some(url) = node.get("url").and_then(|v| v.as_str()) {
             if url.starts_with("http://") || url.starts_with("https://") {
                 let name = node.get("name").and_then(|v| v.as_str()).unwrap_or(url);
-                out.push((name.to_string(), url.to_string()));
+                out.push((name.to_string(), url.to_string(), current_folder.to_string()));
             }
         }
+        return;
     }
+    let next_folder = if kind == "folder" {
+        let nm = node.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
+        match nm {
+            "" | "Bookmarks bar" | "Favoris" | "Barre de favoris" | "Other bookmarks" | "Autres favoris" | "Mobile bookmarks" => current_folder,
+            other => other,
+        }
+    } else {
+        current_folder
+    };
     if let Some(children) = node.get("children").and_then(|c| c.as_array()) {
         for ch in children {
-            collect_chromium_bookmarks(ch, out);
+            collect_chromium_bookmarks(ch, next_folder, out);
         }
     }
 }
@@ -578,10 +595,11 @@ mod tests {
             ]
         });
         let mut out = Vec::new();
-        collect_chromium_bookmarks(&sample, &mut out);
+        collect_chromium_bookmarks(&sample, "", &mut out);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].0, "GitHub");
         assert_eq!(out[1].1, "https://stryx.astraltechnologie.fr/");
+        assert_eq!(out[0].2, "");
     }
 
     #[test]

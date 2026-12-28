@@ -2,11 +2,14 @@
 
 mod adblock;
 mod browser_import;
+mod jumplist;
+mod media_hub;
 mod perf;
 mod protocol;
 mod state;
 mod tabs;
 mod translator;
+mod tray;
 mod updater;
 mod webapps;
 
@@ -27,14 +30,15 @@ use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
     DWMWCP_ROUND,
 };
-use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, CreateSolidBrush, SetWindowRgn};
+use windows::Win32::Graphics::Gdi::{CreateSolidBrush, SetWindowRgn};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongW, SetClassLongPtrW, SetLayeredWindowAttributes, SetWindowLongW, GCLP_HBRBACKGROUND,
-    GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED,
+    GetWindowLongW, LoadImageW, SendMessageW, SetClassLongPtrW, SetLayeredWindowAttributes,
+    SetWindowLongW, GCLP_HBRBACKGROUND, GWL_EXSTYLE, ICON_BIG, ICON_SMALL, IMAGE_ICON,
+    LR_DEFAULTSIZE, LR_LOADFROMFILE, LWA_ALPHA, WM_SETICON, WS_EX_LAYERED,
 };
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
-use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows};
+use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 fn main() {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
@@ -47,31 +51,49 @@ fn main() {
     let app_icon = raw_args
         .iter()
         .find_map(|a| a.strip_prefix("--app-icon=").map(|s| s.to_string()));
+    let profile_arg = raw_args
+        .iter()
+        .find_map(|a| a.strip_prefix("--profile=").map(|s| s.to_string()));
     let force_new_window = raw_args.iter().any(|a| a == "--new-window");
+    let start_incognito = raw_args.iter().any(|a| a == "--incognito");
     let startup_urls: Vec<String> = raw_args
         .iter()
         .filter(|a| !a.starts_with("--"))
         .cloned()
         .collect();
 
-    let store = state::AppStore::load();
+    let store = state::AppStore::load_for_profile(profile_arg.as_deref());
 
     // Standalone PWA Window mode (`--app=<url>`) sharing STRYX profile & login cookies
     if let Some(target_url) = app_url {
+        let app_slug = webapps::sanitize_app_slug(
+            app_name.as_deref().unwrap_or("app"),
+        );
+        jumplist::set_webapp_app_id(&app_slug);
         run_web_app_window(target_url, app_name, app_icon, store);
         return;
     }
 
-    // Single-instance forwarding when opening local .html / .pdf / URLs while STRYX is already running
-    if !force_new_window && !startup_urls.is_empty() && try_forward_to_running_instance(&store.data_dir, &startup_urls) {
+    jumplist::set_browser_app_id();
+
+    // Single-instance forwarding when opening local .html / .pdf / URLs or --incognito while STRYX is already running
+    if profile_arg.is_none()
+        && !force_new_window
+        && (!startup_urls.is_empty() || start_incognito)
+        && try_forward_to_running_instance(&store.data_dir, &startup_urls, start_incognito)
+    {
         return;
     }
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
-    // Start local loopback IPC listener for subsequent file/link opens from Windows Explorer
-    let lock_path = start_single_instance_listener(&store.data_dir, proxy.clone());
+    // Start local loopback IPC listener only for default profile so multiple profiles run independently
+    let lock_path = if profile_arg.is_none() {
+        start_single_instance_listener(&store.data_dir, proxy.clone())
+    } else {
+        None
+    };
 
     let icon = load_window_icon();
 
@@ -88,10 +110,42 @@ fn main() {
     let window = wb.build(&event_loop).expect("Failed to create main window");
     let main_win_id = window.id();
 
-    // Eliminate white background flashes & apply Windows 11 dark rounded chrome
-    apply_win11_dark_frame(&window);
+    // Eliminate white background flashes & apply Windows 11 rounded chrome matching user's UI theme!
+    let initial_ui_theme = state::resolve_ui_theme(&store.settings.ui_theme);
+    let (_, initial_bgr, initial_dark) = state::ui_theme_palette_rgb(initial_ui_theme);
+    apply_win11_frame_color(&window, initial_bgr, initial_dark);
 
-    // Floating translucent always-on-top mini media bubble (shown only when minimized + active media)
+    // Separate native popup window for ALL menus/bubbles/context menus:
+    // - Native Win11 DWMWCP_ROUND (silky anti-aliased corners, zero jagged GDI regions!)
+    // - Closes INSTANTLY on Focused(false) when clicking anywhere outside (web page, chrome, taskbar!)
+    let side_panel_win = WindowBuilder::new()
+        .with_title("STRYX Menu")
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_always_on_top(true)
+        .with_visible(false)
+        .with_skip_taskbar(true)
+        .with_inner_size(LogicalSize::new(340.0, 420.0))
+        .build(&event_loop)
+        .expect("Failed to create popup menu window");
+    apply_win11_popup_style(&side_panel_win, initial_bgr, initial_dark);
+    let side_panel_win_id = side_panel_win.id();
+
+    // Separate native popup window for real extension popups (toolbar icon -> floating popup, NOT a tab!)
+    let ext_popup_win = WindowBuilder::new()
+        .with_title("STRYX Extension")
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_always_on_top(true)
+        .with_visible(false)
+        .with_skip_taskbar(true)
+        .with_inner_size(LogicalSize::new(380.0, 500.0))
+        .build(&event_loop)
+        .expect("Failed to create extension popup window");
+    apply_win11_popup_style(&ext_popup_win, initial_bgr, initial_dark);
+    let ext_popup_win_id = ext_popup_win.id();
+
+    // Floating translucent always-on-top mini media bubble (shown only when minimized/hidden + active media)
     let media_bubble_win = WindowBuilder::new()
         .with_title("STRYX Media")
         .with_decorations(false)
@@ -99,12 +153,27 @@ fn main() {
         .with_always_on_top(true)
         .with_visible(false)
         .with_skip_taskbar(true)
-        .with_inner_size(LogicalSize::new(352.0, 94.0))
+        .with_inner_size(LogicalSize::new(388.0, 100.0))
         .build(&event_loop)
         .expect("Failed to create media bubble window");
-    apply_bubble_window_style(&media_bubble_win, 352.0, 94.0);
+    apply_bubble_window_style(&media_bubble_win, initial_bgr, initial_dark);
 
-    let mut app = BrowserApp::new(window, media_bubble_win, proxy.clone(), store, startup_urls);
+    // Register native Windows System Tray icon (hidden icons area `^` in taskbar)
+    tray::start_system_tray(proxy.clone());
+
+    let mut app = BrowserApp::new(
+        window,
+        side_panel_win,
+        ext_popup_win,
+        media_bubble_win,
+        proxy.clone(),
+        store,
+        startup_urls,
+    );
+    if start_incognito {
+        app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), true, true);
+    }
+    jumplist::update_jump_list(&app.store.closed_history);
 
     // Background ticker for tab sleeping & silent startup update check
     let ticker_proxy = proxy.clone();
@@ -115,9 +184,14 @@ fn main() {
         if matches!(res, UpdaterState::Available { .. }) {
             let _ = ticker_proxy.send_event(UserEvent::UpdaterEvent(res));
         }
+        let mut count = 0u32;
         loop {
-            std::thread::sleep(Duration::from_secs(30));
-            if ticker_proxy.send_event(UserEvent::Tick).is_err() {
+            std::thread::sleep(Duration::from_secs(5));
+            count = count.wrapping_add(1);
+            if ticker_proxy.send_event(UserEvent::PruneMedia).is_err() {
+                break;
+            }
+            if count % 6 == 0 && ticker_proxy.send_event(UserEvent::Tick).is_err() {
                 break;
             }
         }
@@ -128,20 +202,54 @@ fn main() {
 
         match event {
             Event::WindowEvent { window_id, event, .. } => {
+                if window_id == side_panel_win_id {
+                    if matches!(event, WindowEvent::Focused(false)) {
+                        app.close_panel();
+                    }
+                    return;
+                }
+                if window_id == ext_popup_win_id {
+                    if matches!(event, WindowEvent::Focused(false)) {
+                        app.close_ext_popup();
+                    }
+                    return;
+                }
                 if window_id != main_win_id {
                     return;
                 }
                 match event {
                     WindowEvent::CloseRequested => {
-                        app.persist_session();
-                        if let Some(lp) = &lock_path {
-                            let _ = std::fs::remove_file(lp);
+                        if app.store.settings.run_in_background {
+                            app.flush_dirty_state(true);
+                            app.close_panel();
+                            app.close_ext_popup();
+                            app.window.set_visible(false);
+                            app.sync_media_bubble_visibility();
+                        } else {
+                            app.flush_dirty_state(true);
+                            app.persist_session();
+                            app.cleanup_incognito();
+                            tray::remove_system_tray();
+                            if let Some(lp) = &lock_path {
+                                let _ = std::fs::remove_file(lp);
+                            }
+                            *control_flow = ControlFlow::Exit;
                         }
-                        *control_flow = ControlFlow::Exit;
+                    }
+                    WindowEvent::Moved(_) => {
+                        if app.panel_visible {
+                            app.position_and_show_popover();
+                        }
+                        if app.ext_popup_visible {
+                            app.close_ext_popup();
+                        }
                     }
                     WindowEvent::Resized(new_size) => {
                         app.sync_media_bubble_visibility();
-                        if !app.window.is_minimized() {
+                        if app.window.is_minimized() {
+                            app.close_panel();
+                            app.close_ext_popup();
+                        } else {
                             let logical = new_size.to_logical::<f64>(app.window.scale_factor());
                             if logical.width > 10.0 && logical.height > 10.0 {
                                 app.last_win_size = (logical.width, logical.height);
@@ -159,19 +267,25 @@ fn main() {
                 UserEvent::OpenExternalArgs(urls) => {
                     let count = urls.len();
                     for (idx, raw_u) in urls.into_iter().enumerate() {
-                        let resolved = protocol::resolve_omnibox_input(&raw_u, &app.store.settings);
-                        app.create_tab(resolved, false, idx + 1 == count);
+                        if raw_u == "__STRYX_INCOGNITO__" {
+                            app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), true, idx + 1 == count);
+                        } else {
+                            let resolved = protocol::resolve_omnibox_input(&raw_u, &app.store.settings);
+                            app.create_tab(resolved, false, idx + 1 == count);
+                        }
                     }
+                    app.window.set_visible(true);
                     app.window.set_minimized(false);
                     app.window.set_focus();
                     app.sync_media_bubble_visibility();
                 }
-                UserEvent::TranslationReady { tab_id, batch_id, translated } => {
+                UserEvent::TranslationReady { tab_id, batch_id, ok, translated, error } => {
                     if let Some(tab) = app.tabs.iter().find(|t| t.id == tab_id) {
                         if let Some(wv) = &tab.webview {
                             let arr = serde_json::to_string(&translated).unwrap_or_else(|_| "[]".into());
+                            let err_js = serde_json::to_string(&error.unwrap_or_default()).unwrap_or_else(|_| "\"\"".into());
                             let _ = wv.evaluate_script(&format!(
-                                "window.__stryxApplyTranslation && window.__stryxApplyTranslation({batch_id}, {arr});"
+                                "window.__stryxApplyTranslation && window.__stryxApplyTranslation({batch_id}, {ok}, {arr}, {err_js});"
                             ));
                         }
                     }
@@ -194,21 +308,42 @@ fn main() {
                         let incog = t.incognito;
                         if !incog {
                             app.store.push_history(title, url);
+                            app.history_dirty = true;
                         }
                     }
                     app.push_chrome_state();
                 }
                 UserEvent::Navigated { tab_id, url } => {
+                    let mut origin_changed = false;
                     if let Some(t) = app.tabs.iter_mut().find(|t| t.id == tab_id) {
+                        let old_dom = protocol::extract_domain(&t.url);
+                        let new_dom = protocol::extract_domain(&url);
+                        let left_media_watch = (old_dom != new_dom)
+                            || url.starts_with(protocol::INTERNAL_ORIGIN)
+                            || (old_dom.contains("youtube.com") && !old_dom.contains("music.youtube.com")
+                                && !url.contains("/watch") && !url.contains("/shorts"));
+                        if left_media_watch {
+                            origin_changed = true;
+                        }
                         t.url = url.clone();
                         let incog = t.incognito;
                         let title = t.title.clone();
                         if !incog {
                             app.store.push_history(title, url);
+                            app.history_dirty = true;
                         }
                     }
+                    if origin_changed && app.media_sessions.remove(&tab_id).is_some() {
+                        app.broadcast_media_state();
+                        app.sync_media_bubble_visibility();
+                    }
+                    let next_bm_vis = app.is_bookmarks_bar_visible();
+                    if app.last_bm_visible != next_bm_vis {
+                        app.last_bm_visible = next_bm_vis;
+                        app.layout();
+                    }
                     app.push_chrome_state();
-                    app.persist_session();
+                    app.session_dirty = true;
                 }
                 UserEvent::PageLoaded { tab_id } => {
                     app.reveal_tab(tab_id);
@@ -222,7 +357,9 @@ fn main() {
                     app.finish_hide_panel(seq);
                 }
                 UserEvent::OpenContextMenu { x, y, link_url, is_tab, tab_id, is_newtab } => {
-                    app.open_context_menu(x, y, link_url, is_tab, tab_id, is_newtab);
+                    let (in_l, in_t, _, _) = app.content_insets();
+                    let (ax, ay) = if is_tab { (x, y) } else { (x + in_l, y + in_t) };
+                    app.open_context_menu(ax, ay, link_url, is_tab, tab_id, is_newtab);
                 }
                 UserEvent::ExtensionAddResult {
                     ok,
@@ -269,7 +406,63 @@ fn main() {
                     app.updater_state = state;
                     app.broadcast_updater_state();
                 }
+                UserEvent::ScanCacheReady { browsers, extensions } => {
+                    app.scan_in_flight = false;
+                    app.cached_browsers = browsers;
+                    app.cached_extensions = extensions;
+                    app.broadcast_internal_state(false);
+                }
+                UserEvent::PerfReady(snap) => {
+                    app.perf_in_flight = false;
+                    app.cached_perf = Some(snap);
+                    app.broadcast_internal_state(false);
+                }
+                UserEvent::TrayShow => {
+                    app.window.set_visible(true);
+                    app.window.set_minimized(false);
+                    app.window.set_focus();
+                    app.sync_media_bubble_visibility();
+                }
+                UserEvent::TrayNewTab => {
+                    app.window.set_visible(true);
+                    app.window.set_minimized(false);
+                    app.window.set_focus();
+                    app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), false, true);
+                    app.sync_media_bubble_visibility();
+                }
+                UserEvent::TrayNewIncognito => {
+                    app.window.set_visible(true);
+                    app.window.set_minimized(false);
+                    app.window.set_focus();
+                    app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), true, true);
+                    app.sync_media_bubble_visibility();
+                }
+                UserEvent::TrayMediaToggle => {
+                    app.control_media("play_pause", None, None, None);
+                }
+                UserEvent::ExternalMediaUpdate(src) => {
+                    app.update_external_media(src);
+                }
+                UserEvent::ExternalMediaRemove(source_id) => {
+                    app.remove_external_media(&source_id);
+                }
+                UserEvent::PruneMedia => {
+                    app.refresh_tab_audio_states();
+                    app.prune_external_media();
+                    app.flush_dirty_state(false);
+                }
+                UserEvent::TrayQuit => {
+                    app.flush_dirty_state(true);
+                    app.persist_session();
+                    app.cleanup_incognito();
+                    tray::remove_system_tray();
+                    if let Some(lp) = &lock_path {
+                        let _ = std::fs::remove_file(lp);
+                    }
+                    *control_flow = ControlFlow::Exit;
+                }
                 UserEvent::Tick => {
+                    app.flush_dirty_state(false);
                     app.sleep_inactive_tabs(false);
                 }
             },
@@ -448,8 +641,61 @@ fn handle_ipc(
         "toggle_panel" => {
             if let Some(mode) = val.get("mode").and_then(|v| v.as_str()) {
                 let anchor_x = val.get("anchorX").and_then(|v| v.as_f64());
-                app.toggle_panel_at(mode, anchor_x);
+                let folder = val.get("folder").and_then(|v| v.as_str()).map(|s| s.to_string());
+                app.toggle_panel_at_folder(mode, anchor_x, folder);
             }
+        }
+        "vrail_hover" => {
+            let hovered = val.get("hovered").and_then(|v| v.as_bool()).unwrap_or(false);
+            app.set_vertical_rail_hovered(hovered);
+        }
+        "toggle_pin_extension" => {
+            if let Some(id) = val.get("id").and_then(|v| v.as_str()) {
+                app.toggle_pin_extension(id);
+            }
+        }
+        "set_bookmark_folder" => {
+            if let (Some(u), Some(f)) = (
+                val.get("url").and_then(|v| v.as_str()),
+                val.get("folder").and_then(|v| v.as_str()),
+            ) {
+                app.store.set_bookmark_folder(u, f);
+                app.push_chrome_state();
+                app.push_panel_state();
+                app.broadcast_internal_state(false);
+            }
+        }
+        "create_profile" => {
+            let name = val.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let color = val.get("color").and_then(|v| v.as_str()).unwrap_or("#7aa2ff");
+            let icon = val.get("icon").and_then(|v| v.as_str()).unwrap_or("user");
+            let open_now = val.get("openNow").and_then(|v| v.as_bool()).unwrap_or(false);
+            app.create_user_profile(name, color, icon, open_now);
+        }
+        "rename_profile" => {
+            let id = val.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let name = val.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let color = val.get("color").and_then(|v| v.as_str());
+            app.rename_user_profile(id, name, color);
+        }
+        "delete_profile" => {
+            if let Some(id) = val.get("id").and_then(|v| v.as_str()) {
+                app.delete_user_profile(id);
+            }
+        }
+        "open_profile_window" => {
+            if let Some(id) = val.get("id").and_then(|v| v.as_str()) {
+                app.close_panel();
+                app.open_profile_window(id);
+            }
+        }
+        "reload_web_apps" => {
+            app.reload_web_apps();
+            app.push_chrome_state();
+            app.broadcast_internal_state(false);
+        }
+        "refresh_scan_cache" => {
+            app.trigger_background_scan();
         }
         "open_tab_context_menu" => {
             let tab_id = val.get("tabId").and_then(|v| v.as_u64()).unwrap_or(app.active_tab_id);
@@ -509,12 +755,16 @@ fn handle_ipc(
             let action = val.get("action").and_then(|v| v.as_str()).unwrap_or("play_pause");
             let volume = val.get("volume").and_then(|v| v.as_f64());
             let tab_id = val.get("tabId").and_then(|v| v.as_u64());
-            app.control_media(action, volume, tab_id);
+            let source_key = val.get("sourceKey").and_then(|v| v.as_str());
+            app.control_media(action, volume, tab_id, source_key);
+        }
+        "media_select_source" => {
+            let delta = val.get("delta").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
+            app.cycle_media_source(delta);
         }
         "restore_main_window" => {
-            app.window.set_minimized(false);
-            app.window.set_focus();
-            app.sync_media_bubble_visibility();
+            let source_key = val.get("sourceKey").and_then(|v| v.as_str());
+            app.restore_media_owner(source_key);
         }
         "dismiss_media_bubble" => {
             app.media_bubble_dismissed = true;
@@ -555,8 +805,26 @@ fn handle_ipc(
             if !texts.is_empty() {
                 let p = app.proxy.clone();
                 std::thread::spawn(move || {
-                    let translated = translator::translate_batch(&target_lang, &texts).unwrap_or(texts);
-                    let _ = p.send_event(UserEvent::TranslationReady { tab_id, batch_id, translated });
+                    match translator::translate_batch(&target_lang, &texts) {
+                        Ok(translated) => {
+                            let _ = p.send_event(UserEvent::TranslationReady {
+                                tab_id,
+                                batch_id,
+                                ok: true,
+                                translated,
+                                error: None,
+                            });
+                        }
+                        Err(err) => {
+                            let _ = p.send_event(UserEvent::TranslationReady {
+                                tab_id,
+                                batch_id,
+                                ok: false,
+                                translated: texts,
+                                error: Some(err),
+                            });
+                        }
+                    }
                 });
             }
         }
@@ -634,13 +902,21 @@ fn handle_ipc(
                 let prev_channel = app.store.settings.update_channel.clone();
                 let prev_dark = app.store.settings.universal_dark_mode;
                 let prev_search = app.store.settings.stryx_google_style;
+                let prev_ui_theme = app.store.settings.ui_theme.clone();
                 app.store.settings.apply_patch(patch);
                 app.store.save_settings();
-                if let Ok(mut lv) = app.adblock.level.write() {
-                    *lv = app.store.settings.tracker_level.clone();
-                }
-                if let Ok(mut wl) = app.adblock.whitelist.write() {
-                    *wl = app.store.settings.adblock_whitelist.clone();
+                app.adblock.update(
+                    &app.store.settings.tracker_level,
+                    app.store.settings.adblock_whitelist.clone(),
+                );
+                if app.store.settings.ui_theme != prev_ui_theme {
+                    let res = state::resolve_ui_theme(&app.store.settings.ui_theme);
+                    let (_, bgr, dark_dwm) = state::ui_theme_palette_rgb(res);
+                    apply_win11_frame_color(&app.window, bgr, dark_dwm);
+                    apply_win11_popup_style(&app.side_panel_win, bgr, dark_dwm);
+                    apply_win11_popup_style(&app.ext_popup_win, bgr, dark_dwm);
+                    apply_bubble_window_style(&app.media_bubble_win, bgr, dark_dwm);
+                    app.broadcast_media_state();
                 }
                 if app.store.settings.universal_dark_mode != prev_dark
                     || app.store.settings.stryx_google_style != prev_search
@@ -648,6 +924,8 @@ fn handle_ipc(
                     app.apply_preferred_color_scheme_all();
                 }
                 app.apply_engine_settings_all();
+                app.vertical_rail_hovered = false;
+                app.last_bm_visible = app.is_bookmarks_bar_visible();
                 app.layout();
                 app.push_chrome_state();
                 app.broadcast_internal_state(false);
@@ -673,9 +951,10 @@ fn handle_ipc(
                     app.store.settings.adblock_whitelist.push(d);
                 }
                 app.store.save_settings();
-                if let Ok(mut wl) = app.adblock.whitelist.write() {
-                    *wl = app.store.settings.adblock_whitelist.clone();
-                }
+                app.adblock.update(
+                    &app.store.settings.tracker_level,
+                    app.store.settings.adblock_whitelist.clone(),
+                );
                 app.broadcast_internal_state(false);
                 app.push_panel_state();
             }
@@ -828,7 +1107,7 @@ fn handle_ipc(
             app.unload_inactive_tabs();
         }
         "request_perf" => {
-            app.broadcast_internal_state(false);
+            app.trigger_background_perf();
         }
         "clear_browsing_data" => {
             let h = val.get("history").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -855,14 +1134,10 @@ fn handle_ipc(
             app.pick_download_folder();
         }
         "open_extension_popup" => {
-            app.close_panel();
             let ext_id = val.get("id").and_then(|v| v.as_str()).unwrap_or("");
             let page = val.get("page").and_then(|v| v.as_str()).unwrap_or("");
-            if !ext_id.is_empty() && !page.is_empty() {
-                app.create_tab(format!("chrome-extension://{ext_id}/{page}"), false, true);
-            } else {
-                app.new_or_focus_internal("stryx://settings#extensions");
-            }
+            let anchor_x = val.get("anchorX").and_then(|v| v.as_f64());
+            app.open_extension_popup_win(ext_id, page, anchor_x);
         }
         "save_notes" => {
             if let Some(txt) = val.get("text").and_then(|v| v.as_str()) {
@@ -933,6 +1208,7 @@ fn handle_ipc(
         "clear_closed_history" => {
             app.store.closed_history.clear();
             app.store.save_closed_history();
+            jumplist::update_jump_list(&app.store.closed_history);
             app.push_panel_state();
             app.broadcast_internal_state(false);
         }
@@ -996,8 +1272,10 @@ fn handle_ipc(
             if let Ok(exe) = std::env::current_exe() {
                 register_browser_associations_hkcu(&exe);
             }
+            use std::os::windows::process::CommandExt;
             let _ = std::process::Command::new("cmd")
                 .args(["/C", "start", "ms-settings:defaultapps"])
+                .creation_flags(0x0800_0000)
                 .spawn();
         }
         "open_install_folder" => {
@@ -1024,11 +1302,22 @@ fn handle_ipc(
         }
         "window_maximize" => app.window.set_maximized(!app.window.is_maximized()),
         "window_close" => {
-            app.persist_session();
-            if let Some(lp) = lock_path {
-                let _ = std::fs::remove_file(lp);
+            if app.store.settings.run_in_background {
+                app.flush_dirty_state(true);
+                app.close_panel();
+                app.close_ext_popup();
+                app.window.set_visible(false);
+                app.sync_media_bubble_visibility();
+            } else {
+                app.flush_dirty_state(true);
+                app.persist_session();
+                app.cleanup_incognito();
+                tray::remove_system_tray();
+                if let Some(lp) = lock_path {
+                    let _ = std::fs::remove_file(lp);
+                }
+                *control_flow = ControlFlow::Exit;
             }
-            *control_flow = ControlFlow::Exit;
         }
         "window_drag" => {
             let _ = app.window.drag_window();
@@ -1060,14 +1349,13 @@ fn load_window_icon() -> Option<Icon> {
     Icon::from_rgba(RGBA.to_vec(), 64, 64).ok()
 }
 
-fn apply_win11_dark_frame(window: &tao::window::Window) {
+fn apply_win11_frame_color(window: &tao::window::Window, bgr_color: u32, is_dark: bool) {
     use tao::platform::windows::WindowExtWindows;
     let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
     let round = DWMWCP_ROUND;
-    let dark: i32 = 1;
+    let dark: i32 = if is_dark { 1 } else { 0 };
     unsafe {
-        // Obsidian #07090d in BGR = 0x000D0907 — eliminates white WM_ERASEBKGND flash!
-        let brush = CreateSolidBrush(COLORREF(0x000D0907));
+        let brush = CreateSolidBrush(COLORREF(bgr_color));
         let _ = SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, brush.0 as isize);
         let _ = DwmSetWindowAttribute(
             hwnd,
@@ -1084,20 +1372,46 @@ fn apply_win11_dark_frame(window: &tao::window::Window) {
     }
 }
 
-fn apply_bubble_window_style(window: &tao::window::Window, w: f64, h: f64) {
+fn apply_win11_popup_style(window: &tao::window::Window, bgr_color: u32, is_dark: bool) {
     use tao::platform::windows::WindowExtWindows;
+    apply_win11_frame_color(window, bgr_color, is_dark);
     let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
-    let scale = window.scale_factor().max(1.0);
-    let pw = (w * scale).round() as i32 + 1;
-    let ph = (h * scale).round() as i32 + 1;
-    let pr = (14.0 * scale).round() as i32 * 2;
+    unsafe {
+        let _ = SetWindowRgn(hwnd, None, true);
+    }
+}
+
+fn apply_bubble_window_style(window: &tao::window::Window, bgr_color: u32, is_dark: bool) {
+    use tao::platform::windows::WindowExtWindows;
+    apply_win11_popup_style(window, bgr_color, is_dark);
+    let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
     unsafe {
         let ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
         let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as i32);
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 232, LWA_ALPHA);
-        let rgn = CreateRoundRectRgn(0, 0, pw, ph, pr, pr);
-        if !rgn.is_invalid() {
-            let _ = SetWindowRgn(hwnd, Some(rgn), true);
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 238, LWA_ALPHA);
+    }
+}
+
+fn apply_ico_file_to_window(window: &tao::window::Window, ico_path: &Path) {
+    use tao::platform::windows::WindowExtWindows;
+    if !ico_path.is_file() {
+        return;
+    }
+    let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
+    let hpath = windows::core::HSTRING::from(ico_path.to_string_lossy().as_ref());
+    unsafe {
+        if let Ok(hico) = LoadImageW(
+            None,
+            &hpath,
+            IMAGE_ICON,
+            0,
+            0,
+            LR_LOADFROMFILE | LR_DEFAULTSIZE,
+        ) {
+            if !hico.0.is_null() {
+                let _ = SendMessageW(hwnd, WM_SETICON, Some(windows::Win32::Foundation::WPARAM(ICON_BIG as usize)), Some(windows::Win32::Foundation::LPARAM(hico.0 as isize)));
+                let _ = SendMessageW(hwnd, WM_SETICON, Some(windows::Win32::Foundation::WPARAM(ICON_SMALL as usize)), Some(windows::Win32::Foundation::LPARAM(hico.0 as isize)));
+            }
         }
     }
 }
@@ -1167,7 +1481,7 @@ fn register_browser_associations_hkcu(exe_path: &Path) {
     }
 }
 
-fn try_forward_to_running_instance(data_dir: &Path, urls: &[String]) -> bool {
+fn try_forward_to_running_instance(data_dir: &Path, urls: &[String], incognito: bool) -> bool {
     let lock_path = data_dir.join("instance.lock");
     let Ok(raw) = std::fs::read_to_string(&lock_path) else {
         return false;
@@ -1183,7 +1497,11 @@ fn try_forward_to_running_instance(data_dir: &Path, urls: &[String]) -> bool {
         return false;
     };
     let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-    let msg = json!({ "token": token, "urls": urls }).to_string();
+    let mut forwarded = urls.to_vec();
+    if incognito {
+        forwarded.push("__STRYX_INCOGNITO__".into());
+    }
+    let msg = json!({ "token": token, "urls": forwarded }).to_string();
     if writeln!(stream, "{msg}").is_err() {
         return false;
     }
@@ -1213,13 +1531,29 @@ fn start_single_instance_listener(
             if reader.read_line(&mut line).is_ok() {
                 if let Ok(val) = serde_json::from_str::<Value>(&line) {
                     if val.get("token").and_then(|v| v.as_str()) == Some(expected.as_str()) {
-                        let urls: Vec<String> = val
-                            .get("urls")
-                            .and_then(|v| v.as_array())
-                            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
-                            .unwrap_or_default();
-                        if !urls.is_empty() {
-                            let _ = proxy.send_event(UserEvent::OpenExternalArgs(urls));
+                        match val.get("type").and_then(|v| v.as_str()) {
+                            Some("external_media_state") => {
+                                if let Some(src_val) = val.get("source") {
+                                    if let Ok(src) = serde_json::from_value::<media_hub::ExternalMediaSource>(src_val.clone()) {
+                                        let _ = proxy.send_event(UserEvent::ExternalMediaUpdate(src));
+                                    }
+                                }
+                            }
+                            Some("external_media_remove") => {
+                                if let Some(id) = val.get("sourceId").and_then(|v| v.as_str()) {
+                                    let _ = proxy.send_event(UserEvent::ExternalMediaRemove(id.to_string()));
+                                }
+                            }
+                            _ => {
+                                let urls: Vec<String> = val
+                                    .get("urls")
+                                    .and_then(|v| v.as_array())
+                                    .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                                    .unwrap_or_default();
+                                if !urls.is_empty() {
+                                    let _ = proxy.send_event(UserEvent::OpenExternalArgs(urls));
+                                }
+                            }
                         }
                         let _ = writeln!(reader.get_mut(), "OK");
                     }
@@ -1230,21 +1564,223 @@ fn start_single_instance_listener(
     Some(lock_path)
 }
 
+
 fn run_web_app_window(
     target_url: String,
     app_name: Option<String>,
-    _app_icon: Option<String>,
+    app_icon: Option<String>,
     store: state::AppStore,
 ) {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWORKAREA};
+
     #[derive(Debug, Clone)]
     enum AppEv {
         Ipc(String),
+        ContentIpc(String),
+        BubbleIpc(String),
+        RemoteCmd { action: String, volume: Option<f64> },
+        HubPeerUpdate(media_hub::ExternalMediaSource),
+        HubPeerRemove(String),
+        HubHeartbeat,
+        TrayShow,
+        TrayToggleMedia,
+        TrayQuit,
+    }
+
+    struct HubCtx {
+        main_lock: PathBuf,
+        hub_lock: PathBuf,
+        cb_port: u16,
+        cb_token: String,
+        bubble_enabled: bool,
+        accent_color: String,
+        ui_theme: &'static str,
+        local_media: Option<media_hub::ExternalMediaSource>,
+        hub_peers: HashMap<String, media_hub::ExternalMediaSource>,
+        selected_key: Option<String>,
+        owns_hub_lock: bool,
+        bubble_visible: bool,
+        bubble_dismissed: bool,
+    }
+
+    fn hub_entries(ctx: &HubCtx) -> Vec<media_hub::ExternalMediaSource> {
+        let mut list: Vec<media_hub::ExternalMediaSource> = Vec::new();
+        if let Some(m) = &ctx.local_media {
+            if m.active {
+                list.push(m.clone());
+            }
+        }
+        for p in ctx.hub_peers.values() {
+            if p.active {
+                list.push(p.clone());
+            }
+        }
+        list.sort_by_key(|m| (if m.playing { 0u8 } else { 1u8 }, m.source_id.clone()));
+        list
+    }
+
+    fn push_bubble(ctx: &HubCtx, bwv: &wry::WebView) {
+        let list = hub_entries(ctx);
+        let payload = if list.is_empty() {
+            json!(null)
+        } else {
+            let idx = ctx
+                .selected_key
+                .as_deref()
+                .and_then(|s| list.iter().position(|x| x.source_id == s))
+                .unwrap_or(0);
+            let m = &list[idx];
+            json!({
+                "sourceKey": m.source_id,
+                "kind": "app",
+                "tabId": 0,
+                "active": true,
+                "playing": m.playing,
+                "title": m.title,
+                "artist": m.artist,
+                "artwork": m.artwork,
+                "siteName": m.site_name,
+                "siteIcon": m.site_icon,
+                "volume": m.volume,
+                "muted": m.muted,
+                "accent": ctx.accent_color,
+                "resolvedUiTheme": ctx.ui_theme,
+                "sourcesCount": list.len(),
+                "sourceIndex": idx,
+            })
+        };
+        let _ = bwv.evaluate_script(&format!(
+            "window.STRYX_BRAND && window.STRYX_BRAND.applyUiTheme(null, '{}'); window.__stryxMediaUpdate && window.__stryxMediaUpdate({payload});",
+            ctx.ui_theme
+        ));
+    }
+
+    fn pos_bubble(bw: &tao::window::Window, bwv: &wry::WebView) {
+        let w = 388i32;
+        let h = 100i32;
+        let scale = bw.scale_factor().max(1.0);
+        let pw = (w as f64 * scale).round() as i32;
+        let ph = (h as f64 * scale).round() as i32;
+        let mut rect = windows::Win32::Foundation::RECT::default();
+        let ok = unsafe {
+            SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                Some(&mut rect as *mut _ as *mut _),
+                windows::Win32::UI::WindowsAndMessaging::SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+            .is_ok()
+        };
+        let (x, y) = if ok && rect.right > rect.left && rect.bottom > rect.top {
+            (rect.right - pw - 16, rect.bottom - ph - 14)
+        } else {
+            (1000, 700)
+        };
+        let _ = bw.set_inner_size(LogicalSize::new(w as f64, h as f64));
+        let _ = bwv.set_bounds(tabs::make_rect(0.0, 0.0, w as f64, h as f64));
+        bw.set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
+    }
+
+    fn sync_hub(
+        ctx: &mut HubCtx,
+        win: &tao::window::Window,
+        bwin: &tao::window::Window,
+        bwv: &wry::WebView,
+    ) {
+        let is_hidden = win.is_minimized() || !win.is_visible();
+        if let Some(m) = ctx.local_media.as_mut() {
+            m.window_hidden = is_hidden;
+            m.updated_epoch_ms = media_hub::now_epoch_ms();
+        }
+        let main_ok = if let Some(m) = &ctx.local_media {
+            media_hub::send_to_lock(
+                &ctx.main_lock,
+                json!({ "type": "external_media_state", "source": m }),
+            )
+        } else {
+            false
+        };
+        if main_ok {
+            if ctx.owns_hub_lock {
+                let _ = std::fs::remove_file(&ctx.hub_lock);
+                ctx.owns_hub_lock = false;
+            }
+            if ctx.bubble_visible {
+                bwin.set_visible(false);
+                ctx.bubble_visible = false;
+            }
+            return;
+        }
+        media_hub::prune_stale_sources(&mut ctx.hub_peers, 9_000);
+        if !ctx.owns_hub_lock {
+            let sent_peer = if let Some(m) = &ctx.local_media {
+                media_hub::send_to_lock(
+                    &ctx.hub_lock,
+                    json!({ "type": "external_media_state", "source": m }),
+                )
+            } else {
+                false
+            };
+            if sent_peer {
+                if ctx.bubble_visible {
+                    bwin.set_visible(false);
+                    ctx.bubble_visible = false;
+                }
+                return;
+            }
+            if ctx.cb_port > 0 {
+                let _ = std::fs::write(&ctx.hub_lock, format!("{}:{}", ctx.cb_port, ctx.cb_token));
+                ctx.owns_hub_lock = true;
+            }
+        }
+        let list = hub_entries(ctx);
+        let has_hidden = list.iter().any(|m| m.window_hidden);
+        let want_show = ctx.bubble_enabled && has_hidden && !ctx.bubble_dismissed;
+        if want_show {
+            if !ctx.bubble_visible {
+                pos_bubble(bwin, bwv);
+                bwin.set_visible(true);
+                ctx.bubble_visible = true;
+            }
+            push_bubble(ctx, bwv);
+        } else if ctx.bubble_visible {
+            bwin.set_visible(false);
+            ctx.bubble_visible = false;
+        }
+    }
+
+    fn send_cmd_self(cwv: &wry::WebView, action: &str, volume: Option<f64>) {
+        let act_js = serde_json::to_string(action).unwrap_or_else(|_| "\"play_pause\"".into());
+        let val_js = volume.map(|v| format!("{v:.3}")).unwrap_or_else(|| "null".into());
+        let _ = cwv.evaluate_script(&format!(
+            "window.__stryxMediaCmd && window.__stryxMediaCmd({act_js}, {val_js});"
+        ));
+    }
+
+    fn cleanup_hub(ctx: &HubCtx, source_id: &str) {
+        let _ = media_hub::send_to_lock(
+            &ctx.main_lock,
+            json!({ "type": "external_media_remove", "sourceId": source_id }),
+        );
+        if ctx.owns_hub_lock {
+            let _ = std::fs::remove_file(&ctx.hub_lock);
+        } else {
+            let _ = media_hub::send_to_lock(
+                &ctx.hub_lock,
+                json!({ "type": "external_media_remove", "sourceId": source_id }),
+            );
+        }
+        tray::remove_webapp_tray();
     }
 
     let domain = protocol::extract_domain(&target_url);
     let display_name = app_name
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| if domain.is_empty() { "STRYX App".into() } else { domain.clone() });
+    let slug = webapps::sanitize_app_slug(&display_name);
+    let source_id = format!("app:{slug}:{}", std::process::id());
 
     let event_loop = EventLoopBuilder::<AppEv>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -1258,8 +1794,37 @@ fn run_web_app_window(
     if let Some(ico) = load_window_icon() {
         wb = wb.with_window_icon(Some(ico));
     }
+    let app_ui_theme = state::resolve_ui_theme(&store.settings.ui_theme);
+    let ((ar, ag, ab), app_bgr, app_dark) = state::ui_theme_palette_rgb(app_ui_theme);
     let window = wb.build(&event_loop).expect("Failed to create STRYX App window");
-    apply_win11_dark_frame(&window);
+    apply_win11_frame_color(&window, app_bgr, app_dark);
+
+    let resolved_ico = app_icon
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            let apps = webapps::load_web_apps(&store.data_dir);
+            apps.into_iter()
+                .find(|a| a.url.eq_ignore_ascii_case(&target_url) || a.name.eq_ignore_ascii_case(&display_name))
+                .and_then(|a| a.icon_path.map(PathBuf::from))
+                .filter(|p| p.is_file())
+        });
+    if let Some(ico_path) = &resolved_ico {
+        apply_ico_file_to_window(&window, ico_path);
+    }
+
+    let bubble_win = WindowBuilder::new()
+        .with_title("STRYX Media")
+        .with_decorations(false)
+        .with_always_on_top(true)
+        .with_visible(false)
+        .with_resizable(false)
+        .with_skip_taskbar(true)
+        .with_inner_size(LogicalSize::new(388.0, 100.0))
+        .build(&event_loop)
+        .expect("Failed to create WebApp media bubble window");
+    apply_bubble_window_style(&bubble_win, app_bgr, app_dark);
 
     let size = window.inner_size().to_logical::<f64>(window.scale_factor());
     let mut web_context = WebContext::new(Some(store.profile_dir.clone()));
@@ -1272,7 +1837,7 @@ fn run_web_app_window(
         .with_custom_protocol("stryx".into(), move |_id, req| {
             protocol::serve(shell_dir.clone(), req)
         })
-        .with_background_color((8, 11, 17, 255))
+        .with_background_color((ar, ag, ab, 255))
         .with_url(&format!("{}/app-shell", protocol::INTERNAL_ORIGIN))
         .with_ipc_handler(move |req| {
             let _ = shell_proxy.send_event(AppEv::Ipc(req.body().to_string()));
@@ -1280,32 +1845,338 @@ fn run_web_app_window(
         .build_as_child(&window)
         .expect("Failed to create app shell WebView");
 
+    let bubble_dir = store.data_dir.clone();
+    let bubble_proxy = proxy.clone();
+    let bubble_wv = WebViewBuilder::new_with_web_context(&mut web_context)
+        .with_bounds(tabs::make_rect(0.0, 0.0, 388.0, 100.0))
+        .with_browser_extensions_enabled(true)
+        .with_custom_protocol("stryx".into(), move |_id, req| {
+            protocol::serve(bubble_dir.clone(), req)
+        })
+        .with_background_color((ar, ag, ab, 255))
+        .with_url(&format!("{}/media-bubble", protocol::INTERNAL_ORIGIN))
+        .with_ipc_handler(move |req| {
+            let _ = bubble_proxy.send_event(AppEv::BubbleIpc(req.body().to_string()));
+        })
+        .build_as_child(&bubble_win)
+        .expect("Failed to create WebApp media bubble WebView");
+
+    let init_js = format!(
+        "window.__STRYX_TAB_ID = 1;\n{}\n{}",
+        protocol::MEDIA_BRIDGE_JS,
+        protocol::PAGE_TOOLS_JS
+    );
+    let content_proxy = proxy.clone();
     let resolved = protocol::resolve_omnibox_input(&target_url, &store.settings);
     let content_wv = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_bounds(tabs::make_rect(0.0, 36.0, size.width, (size.height - 36.0).max(100.0)))
         .with_browser_extensions_enabled(true)
-        .with_background_color((7, 9, 13, 255))
+        .with_background_color((ar, ag, ab, 255))
+        .with_initialization_script(&init_js)
+        .with_ipc_handler(move |req| {
+            let _ = content_proxy.send_event(AppEv::ContentIpc(req.body().to_string()));
+        })
         .with_url(&resolved)
         .build_as_child(&window)
         .expect("Failed to create app content WebView");
 
-    let meta_json = json!({ "name": display_name, "domain": domain });
+    unsafe {
+        if let Ok(settings) = shell_wv.webview().Settings() {
+            let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        }
+        if let Ok(settings) = bubble_wv.webview().Settings() {
+            let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        }
+    }
+
+    let cb_listener = TcpListener::bind("127.0.0.1:0").ok();
+    let cb_port = cb_listener
+        .as_ref()
+        .and_then(|l| l.local_addr().ok())
+        .map(|a| a.port())
+        .unwrap_or(0);
+    let cb_nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(7);
+    let cb_token = format!("{:x}-{}", cb_nonce, std::process::id());
+    if let Some(listener) = cb_listener {
+        let cmd_proxy = proxy.clone();
+        let expected_tok = cb_token.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream.try_clone().unwrap_or(stream));
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_ok() {
+                    if let Ok(val) = serde_json::from_str::<Value>(&line) {
+                        if val.get("token").and_then(|v| v.as_str()) == Some(expected_tok.as_str()) {
+                            match val.get("type").and_then(|v| v.as_str()) {
+                                Some("external_media_state") => {
+                                    if let Some(sv) = val.get("source") {
+                                        if let Ok(src) = serde_json::from_value::<media_hub::ExternalMediaSource>(sv.clone()) {
+                                            let _ = cmd_proxy.send_event(AppEv::HubPeerUpdate(src));
+                                        }
+                                    }
+                                }
+                                Some("external_media_remove") => {
+                                    if let Some(id) = val.get("sourceId").and_then(|v| v.as_str()) {
+                                        let _ = cmd_proxy.send_event(AppEv::HubPeerRemove(id.to_string()));
+                                    }
+                                }
+                                _ => {
+                                    let action = val.get("action").and_then(|v| v.as_str()).unwrap_or("play_pause").to_string();
+                                    let volume = val.get("volume").and_then(|v| v.as_f64());
+                                    let _ = cmd_proxy.send_event(AppEv::RemoteCmd { action, volume });
+                                }
+                            }
+                            let _ = writeln!(reader.get_mut(), "OK");
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    let hb_proxy = proxy.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(2));
+        if hb_proxy.send_event(AppEv::HubHeartbeat).is_err() {
+            break;
+        }
+    });
+
+    let meta_json = json!({ "name": display_name, "domain": domain, "resolvedUiTheme": app_ui_theme });
     let url_for_browser = resolved.clone();
+    let app_name_uninst = display_name.clone();
+    let data_dir_uninst = store.data_dir.clone();
+    let run_bg = store.settings.run_in_background;
+    let tray_ico = resolved_ico.clone();
+    let tray_name = display_name.clone();
+    let tray_proxy = proxy.clone();
+    let main_win_id = window.id();
+
+    let mut ctx = HubCtx {
+        main_lock: store.data_dir.join("instance.lock"),
+        hub_lock: store.data_dir.join("media_hub.lock"),
+        cb_port,
+        cb_token,
+        bubble_enabled: store.settings.media_floating_bubble,
+        accent_color: store.settings.accent_color.clone(),
+        ui_theme: app_ui_theme,
+        local_media: None,
+        hub_peers: HashMap::new(),
+        selected_key: None,
+        owns_hub_lock: false,
+        bubble_visible: false,
+        bubble_dismissed: false,
+    };
+
+    let handle_close = move |ctx: &mut HubCtx,
+                             win: &tao::window::Window,
+                             cwv: &wry::WebView,
+                             bwin: &tao::window::Window,
+                             bwv: &wry::WebView,
+                             src_id: &str,
+                             cf: &mut ControlFlow| {
+        let playing = ctx
+            .local_media
+            .as_ref()
+            .map(|m| m.active && m.playing)
+            .unwrap_or(false)
+            || tabs::BrowserApp::is_webview_playing_audio(cwv);
+        if run_bg && playing {
+            win.set_visible(false);
+            let tp = tray_proxy.clone();
+            tray::show_webapp_tray(
+                tray_name.clone(),
+                tray_ico.clone(),
+                Arc::new(move |act| {
+                    let ev = match act {
+                        tray::WebAppTrayAction::Show => AppEv::TrayShow,
+                        tray::WebAppTrayAction::ToggleMedia => AppEv::TrayToggleMedia,
+                        tray::WebAppTrayAction::Quit => AppEv::TrayQuit,
+                    };
+                    let _ = tp.send_event(ev);
+                }),
+            );
+            sync_hub(ctx, win, bwin, bwv);
+        } else {
+            cleanup_hub(ctx, src_id);
+            *cf = ControlFlow::Exit;
+        }
+    };
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
-            Event::WindowEvent { event, .. } => match event {
-                WindowEvent::CloseRequested => *control_flow = ControlFlow::Exit,
-                WindowEvent::Resized(ns) => {
-                    let ls = ns.to_logical::<f64>(window.scale_factor());
-                    if ls.width > 10.0 && ls.height > 40.0 {
-                        let _ = shell_wv.set_bounds(tabs::make_rect(0.0, 0.0, ls.width, 36.0));
-                        let _ = content_wv.set_bounds(tabs::make_rect(0.0, 36.0, ls.width, (ls.height - 36.0).max(50.0)));
-                    }
+            Event::WindowEvent { window_id, event, .. } => {
+                if window_id != main_win_id {
+                    return;
                 }
-                _ => {}
-            },
+                match event {
+                    WindowEvent::CloseRequested => {
+                        handle_close(&mut ctx, &window, &content_wv, &bubble_win, &bubble_wv, &source_id, control_flow);
+                    }
+                    WindowEvent::Resized(ns) => {
+                        let ls = ns.to_logical::<f64>(window.scale_factor());
+                        if ls.width > 10.0 && ls.height > 40.0 {
+                            let _ = shell_wv.set_bounds(tabs::make_rect(0.0, 0.0, ls.width, 36.0));
+                            let _ = content_wv.set_bounds(tabs::make_rect(0.0, 36.0, ls.width, (ls.height - 36.0).max(50.0)));
+                        }
+                        sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+                    }
+                    _ => {}
+                }
+            }
+            Event::UserEvent(AppEv::ContentIpc(raw)) => {
+                let Ok(val) = serde_json::from_str::<Value>(&raw) else { return };
+                if val.get("type").and_then(|v| v.as_str()) == Some("media_state") {
+                    let active = val.get("active").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let playing = val.get("playing").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let was_playing = ctx.local_media.as_ref().map(|m| m.playing).unwrap_or(false);
+                    if playing && !was_playing {
+                        ctx.bubble_dismissed = false;
+                    }
+                    if active {
+                        ctx.local_media = Some(media_hub::ExternalMediaSource {
+                            source_id: source_id.clone(),
+                            kind: "app".into(),
+                            title: val.get("title").and_then(|v| v.as_str()).unwrap_or(&display_name).to_string(),
+                            artist: val.get("artist").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            artwork: val.get("artwork").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            site_name: val.get("siteName").and_then(|v| v.as_str()).unwrap_or(&display_name).to_string(),
+                            site_icon: val.get("siteIcon").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            playing,
+                            active: true,
+                            volume: val.get("volume").and_then(|v| v.as_f64()).unwrap_or(1.0),
+                            muted: val.get("muted").and_then(|v| v.as_bool()).unwrap_or(false),
+                            window_hidden: window.is_minimized() || !window.is_visible(),
+                            cb_port: ctx.cb_port,
+                            cb_token: ctx.cb_token.clone(),
+                            updated_epoch_ms: media_hub::now_epoch_ms(),
+                        });
+                    } else {
+                        ctx.local_media = None;
+                        let _ = media_hub::send_to_lock(
+                            &ctx.main_lock,
+                            json!({ "type": "external_media_remove", "sourceId": source_id }),
+                        );
+                        if !ctx.owns_hub_lock {
+                            let _ = media_hub::send_to_lock(
+                                &ctx.hub_lock,
+                                json!({ "type": "external_media_remove", "sourceId": source_id }),
+                            );
+                        }
+                    }
+                    sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+                }
+            }
+            Event::UserEvent(AppEv::HubPeerUpdate(mut src)) => {
+                src.updated_epoch_ms = media_hub::now_epoch_ms();
+                if src.source_id != source_id {
+                    if src.active {
+                        if src.playing {
+                            ctx.bubble_dismissed = false;
+                        }
+                        ctx.hub_peers.insert(src.source_id.clone(), src);
+                    } else {
+                        ctx.hub_peers.remove(&src.source_id);
+                    }
+                    sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+                }
+            }
+            Event::UserEvent(AppEv::HubPeerRemove(id)) => {
+                ctx.hub_peers.remove(&id);
+                if ctx.selected_key.as_deref() == Some(id.as_str()) {
+                    ctx.selected_key = None;
+                }
+                sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+            }
+            Event::UserEvent(AppEv::HubHeartbeat) => {
+                sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+            }
+            Event::UserEvent(AppEv::RemoteCmd { action, volume }) => {
+                if action == "focus" {
+                    tray::remove_webapp_tray();
+                    window.set_visible(true);
+                    window.set_minimized(false);
+                    window.set_focus();
+                    sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+                } else {
+                    send_cmd_self(&content_wv, &action, volume);
+                }
+            }
+            Event::UserEvent(AppEv::BubbleIpc(raw)) => {
+                let Ok(val) = serde_json::from_str::<Value>(&raw) else { return };
+                match val.get("type").and_then(|v| v.as_str()) {
+                    Some("media_bubble_ready") => push_bubble(&ctx, &bubble_wv),
+                    Some("media_select_source") => {
+                        let delta = val.get("delta").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
+                        let list = hub_entries(&ctx);
+                        if list.len() > 1 {
+                            let cur = ctx
+                                .selected_key
+                                .as_deref()
+                                .and_then(|s| list.iter().position(|x| x.source_id == s))
+                                .unwrap_or(0) as i32;
+                            let len = list.len() as i32;
+                            let next = ((cur + delta) % len + len) % len;
+                            ctx.selected_key = Some(list[next as usize].source_id.clone());
+                            push_bubble(&ctx, &bubble_wv);
+                        }
+                    }
+                    Some("media_control") => {
+                        let action = val.get("action").and_then(|v| v.as_str()).unwrap_or("play_pause").to_string();
+                        let volume = val.get("volume").and_then(|v| v.as_f64());
+                        let sk = val.get("sourceKey").and_then(|v| v.as_str()).unwrap_or("");
+                        if let Some(peer) = ctx.hub_peers.get(sk) {
+                            let port = peer.cb_port;
+                            let tok = peer.cb_token.clone();
+                            std::thread::spawn(move || {
+                                media_hub::send_external_command(port, &tok, &action, volume);
+                            });
+                        } else {
+                            send_cmd_self(&content_wv, &action, volume);
+                        }
+                    }
+                    Some("restore_main_window") => {
+                        let sk = val.get("sourceKey").and_then(|v| v.as_str()).unwrap_or("");
+                        if let Some(peer) = ctx.hub_peers.get(sk) {
+                            let port = peer.cb_port;
+                            let tok = peer.cb_token.clone();
+                            std::thread::spawn(move || {
+                                media_hub::send_external_command(port, &tok, "focus", None);
+                            });
+                        } else {
+                            tray::remove_webapp_tray();
+                            window.set_visible(true);
+                            window.set_minimized(false);
+                            window.set_focus();
+                            sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+                        }
+                    }
+                    Some("dismiss_media_bubble") => {
+                        ctx.bubble_dismissed = true;
+                        bubble_win.set_visible(false);
+                        ctx.bubble_visible = false;
+                    }
+                    _ => {}
+                }
+            }
+            Event::UserEvent(AppEv::TrayShow) => {
+                tray::remove_webapp_tray();
+                window.set_visible(true);
+                window.set_minimized(false);
+                window.set_focus();
+                sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+            }
+            Event::UserEvent(AppEv::TrayToggleMedia) => {
+                send_cmd_self(&content_wv, "play_pause", None);
+            }
+            Event::UserEvent(AppEv::TrayQuit) => {
+                cleanup_hub(&ctx, &source_id);
+                *control_flow = ControlFlow::Exit;
+            }
             Event::UserEvent(AppEv::Ipc(raw)) => {
                 let Ok(val) = serde_json::from_str::<Value>(&raw) else { return };
                 match val.get("type").and_then(|v| v.as_str()) {
@@ -1321,10 +2192,29 @@ fn run_web_app_window(
                             let _ = std::process::Command::new(exe).arg(&url_for_browser).spawn();
                         }
                     }
+                    Some("app_uninstall") => {
+                        let mut apps = webapps::load_web_apps(&data_dir_uninst);
+                        let sl = webapps::sanitize_app_slug(&app_name_uninst);
+                        apps.retain(|a| {
+                            a.id != sl
+                                && !a.name.eq_ignore_ascii_case(&app_name_uninst)
+                                && !a.url.eq_ignore_ascii_case(&url_for_browser)
+                        });
+                        webapps::save_web_apps(&data_dir_uninst, &apps);
+                        webapps::remove_windows_shortcuts(&app_name_uninst);
+                        let _ = std::fs::remove_dir_all(data_dir_uninst.join("apps").join(&sl));
+                        cleanup_hub(&ctx, &source_id);
+                        *control_flow = ControlFlow::Exit;
+                    }
                     Some("window_drag") => { let _ = window.drag_window(); }
-                    Some("window_minimize") => window.set_minimized(true),
+                    Some("window_minimize") => {
+                        window.set_minimized(true);
+                        sync_hub(&mut ctx, &window, &bubble_win, &bubble_wv);
+                    }
                     Some("window_maximize") => window.set_maximized(!window.is_maximized()),
-                    Some("window_close") => *control_flow = ControlFlow::Exit,
+                    Some("window_close") => {
+                        handle_close(&mut ctx, &window, &content_wv, &bubble_win, &bubble_wv, &source_id, control_flow);
+                    }
                     _ => {}
                 }
             }

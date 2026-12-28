@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use ureq::tls::{TlsConfig, TlsProvider};
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebAppEntry {
@@ -71,7 +71,12 @@ fn fetch_site_icon_png(url_str: &str) -> Option<Vec<u8>> {
     );
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(6)))
-        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
+        .tls_config(
+            TlsConfig::builder()
+                .provider(TlsProvider::NativeTls)
+                .root_certs(RootCerts::PlatformVerifier)
+                .build(),
+        )
         .build()
         .new_agent();
     let resp = agent.get(&icon_url).call().ok()?;
@@ -144,8 +149,10 @@ pub fn create_windows_shortcuts(app: &WebAppEntry) -> Result<(), String> {
         ps_escape(&ico_str),
         ps_escape(&link_name),
     );
+    use std::os::windows::process::CommandExt;
     let status = std::process::Command::new("powershell")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+        .creation_flags(0x0800_0000)
         .status()
         .map_err(|e| format!("Création raccourci échouée: {e}"))?;
     if !status.success() {
@@ -158,9 +165,16 @@ pub fn remove_windows_shortcuts(app_name: &str) {
     let safe_name: String = app_name
         .chars()
         .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
-        .collect();
+        .collect::<String>()
+        .trim()
+        .to_string();
+    if safe_name.is_empty() {
+        return;
+    }
     if let Ok(profile) = std::env::var("USERPROFILE") {
         let _ = fs::remove_file(PathBuf::from(&profile).join("Desktop").join(format!("{safe_name}.lnk")));
+        let _ = fs::remove_file(PathBuf::from(&profile).join("OneDrive/Desktop").join(format!("{safe_name}.lnk")));
+        let _ = fs::remove_file(PathBuf::from(&profile).join("OneDrive/Bureau").join(format!("{safe_name}.lnk")));
     }
     if let Ok(appdata) = std::env::var("APPDATA") {
         let _ = fs::remove_file(
@@ -169,6 +183,20 @@ pub fn remove_windows_shortcuts(app_name: &str) {
                 .join(format!("{safe_name}.lnk")),
         );
     }
+    // Also resolve localized Desktop / Start Menu via .NET Environment::GetFolderPath (handles redirected OneDrive Desktop)
+    let script = format!(
+        "$d = [Environment]::GetFolderPath('Desktop'); \
+         $p = Join-Path ([Environment]::GetFolderPath('Programs')) 'STRYX Apps'; \
+         Remove-Item -LiteralPath (Join-Path $d '{}.lnk') -Force -ErrorAction SilentlyContinue; \
+         Remove-Item -LiteralPath (Join-Path $p '{}.lnk') -Force -ErrorAction SilentlyContinue;",
+        ps_escape(&safe_name),
+        ps_escape(&safe_name),
+    );
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+        .creation_flags(0x0800_0000)
+        .status();
 }
 
 pub fn install_web_app(data_dir: &Path, raw_name: &str, raw_url: &str) -> Result<WebAppEntry, String> {
@@ -189,6 +217,7 @@ pub fn install_web_app(data_dir: &Path, raw_name: &str, raw_url: &str) -> Result
     let (icon_path, icon_data) = if let Some(png) = fetch_site_icon_png(&url) {
         let ico_file = app_dir.join("app.ico");
         let _ = fs::write(&ico_file, wrap_png_as_ico(&png));
+        let _ = fs::write(app_dir.join("app.png"), &png);
         (
             Some(ico_file.to_string_lossy().to_string()),
             Some(base64_png_data_uri(&png)),

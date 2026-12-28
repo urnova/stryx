@@ -7,7 +7,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
-      background: #06090f; color: #f3f5f8;
+      background: #111215; color: #f2f3f5;
       font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
       overflow: hidden; user-select: none;
       border: 1px solid rgba(255,255,255,0.09);
@@ -144,7 +144,7 @@
             <path d="M298 6H313.5L331.5 22.8L349.5 6H365L340 28L366.5 50H350.5L331.5 33.2L312.5 50H296.5L323 28L298 6Z" fill="currentColor"/>
           </svg>
         </div>
-        <div class="hero-meta" id="versionMeta">Version 0.6.0 • Fait par Astral</div>
+        <div class="hero-meta" id="versionMeta">Version 0.9.0 • Fait par Astral</div>
       </div>
     </div>
 
@@ -156,6 +156,7 @@
       <div class="options">
         <div class="opt"><span>Créer un raccourci sur le Bureau</span><button class="toggle on" data-opt="desktop"></button></div>
         <div class="opt"><span>Ajouter au Menu Démarrer</span><button class="toggle on" data-opt="startmenu"></button></div>
+        <div class="opt"><span>Épingler à la barre des tâches</span><button class="toggle on" data-opt="taskbar"></button></div>
         <div class="opt"><span>Enregistrer le protocole stryx:// &amp; Applications par défaut</span><button class="toggle on" data-opt="register"></button></div>
         <div class="opt"><span>Lancer STRYX après l'installation</span><button class="toggle on" data-opt="launch"></button></div>
       </div>
@@ -170,6 +171,7 @@
       <div class="done-check">✓</div>
       <strong style="font-size:17px;">STRYX est prêt !</strong>
       <p style="font-size:13px;color:#9aa3b2;">Installation réussie avec mises à jour automatiques (canal Stable par défaut, Bêta activable dans les paramètres).</p>
+      <p id="taskbarNote" style="font-size:11.6px;color:#7c879b;display:none;"></p>
     </div>
 
     <div class="actions">
@@ -181,7 +183,7 @@
 
   <script>
     const send = (type, payload = {}) => window.ipc && window.ipc.postMessage(JSON.stringify({ type, ...payload }));
-    const opts = { desktop: true, startmenu: true, register: true, launch: true };
+    const opts = { desktop: true, startmenu: true, taskbar: true, register: true, launch: true };
 
     document.querySelectorAll(".toggle[data-opt]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -219,13 +221,18 @@
       document.getElementById("progText").textContent = msg;
     };
 
-    window.__setDone = (autoLaunched) => {
+    window.__setDone = (autoLaunched, taskbarNote) => {
       document.getElementById("progressView").classList.remove("show");
       document.getElementById("doneView").classList.add("show");
       document.getElementById("btnInstall").classList.add("hidden");
       document.getElementById("btnCancel").disabled = false;
       document.getElementById("btnCancel").textContent = "Fermer";
       if (!autoLaunched) document.getElementById("btnLaunch").classList.remove("hidden");
+      if (taskbarNote) {
+        const tn = document.getElementById("taskbarNote");
+        tn.textContent = taskbarNote;
+        tn.style.display = "block";
+      }
     };
 
     window.__setError = (msg) => {

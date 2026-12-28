@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>STRYX App</title>
+  <script>(function(){try{var t=localStorage.getItem("stryx_ui_theme")||"dark";document.documentElement.dataset.uiTheme=t;}catch(e){}})();</script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="/app_shell.css">
 </head>
@@ -18,6 +19,7 @@
       <button class="ab-btn" id="abBack" title="Précédent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>
       <button class="ab-btn" id="abReload" title="Actualiser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
       <button class="ab-btn" id="abOpenBrowser" title="Ouvrir dans STRYX"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+      <button class="ab-btn ab-danger" id="abUninstall" title="Désinstaller cette application"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
       <div class="ab-sep"></div>
       <button class="ab-win" id="abMin" title="Réduire"><svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
       <button class="ab-win" id="abMax" title="Agrandir"><svg viewBox="0 0 12 12" fill="none"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" stroke="currentColor" stroke-width="1.2"/></svg></button>
@@ -28,4 +30,3 @@
   <script src="/app_shell.js"></script>
 </body>
 </html>
-
