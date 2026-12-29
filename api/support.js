@@ -29,7 +29,7 @@ function readJsonBody(req) {
   return {};
 }
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   applyCors(req, res);
   if (req.method === "OPTIONS") {
     return res.status(204).end();

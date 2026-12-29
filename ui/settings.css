@@ -1029,16 +1029,144 @@ kbd {
 .upd-notes { font-size: 12px; color: var(--text-soft); line-height: 1.5; max-height: 130px; overflow-y: auto; padding: 10px 12px; border-radius: 9px; background: var(--subtle-bg); border: 1px solid var(--border); white-space: pre-wrap; }
 
 /* Support Eva & Diagnostics (Astral Hub) */
+.sup-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.sup-hub-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  font-size: 11.8px;
+  font-weight: 600;
+  color: var(--text-soft);
+  flex-shrink: 0;
+}
+.sup-hub-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.sup-hub-badge.ok { border-color: rgba(52, 211, 153, 0.45); color: #34d399; }
+.sup-hub-badge.ok .sup-hub-dot { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.6); }
+.sup-hub-badge.warn { border-color: rgba(251, 191, 36, 0.45); color: #fbbf24; }
+.sup-hub-badge.warn .sup-hub-dot { background: #fbbf24; }
+.sup-hub-badge.err { border-color: rgba(248, 113, 113, 0.45); color: #f87171; }
+.sup-hub-badge.err .sup-hub-dot { background: #f87171; }
+.sup-diag-banner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: rgba(248, 113, 113, 0.08);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+  font-size: 12.2px;
+  line-height: 1.45;
+}
+.sup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+.sup-eva-card, .sup-side-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sup-eva-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.sup-eva-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sup-eva-avatar svg { width: 26px; height: 26px; }
+.sup-eva-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sup-eva-meta strong { font-size: 13.8px; color: var(--text-strong); display: inline-flex; align-items: center; gap: 6px; }
+.sup-eva-meta small { font-size: 11.4px; color: var(--text-muted); }
+.sup-eva-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.15);
+  color: var(--accent);
+}
+.sup-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sup-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--subtle-bg);
+  border: 1px solid var(--border);
+  color: var(--text-soft);
+  font-size: 11.2px;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.sup-chip:hover { background: var(--hover-bg-strong); color: var(--text-strong); border-color: rgba(var(--accent-rgb), 0.35); }
+.sup-subtabs {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.sup-subtab {
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-soft);
+  transition: background 0.12s, color 0.12s;
+}
+.sup-subtab:hover { background: var(--hover-bg); color: var(--text-strong); }
+.sup-subtab.active {
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.sup-pane { display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 960px) {
+  .sup-grid { grid-template-columns: 1fr; }
+}
 .sup-chat-log,
 .sup-thread {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 220px;
-  min-height: 76px;
+  max-height: 250px;
+  min-height: 140px;
   overflow-y: auto;
-  padding: 10px;
-  border-radius: 10px;
+  padding: 12px;
+  border-radius: 11px;
   background: var(--subtle-bg);
   border: 1px solid var(--border);
 }

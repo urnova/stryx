@@ -488,7 +488,7 @@
       // Group 5 — Settings, Eva Support, Updates & Quit
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
       bodyEl.appendChild(menuBtn(IC.life, "Aide et support (Eva)", "", () => send("new_or_focus_internal", { url: "stryx://settings#support" })));
-      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.10.2"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.10.3"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(menuBtn(IC.power, "Fermer STRYX", "", () => send("quit_app"), true));
       reportExactHeight(mode);
       return;

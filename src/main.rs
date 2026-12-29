@@ -210,6 +210,7 @@ fn main() {
         && store.profiles.profiles.len() > 1
         && store.profiles.show_picker_on_startup;
 
+    let has_startup_urls = !startup_urls.is_empty();
     let mut app = BrowserApp::new(
         window,
         side_panel_win,
@@ -233,12 +234,27 @@ fn main() {
     audio_viz::start_wasapi_visualizer(proxy.clone());
     app.sync_audio_viz_active();
 
-    // Background ticker for tab sleeping & silent startup update check
+    // Startup silent auto-update: clean old installers; if a newer version was already downloaded, install & relaunch immediately!
+    let updates_dir = updater::updates_dir(&app.store.data_dir);
+    updater::cleanup_old_installers(&updates_dir, state::APP_VERSION);
+    if !is_secondary_window && !has_startup_urls {
+        if let Some((_ver, path)) = updater::find_cached_newer_installer(
+            &updates_dir,
+            state::APP_VERSION,
+            &app.store.settings.update_channel,
+        ) {
+            if updater::launch_update_installer(&path).is_ok() {
+                return;
+            }
+        }
+    }
+
+    // Background ticker for tab sleeping & automatic startup + periodic update check/download
     let ticker_proxy = proxy.clone();
     let initial_channel = app.store.settings.update_channel.clone();
     let telemetry_opt_in = app.store.settings.telemetry_analytics_consent;
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(4));
+        std::thread::sleep(Duration::from_secs(2));
         if telemetry_opt_in {
             let _ = support::send_opt_in_event(true, "app_launch", "feature", state::APP_VERSION);
         }
@@ -255,6 +271,17 @@ fn main() {
             }
             if count % 15 == 0 && ticker_proxy.send_event(UserEvent::Tick).is_err() {
                 break;
+            }
+            // Re-check GitHub releases automatically every 15 minutes (450 * 2s)
+            if count % 450 == 0 {
+                let p = ticker_proxy.clone();
+                let ch = initial_channel.clone();
+                std::thread::spawn(move || {
+                    let res = updater::check_latest_release(state::APP_VERSION, &ch);
+                    if matches!(res, UpdaterState::Available { .. }) {
+                        let _ = p.send_event(UserEvent::UpdaterEvent(res));
+                    }
+                });
             }
         }
     });
@@ -557,8 +584,49 @@ fn main() {
                     }
                 }
                 UserEvent::UpdaterEvent(state) => {
+                    // Prevent stale/duplicate "Available" events from clobbering an active download or ready state
+                    let is_busy = matches!(
+                        app.updater_state,
+                        UpdaterState::Downloading { .. } | UpdaterState::Ready { .. }
+                    );
+                    if matches!(state, UpdaterState::Available { .. }) && is_busy {
+                        return;
+                    }
+                    let auto_dl_payload = match &state {
+                        UpdaterState::Available { version, download_url, asset_name, .. } => {
+                            let cached = updater::find_cached_newer_installer(
+                                &updater::updates_dir(&app.store.data_dir),
+                                state::APP_VERSION,
+                                &app.store.settings.update_channel,
+                            );
+                            if let Some((cv, cp)) = cached {
+                                if cv == *version {
+                                    Some(Err((cv, cp)))
+                                } else {
+                                    Some(Ok((version.clone(), download_url.clone(), asset_name.clone())))
+                                }
+                            } else {
+                                Some(Ok((version.clone(), download_url.clone(), asset_name.clone())))
+                            }
+                        }
+                        _ => None,
+                    };
                     app.updater_state = state;
                     app.broadcast_updater_state();
+                    if let Some(action) = auto_dl_payload {
+                        match action {
+                            Err((ver, path)) => {
+                                app.updater_state = UpdaterState::Ready {
+                                    version: ver,
+                                    installer_path: path.to_string_lossy().to_string(),
+                                };
+                                app.broadcast_updater_state();
+                            }
+                            Ok((version, download_url, asset_name)) => {
+                                tabs::run_updater_download(app.proxy.clone(), download_url, asset_name, version);
+                            }
+                        }
+                    }
                 }
                 UserEvent::ScanCacheReady { browsers, extensions } => {
                     app.scan_in_flight = false;
@@ -1912,12 +1980,14 @@ fn handle_ipc(
                 tabs::run_updater_download(app.proxy.clone(), download_url, asset_name, version);
             }
         }
-        "install_update" => {
+        "install_update" | "restart_to_update" => {
             if let UpdaterState::Ready { installer_path, .. } = app.updater_state.clone() {
                 if updater::launch_update_installer(&PathBuf::from(installer_path)).is_ok() {
                     app.persist_session();
                     *control_flow = ControlFlow::Exit;
                 }
+            } else {
+                app.new_or_focus_internal("stryx://updates");
             }
         }
         "open_default_browser_settings" => {
@@ -1972,6 +2042,13 @@ fn handle_ipc(
                 let res = search::search_query(&query, &tab, &lang);
                 let data = serde_json::to_value(res).unwrap_or_else(|_| json!({}));
                 let _ = proxy.send_event(UserEvent::SearchResults { req_id, data });
+            });
+        }
+        "support_check_config" => {
+            let proxy = app.proxy.clone();
+            std::thread::spawn(move || {
+                let res = support::check_hub_config();
+                let _ = proxy.send_event(UserEvent::SupportResponse(json!({ "action": "config", "data": res })));
             });
         }
         "support_chat" => {

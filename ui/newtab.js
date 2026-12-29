@@ -403,7 +403,13 @@
       el.classList.toggle("active", Number(el.dataset.step) <= wizStep);
     });
     document.getElementById("wizBack").classList.toggle("hidden", wizStep === 0);
-    document.getElementById("wizNext").textContent = wizStep === 2 ? "Terminer & lancer STRYX" : "Suivant";
+    const nextBtn = document.getElementById("wizNext");
+    nextBtn.textContent = wizStep === 3 ? "Accepter & lancer STRYX" : "Suivant";
+    const skipBtn = document.getElementById("wizSkip");
+    if (skipBtn) skipBtn.classList.toggle("hidden", wizStep === 3);
+    const acceptChk = document.getElementById("wizPrivacyAccept");
+    if (acceptChk) nextBtn.disabled = (wizStep === 3 && !acceptChk.checked);
+    else nextBtn.disabled = false;
 
     // Category tabs + live thumbnail theme grid
     const wg = document.getElementById("wizThemesGrid");
@@ -518,15 +524,14 @@
     document.getElementById("wizMediaBubble").classList.toggle("on", settings.media_floating_bubble !== false);
 
     // Step 3 controls
-    document.getElementById("wizEngine").value = settings.search_engine || "google";
+    document.getElementById("wizEngine").value = settings.search_engine || "stryx";
     const wTr = document.getElementById("wizTrackerLevel");
     if (wTr) wTr.value = settings.tracker_level || (settings.adblock_enabled === false ? "off" : "balanced");
     const wTa = document.getElementById("wizTelAnalytics");
     if (wTa) wTa.classList.toggle("on", !!settings.telemetry_analytics_consent);
     const wTc = document.getElementById("wizTelCrash");
     if (wTc) wTc.classList.toggle("on", !!settings.telemetry_crash_reports);
-    document.getElementById("wizGoogleStyle").classList.toggle("on", settings.stryx_google_style !== false);
-    document.getElementById("wizAdblock").classList.toggle("on", settings.adblock_enabled !== false);
+    document.getElementById("wizGoogleStyle").classList.toggle("on", !!settings.stryx_google_style);
     document.getElementById("wizBeta").classList.toggle("on", settings.update_channel === "beta");
   }
 
@@ -538,11 +543,28 @@
   }
 
   document.getElementById("wizBack").addEventListener("click", () => { wizStep = Math.max(0, wizStep - 1); renderWizard(); });
-  document.getElementById("wizSkip").addEventListener("click", finishOnboarding);
+  document.getElementById("wizSkip").addEventListener("click", () => { wizStep = 3; renderWizard(); });
   document.getElementById("wizNext").addEventListener("click", () => {
-    if (wizStep < 2) { wizStep += 1; renderWizard(); }
-    else finishOnboarding();
+    if (wizStep < 3) { wizStep += 1; renderWizard(); }
+    else {
+      const acceptChk = document.getElementById("wizPrivacyAccept");
+      if (acceptChk && !acceptChk.checked) {
+        const lbl = document.getElementById("wizConsentLabel");
+        if (lbl) lbl.classList.add("needs-check");
+        return;
+      }
+      finishOnboarding();
+    }
   });
+  const wizPrivChk = document.getElementById("wizPrivacyAccept");
+  if (wizPrivChk) {
+    wizPrivChk.addEventListener("change", () => {
+      const lbl = document.getElementById("wizConsentLabel");
+      if (lbl) lbl.classList.remove("needs-check");
+      const nextBtn = document.getElementById("wizNext");
+      if (nextBtn && wizStep === 3) nextBtn.disabled = !wizPrivChk.checked;
+    });
+  }
   document.getElementById("wizSoundEnable").addEventListener("click", () => {
     settings.ambient_sound_enabled = !settings.ambient_sound_enabled;
     syncAudio();

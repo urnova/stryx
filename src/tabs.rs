@@ -2570,11 +2570,12 @@ impl BrowserApp {
             .unwrap_or(0);
         let is_bookmarked = self.store.is_bookmarked(&active_url);
 
-        let (update_available, latest_version) = match &self.updater_state {
-            UpdaterState::Available { version, .. } | UpdaterState::Ready { version, .. } => {
-                (true, Some(version.clone()))
-            }
-            _ => (false, None),
+        let (update_available, latest_version, update_status, update_progress) = match &self.updater_state {
+            UpdaterState::Checking => (false, None, "checking", 0u8),
+            UpdaterState::Available { version, .. } => (true, Some(version.clone()), "available", 0u8),
+            UpdaterState::Downloading { version, progress } => (true, Some(version.clone()), "downloading", *progress),
+            UpdaterState::Ready { version, .. } => (true, Some(version.clone()), "ready", 100u8),
+            _ => (false, None, "idle", 0u8),
         };
 
         let tabs: Vec<TabSummary> = self
@@ -2641,6 +2642,8 @@ impl BrowserApp {
             "trackerLevel": self.store.settings.tracker_level,
             "version": APP_VERSION,
             "updateAvailable": update_available,
+            "updateStatus": update_status,
+            "updateProgress": update_progress,
             "latestVersion": latest_version,
             "panelMode": self.panel_mode,
             "accountProvider": self.store.settings.account_provider,

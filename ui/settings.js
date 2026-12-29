@@ -1277,16 +1277,45 @@
     });
   }
 
+  function switchSupTab(tab) {
+    document.querySelectorAll(".sup-subtab").forEach((b) => b.classList.toggle("active", b.dataset.supTab === tab));
+    document.querySelectorAll(".sup-pane").forEach((p) => p.classList.toggle("hidden", p.id !== `supPane-${tab}`));
+  }
+  document.querySelectorAll(".sup-subtab").forEach((b) => {
+    b.addEventListener("click", () => switchSupTab(b.dataset.supTab));
+  });
+  document.querySelectorAll(".sup-chip[data-eva-prompt]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const inp = document.getElementById("supChatInput");
+      if (!inp) return;
+      inp.value = chip.dataset.evaPrompt || "";
+      const form = document.getElementById("supChatForm");
+      if (form) form.requestSubmit();
+    });
+  });
+
+  // Auto-probe Astral Hub Support connection when Support section is opened
+  let supConfigChecked = false;
+  function probeHubConfig() {
+    if (supConfigChecked) return;
+    supConfigChecked = true;
+    send("support_check_config");
+  }
+  const supNavBtn = document.querySelector('.sb-item[data-tab="support"]');
+  if (supNavBtn) supNavBtn.addEventListener("click", probeHubConfig);
+  if (location.hash === "#support") setTimeout(probeHubConfig, 180);
+
   const btnEscalate = document.getElementById("btnEscalateEvaTicket");
   if (btnEscalate) {
     btnEscalate.addEventListener("click", () => {
+      switchSupTab("ticket");
       const subj = document.getElementById("supTicketSubject");
       const msg = document.getElementById("supTicketMsg");
       const transcript = supHistory
         .map((m) => `${m.role === "user" ? "Vous" : "Eva"} : ${m.text}`)
         .join("\n");
       if (subj && !subj.value.trim()) {
-        subj.value = `Suite conversation Eva — STRYX v${meta.version || "0.9.13"}`;
+        subj.value = `Suite conversation Eva — STRYX v${meta.version || "0.10.3"}`;
       }
       if (msg) {
         msg.value = transcript
@@ -1294,7 +1323,6 @@
           : "Bonjour l'équipe Astral,\n";
         msg.focus();
       }
-      if (subj) subj.scrollIntoView({ behavior: "smooth", block: "center" });
       supSetStatus("supTicketStatus", "Conversation pré-remplie — cliquez sur « Ouvrir un ticket ».", "ok");
     });
   }
@@ -1359,6 +1387,38 @@
     if (!payload) return;
     const action = payload.action;
     const data = payload.data || {};
+    if (action === "config") {
+      const badge = document.getElementById("supHubBadge");
+      const lbl = document.getElementById("supHubLabel");
+      const banner = document.getElementById("supDiagBanner");
+      if (data.ok || data.enabled || data.configured === true) {
+        if (badge) badge.className = "sup-hub-badge ok";
+        if (lbl) lbl.textContent = "Astral Hub connecté";
+        if (banner) banner.classList.add("hidden");
+      } else if (data.httpStatus === 404) {
+        if (badge) badge.className = "sup-hub-badge err";
+        if (lbl) lbl.textContent = "API 404 sur Vercel";
+        if (banner) {
+          banner.textContent = "Les routes /api/support et /api/telemetry retournent HTTP 404 sur stryx.astraltechnologie.fr (le projet Vercel sert probablement uniquement le dossier website/ au lieu de la racine du dépôt). Eva, les tickets et la télémétrie ne peuvent pas encore atteindre Astral Hub tant que Root Directory n'est pas vide (`.`).";
+          banner.classList.remove("hidden");
+        }
+      } else if (data.httpStatus === 503 || data.configured === false) {
+        if (badge) badge.className = "sup-hub-badge warn";
+        if (lbl) lbl.textContent = "Clé Vercel manquante";
+        if (banner) {
+          banner.textContent = "Les routes API répondent bien, mais STRYX_ASTRAL_SUPPORT_KEY (et STRYX_ASTRAL_TELEMETRY_KEY) ne sont pas encore renseignées dans les variables d'environnement Vercel.";
+          banner.classList.remove("hidden");
+        }
+      } else {
+        if (badge) badge.className = "sup-hub-badge err";
+        if (lbl) lbl.textContent = "Hors ligne";
+        if (banner && data.error) {
+          banner.textContent = data.error;
+          banner.classList.remove("hidden");
+        }
+      }
+      return;
+    }
     if (action === "chat") {
       if (data.ok || data.reply || data.message) {
         const reply = data.reply || data.answer || data.message || "Réponse reçue.";

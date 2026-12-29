@@ -579,6 +579,48 @@ body.wizard-open .hero {
 .wizard-steps-indicator .dot.active { background: var(--accent); }
 .wizard-step { display: none; flex-direction: column; gap: 12px; }
 .wizard-step.active { display: flex; animation: stepIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.wiz-privacy-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.wiz-priv-row {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--subtle-bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wiz-priv-row strong { font-size: 12px; color: var(--text-strong); }
+.wiz-priv-row small { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+.wiz-consent-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  transition: border-color 0.16s, background 0.16s;
+}
+.wiz-consent-check input {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+.wiz-consent-check.needs-check {
+  border-color: #f87171;
+  background: rgba(248, 113, 113, 0.12);
+}
+#wizNext:disabled { opacity: 0.45; cursor: not-allowed; }
 @keyframes stepIn {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }

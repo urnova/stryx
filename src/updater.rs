@@ -149,6 +149,73 @@ pub fn check_latest_release(current_version: &str, channel: &str) -> UpdaterStat
     }
 }
 
+pub fn updates_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("updates")
+}
+
+/// Remove installers that are already installed (<= current_version) or stale .part files.
+pub fn cleanup_old_installers(updates_dir: &Path, current_version: &str) {
+    let Ok(cur) = Version::parse(current_version.trim_start_matches('v')) else { return };
+    let Ok(entries) = fs::read_dir(updates_dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let lc = name.to_lowercase();
+        if lc.ends_with(".part") {
+            let _ = fs::remove_file(entry.path());
+            continue;
+        }
+        if let Some(ver_str) = extract_setup_version(&name) {
+            if let Ok(ver) = Version::parse(&ver_str) {
+                if ver <= cur {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+}
+
+/// Return the highest already-downloaded installer strictly newer than `current_version`.
+pub fn find_cached_newer_installer(
+    updates_dir: &Path,
+    current_version: &str,
+    channel: &str,
+) -> Option<(String, PathBuf)> {
+    let cur = Version::parse(current_version.trim_start_matches('v')).ok()?;
+    let allow_beta = channel.eq_ignore_ascii_case("beta");
+    let entries = fs::read_dir(updates_dir).ok()?;
+    let mut best: Option<(Version, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let meta = fs::metadata(&path).ok()?;
+        if meta.len() < 3_000_000 {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(ver_str) = extract_setup_version(&name) else { continue };
+        let Ok(ver) = Version::parse(&ver_str) else { continue };
+        if !allow_beta && !ver.pre.is_empty() {
+            continue;
+        }
+        if ver <= cur {
+            continue;
+        }
+        if best.as_ref().map(|(bv, _)| ver > *bv).unwrap_or(true) {
+            best = Some((ver, path));
+        }
+    }
+    best.map(|(v, p)| (v.to_string(), p))
+}
+
+fn extract_setup_version(filename: &str) -> Option<String> {
+    let lc = filename.to_lowercase();
+    let rest = lc.strip_prefix("stryx-setup-")?;
+    let ver = rest.strip_suffix("-x64.exe")?;
+    Some(ver.to_string())
+}
+
 pub fn download_asset<F: Fn(u8)>(
     download_url: &str,
     asset_name: &str,
@@ -157,6 +224,7 @@ pub fn download_asset<F: Fn(u8)>(
 ) -> Result<PathBuf, String> {
     fs::create_dir_all(updates_dir).map_err(|e| e.to_string())?;
     let dest = updates_dir.join(asset_name);
+    let part = updates_dir.join(format!("{asset_name}.part"));
 
     let agent = http_agent();
     let mut resp = agent
@@ -173,17 +241,23 @@ pub fn download_asset<F: Fn(u8)>(
         .unwrap_or(0);
 
     let mut reader = resp.body_mut().as_reader();
-    let mut file = File::create(&dest).map_err(|e| e.to_string())?;
+    let mut file = File::create(&part).map_err(|e| e.to_string())?;
     let mut buf = [0u8; 32 * 1024];
     let mut downloaded: u64 = 0;
     let mut last_pct: u8 = 0;
 
     loop {
-        let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
+        let n = reader.read(&mut buf).map_err(|e| {
+            let _ = fs::remove_file(&part);
+            e.to_string()
+        })?;
         if n == 0 {
             break;
         }
-        file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+        file.write_all(&buf[..n]).map_err(|e| {
+            let _ = fs::remove_file(&part);
+            e.to_string()
+        })?;
         downloaded += n as u64;
         if total > 0 {
             let pct = ((downloaded as f64 / total as f64) * 100.0).min(100.0) as u8;
@@ -193,6 +267,16 @@ pub fn download_asset<F: Fn(u8)>(
             }
         }
     }
+    let _ = file.flush();
+    drop(file);
+    if downloaded < 3_000_000 || (total > 0 && downloaded != total) {
+        let _ = fs::remove_file(&part);
+        return Err("Téléchargement incomplet de l'installateur.".into());
+    }
+    if dest.exists() {
+        let _ = fs::remove_file(&dest);
+    }
+    fs::rename(&part, &dest).map_err(|e| e.to_string())?;
     on_progress(100);
     Ok(dest)
 }
@@ -260,6 +344,14 @@ mod tests {
     #[test]
     fn http_agent_initializes_with_native_tls() {
         let _agent = http_agent();
+    }
+
+    #[test]
+    fn extracts_setup_versions_and_skips_bad_names() {
+        assert_eq!(extract_setup_version("STRYX-Setup-0.10.3-x64.exe"), Some("0.10.3".into()));
+        assert_eq!(extract_setup_version("STRYX-Setup-0.11.0-beta.1-x64.exe"), Some("0.11.0-beta.1".into()));
+        assert_eq!(extract_setup_version("STRYX-Setup-0.10.3-x64.exe.part"), None);
+        assert_eq!(extract_setup_version("other.exe"), None);
     }
 
     #[test]

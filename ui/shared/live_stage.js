@@ -15,6 +15,56 @@
     }
   `;
 
+  // Dedicated subdivided mesh shader for separated hair strands:
+  // Root stays 100% locked (bend = 0.0), tips sway smoothly, NEVER touches face/body/uniform!
+  const STRAND_VERT_SRC = `
+    attribute vec2 aGrid;
+    varying vec2 vStrandUv;
+    varying float vBaseX;
+    uniform vec4 uRect;      // x0, y0, w, h in normalized texture space
+    uniform float uRootY;    // normalized Y anchor (0 movement at or above uRootY)
+    uniform float uTipY;     // normalized Y tip (full swing at or below uTipY)
+    uniform float uAmp;      // horizontal sway amplitude in normalized texture X
+    uniform float uSpeed;
+    uniform float uPhase;
+    uniform float uTime;
+    uniform vec2 uMouse;
+    uniform vec2 uRes;
+    uniform vec2 uTexSize;
+
+    void main() {
+      vec2 tex = vec2(uRect.x + aGrid.x * uRect.z, uRect.y + aGrid.y * uRect.w);
+      float span = max(0.001, uTipY - uRootY);
+      float bend = clamp((tex.y - uRootY) / span, 0.0, 1.0);
+      float flex = pow(bend, 1.75);
+      float wave = sin(uTime * uSpeed + uPhase - bend * 1.35)
+                 + 0.24 * sin(uTime * (uSpeed * 1.58) + uPhase * 1.7 - bend * 2.2);
+      tex.x += wave * uAmp * flex;
+      tex.y += cos(uTime * uSpeed + uPhase) * uAmp * 0.06 * flex;
+
+      float canvasAspect = uRes.x / max(uRes.y, 1.0);
+      float texAspect = uTexSize.x / max(uTexSize.y, 1.0);
+      vec2 adj = tex - uMouse * vec2(0.0038, 0.0022);
+      float uvX = (((adj.x - 0.02) / 0.965) + 0.015) * (texAspect / max(canvasAspect, 0.1));
+      float uvY = ((adj.y - 0.5) / 0.965) + 0.5;
+      gl_Position = vec4(uvX * 2.0 - 1.0, 1.0 - uvY * 2.0, 0.0, 1.0);
+      vStrandUv = aGrid;
+      vBaseX = adj.x;
+    }
+  `;
+
+  const STRAND_FRAG_SRC = `
+    precision highp float;
+    varying vec2 vStrandUv;
+    varying float vBaseX;
+    uniform sampler2D uStrandTex;
+    void main() {
+      vec4 c = texture2D(uStrandTex, vStrandUv);
+      float fade = 1.0 - smoothstep(0.47, 0.62, vBaseX);
+      gl_FragColor = vec4(c.rgb, c.a * fade);
+    }
+  `;
+
   const FRAG_SRC = `
     precision highp float;
     varying vec2 vUv;
@@ -24,6 +74,7 @@
     uniform float uBlink;
     uniform float uMode;      // 0.0 = character, 1.0 = cosmos, 2.0 = scenic
     uniform float uSwayScale; // bespoke hair/motion intensity per character
+    uniform float uHasLayers; // 1.0 = true separated hair layers (disable sheen so base stays 0/255 identical!)
     uniform float uPaperMode; // 1.0 = light paper mode (use baked scanline alpha, keep black ink intact!)
     uniform float uBass;      // real audio bass energy 0..1
     uniform float uMid;       // real audio mid energy 0..1
@@ -115,8 +166,8 @@
       vec3 tintMix = mix(uThemeTint, uAccent, 0.35);
 
       if (uMode < 0.5) {
-        if (uPaperMode < 0.5) {
-          // Dark mode characters: delicate pure-ambient silk sheen
+        if (uPaperMode < 0.5 && uHasLayers < 0.5) {
+          // Dark mode non-layered characters: delicate pure-ambient silk sheen
           float sweep = sin(baseUv.x * 4.0 + baseUv.y * 2.2 - uTime * 0.80);
           float sheen = smoothstep(0.76, 1.0, sweep) * lum * 0.042;
           float rimGlow = lum * 0.015 * smoothstep(0.16, 0.46, baseUv.x);
@@ -270,39 +321,53 @@
       this.charConfigs = {
         "anime-selene": {
           open: "anime-selene/open.jpg", closed: "anime-selene/closed.jpg",
-          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 1.0,
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
           tint: [208, 224, 255],
           halo: { pos: [0.25, 0.38], rad: 0.46, peak: 0.24 },
           fx: "selene", music: "lunar_waves"
         },
         "anime-vespera": {
-          open: "anime-vespera/open.jpg", closed: "anime-vespera/closed.jpg",
-          face: [0.27, 0.35], hasBlink: true, mode: 0.0, sway: 0.82,
+          open: "anime-vespera/base_open.jpg", closed: "anime-vespera/base_closed.jpg",
+          face: [0.27, 0.35], hasBlink: true, mode: 0.0, sway: 0.0,
           tint: [232, 190, 255],
           halo: { pos: [0.28, 0.34], rad: 0.42, peak: 0.20 },
-          fx: "vespera", music: "silk_bars"
+          fx: "vespera", music: "silk_bars",
+          layers: [
+            { src: "anime-vespera/strand_left.png", rect: [0.0335, 0.1918, 0.1726, 0.3638], rootY: 0.23, tipY: 0.54, amp: 0.0058, speed: 1.28, phase: 0.3 }
+          ]
         },
         "anime-nyx": {
           open: "anime-nyx/open.jpg", closed: "anime-nyx/closed.jpg",
-          face: [0.26, 0.36], hasBlink: true, mode: 0.0, sway: 1.15,
+          face: [0.26, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
           tint: [148, 218, 255],
           halo: { pos: [0.23, 0.40], rad: 0.40, peak: 0.19 },
           fx: "nyx", music: "cyber_wave"
         },
         // Gaming Legends (13)
         "gaming-miku": {
-          open: "gaming-miku/open.jpg", closed: "gaming-miku/closed.jpg",
-          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 1.05,
-          tint: [57, 197, 187], halo: { pos: [0.25, 0.38], rad: 0.44, peak: 0.20 }, fx: "nyx"
+          open: "gaming-miku/base_open.jpg", closed: "gaming-miku/base_closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [57, 197, 187], halo: { pos: [0.25, 0.38], rad: 0.44, peak: 0.20 }, fx: "nyx",
+          layers: [
+            { src: "gaming-miku/strand_left.png", rect: [0.0, 0.1111, 0.2068, 0.8175], rootY: 0.16, tipY: 0.88, amp: 0.0082, speed: 1.18, phase: 0.0 },
+            { src: "gaming-miku/strand_right.png", rect: [0.4033, 0.4709, 0.0714, 0.2976], rootY: 0.49, tipY: 0.74, amp: 0.0038, speed: 1.32, phase: 1.2 }
+          ]
         },
+        // Teto: TRUE Live2D-style layered hair rig!
+        // Face, bangs, hairclips, neck & uniform live on rigid base_open/base_closed (0 deformation EVER).
+        // ONLY the two separated outer drills animate on their own subdivided meshes BEHIND the fixed base!
         "gaming-teto": {
-          open: "gaming-teto/open.jpg", closed: "gaming-teto/closed.jpg",
-          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.85,
-          tint: [230, 57, 70], halo: { pos: [0.25, 0.38], rad: 0.44, peak: 0.20 }, fx: "vespera"
+          open: "gaming-teto/base_open.jpg", closed: "gaming-teto/base_closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [230, 57, 70], halo: { pos: [0.25, 0.38], rad: 0.44, peak: 0.20 }, fx: "vespera",
+          layers: [
+            { src: "gaming-teto/strand_left.png", rect: [0.0089, 0.0503, 0.2217, 0.6402], rootY: 0.14, tipY: 0.66, amp: 0.0085, speed: 1.25, phase: 0.0 },
+            { src: "gaming-teto/strand_right.png", rect: [0.4070, 0.1296, 0.0707, 0.3466], rootY: 0.15, tipY: 0.46, amp: 0.0038, speed: 1.38, phase: 1.1 }
+          ]
         },
         "gaming-v": {
           open: "gaming-v/open.jpg", closed: "gaming-v/closed.jpg",
-          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.55,
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
           tint: [248, 128, 86], halo: { pos: [0.26, 0.38], rad: 0.42, peak: 0.18 }, fx: "vespera"
         },
         "gaming-chief": {
@@ -312,13 +377,16 @@
         },
         "gaming-2b": {
           open: "gaming-2b/open.jpg", closed: "gaming-2b/closed.jpg",
-          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.85,
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
           tint: [220, 228, 245], halo: { pos: [0.25, 0.38], rad: 0.43, peak: 0.20 }, fx: "selene"
         },
         "gaming-geralt": {
-          open: "gaming-geralt/open.jpg", closed: "gaming-geralt/closed.jpg",
-          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.72,
-          tint: [216, 224, 238], halo: { pos: [0.25, 0.38], rad: 0.42, peak: 0.17 }, fx: "selene"
+          open: "gaming-geralt/base_open.jpg", closed: "gaming-geralt/base_closed.jpg",
+          face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [216, 224, 238], halo: { pos: [0.25, 0.38], rad: 0.42, peak: 0.17 }, fx: "selene",
+          layers: [
+            { src: "gaming-geralt/strand_left.png", rect: [0.0089, 0.2315, 0.1481, 0.3677], rootY: 0.26, tipY: 0.56, amp: 0.0068, speed: 1.15, phase: 0.4 }
+          ]
         },
         "gaming-jason": {
           open: "gaming-jason/open.jpg", closed: "gaming-jason/closed.jpg",
@@ -326,9 +394,12 @@
           tint: [164, 212, 255], halo: null, fx: "none"
         },
         "gaming-lucia": {
-          open: "gaming-lucia/open.jpg", closed: "gaming-lucia/closed.jpg",
-          face: [0.26, 0.35], hasBlink: true, mode: 0.0, sway: 0.82,
-          tint: [240, 214, 176], halo: { pos: [0.25, 0.37], rad: 0.42, peak: 0.18 }, fx: "vespera"
+          open: "gaming-lucia/base_open.jpg", closed: "gaming-lucia/base_closed.jpg",
+          face: [0.26, 0.35], hasBlink: true, mode: 0.0, sway: 0.0,
+          tint: [240, 214, 176], halo: { pos: [0.25, 0.37], rad: 0.42, peak: 0.18 }, fx: "vespera",
+          layers: [
+            { src: "gaming-lucia/strand_left.png", rect: [0.0387, 0.2817, 0.1339, 0.3664], rootY: 0.31, tipY: 0.62, amp: 0.0072, speed: 1.22, phase: 0.2 }
+          ]
         },
         "gaming-trevor": {
           open: "gaming-trevor/open.jpg", closed: "gaming-trevor/closed.jpg",
@@ -624,13 +695,54 @@
       gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
 
-      gl.useProgram(prog);
+      this.baseProg = prog;
       const buf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      const aPos = gl.getAttribLocation(prog, "aPos");
-      gl.enableVertexAttribArray(aPos);
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+      this.baseBuf = buf;
+      this.basePosLoc = gl.getAttribLocation(prog, "aPos");
+
+      // Compile subdivided hair-strand mesh program (root locked, tip sways!)
+      const svs = compile(gl.VERTEX_SHADER, STRAND_VERT_SRC);
+      const sfs = compile(gl.FRAGMENT_SHADER, STRAND_FRAG_SRC);
+      if (svs && sfs) {
+        const sp = gl.createProgram();
+        gl.attachShader(sp, svs);
+        gl.attachShader(sp, sfs);
+        gl.linkProgram(sp);
+        if (gl.getProgramParameter(sp, gl.LINK_STATUS)) {
+          this.strandProg = sp;
+          const segs = 28;
+          const verts = [];
+          for (let i = 0; i <= segs; i++) {
+            const t = i / segs;
+            verts.push(0.0, t, 1.0, t);
+          }
+          this.strandBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.strandBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+          this.strandVertCount = (segs + 1) * 2;
+          this.strandGridLoc = gl.getAttribLocation(sp, "aGrid");
+          this.sLoc = {
+            tex: gl.getUniformLocation(sp, "uStrandTex"),
+            rect: gl.getUniformLocation(sp, "uRect"),
+            rootY: gl.getUniformLocation(sp, "uRootY"),
+            tipY: gl.getUniformLocation(sp, "uTipY"),
+            amp: gl.getUniformLocation(sp, "uAmp"),
+            speed: gl.getUniformLocation(sp, "uSpeed"),
+            phase: gl.getUniformLocation(sp, "uPhase"),
+            time: gl.getUniformLocation(sp, "uTime"),
+            mouse: gl.getUniformLocation(sp, "uMouse"),
+            res: gl.getUniformLocation(sp, "uRes"),
+            texSize: gl.getUniformLocation(sp, "uTexSize")
+          };
+        }
+      }
+
+      gl.useProgram(this.baseProg);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.baseBuf);
+      gl.enableVertexAttribArray(this.basePosLoc);
+      gl.vertexAttribPointer(this.basePosLoc, 2, gl.FLOAT, false, 0, 0);
 
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -642,6 +754,7 @@
         blink: gl.getUniformLocation(prog, "uBlink"),
         mode: gl.getUniformLocation(prog, "uMode"),
         swayScale: gl.getUniformLocation(prog, "uSwayScale"),
+        hasLayers: gl.getUniformLocation(prog, "uHasLayers"),
         paperMode: gl.getUniformLocation(prog, "uPaperMode"),
         bass: gl.getUniformLocation(prog, "uBass"),
         mid: gl.getUniformLocation(prog, "uMid"),
@@ -822,6 +935,30 @@
       entry.imgClosed.onload = () => onLoad(false);
       entry.imgOpen.src = this.resolveAssetUrl(cfg.open);
       entry.imgClosed.src = this.resolveAssetUrl(cfg.closed);
+
+      // Load separated hair-strand layers once and cache GPU textures
+      entry.strands = [];
+      if (Array.isArray(cfg.layers)) {
+        for (const layerDef of cfg.layers) {
+          const sEntry = { def: layerDef, tex: null, img: new Image(), ready: false };
+          entry.strands.push(sEntry);
+          sEntry.img.crossOrigin = "anonymous";
+          sEntry.img.onload = () => {
+            if (!this.glReady || !this.gl) return;
+            const gl = this.gl;
+            const tex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sEntry.img);
+            sEntry.tex = tex;
+            sEntry.ready = true;
+          };
+          sEntry.img.src = this.resolveAssetUrl(layerDef.src);
+        }
+      }
     }
 
     setTheme(themeId) {
@@ -836,6 +973,11 @@
             if (this.gl) {
               if (old.openTex) this.gl.deleteTexture(old.openTex);
               if (old.closedTex) this.gl.deleteTexture(old.closedTex);
+              if (Array.isArray(old.strands)) {
+                for (const s of old.strands) {
+                  if (s.tex) this.gl.deleteTexture(s.tex);
+                }
+              }
             }
             delete this.textures[k];
           }
@@ -1028,6 +1170,38 @@
         const t = this.themeTint(cfg);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
+
+        // Pass 1: Draw separated hair-strand meshes BEHIND the rigid fixed base!
+        if (this.strandProg && Array.isArray(entry.strands) && entry.strands.length) {
+          gl.useProgram(this.strandProg);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.strandBuf);
+          gl.enableVertexAttribArray(this.strandGridLoc);
+          gl.vertexAttribPointer(this.strandGridLoc, 2, gl.FLOAT, false, 0, 0);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.uniform1i(this.sLoc.tex, 0);
+          gl.uniform1f(this.sLoc.time, this.time);
+          gl.uniform2f(this.sLoc.mouse, this.mouse.x, this.mouse.y);
+          gl.uniform2f(this.sLoc.res, this.glCanvas.width, this.glCanvas.height);
+          gl.uniform2f(this.sLoc.texSize, entry.texW, entry.texH);
+          for (const s of entry.strands) {
+            if (!s.ready || !s.tex) continue;
+            const d = s.def;
+            gl.bindTexture(gl.TEXTURE_2D, s.tex);
+            gl.uniform4f(this.sLoc.rect, d.rect[0], d.rect[1], d.rect[2], d.rect[3]);
+            gl.uniform1f(this.sLoc.rootY, d.rootY);
+            gl.uniform1f(this.sLoc.tipY, d.tipY);
+            gl.uniform1f(this.sLoc.amp, d.amp);
+            gl.uniform1f(this.sLoc.speed, d.speed);
+            gl.uniform1f(this.sLoc.phase, d.phase);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.strandVertCount);
+          }
+        }
+
+        // Pass 2: Draw the RIGID fixed base (face, bangs, clips, neck, uniform) — ZERO warp math!
+        gl.useProgram(this.baseProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.baseBuf);
+        gl.enableVertexAttribArray(this.basePosLoc);
+        gl.vertexAttribPointer(this.basePosLoc, 2, gl.FLOAT, false, 0, 0);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, entry.openTex);
         gl.uniform1i(this.uLoc.texOpen, 0);
@@ -1037,7 +1211,9 @@
         gl.uniform1f(this.uLoc.time, this.time);
         gl.uniform1f(this.uLoc.blink, cfg.hasBlink ? this.blinkValue : 0.0);
         gl.uniform1f(this.uLoc.mode, typeof cfg.mode === "number" ? cfg.mode : 0.0);
-        gl.uniform1f(this.uLoc.swayScale, typeof cfg.sway === "number" ? cfg.sway : 1.0);
+        const hasLayers = Array.isArray(entry.strands) && entry.strands.length > 0;
+        gl.uniform1f(this.uLoc.swayScale, typeof cfg.sway === "number" ? cfg.sway : 0.0);
+        gl.uniform1f(this.uLoc.hasLayers, hasLayers ? 1.0 : 0.0);
         gl.uniform1f(this.uLoc.paperMode, this.isInkPaper() ? 1.0 : 0.0);
         gl.uniform1f(this.uLoc.bass, this.fft.bass);
         gl.uniform1f(this.uLoc.mid, this.fft.mid);

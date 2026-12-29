@@ -50,7 +50,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.10.2",
+    version: "0.10.3",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -745,12 +745,28 @@
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.10.2";
     renderProfilePicker();
+    const uStatus = state.updateStatus || "idle";
+    const uProg = Number(state.updateProgress || 0);
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
-    versionPill.title = state.updateAvailable && state.latestVersion
-      ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
-      : window.t("updates", state.lang);
+    versionPill.classList.toggle("is-ready", uStatus === "ready");
+    versionPill.classList.toggle("is-downloading", uStatus === "downloading");
+    if (uStatus === "ready") {
+      versionText.textContent = state.lang === "en" ? "Restart" : "Redémarrer";
+      versionPill.title = state.latestVersion
+        ? `Redémarrer pour installer STRYX v${state.latestVersion}`
+        : "Redémarrer pour mettre à jour STRYX";
+    } else if (uStatus === "downloading") {
+      versionText.textContent = `${uProg}%`;
+      versionPill.title = state.latestVersion
+        ? `Téléchargement de STRYX v${state.latestVersion} (${uProg}%)`
+        : "Téléchargement de la mise à jour…";
+    } else {
+      versionText.textContent = state.version || "0.10.3";
+      versionPill.title = state.updateAvailable && state.latestVersion
+        ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
+        : window.t("updates", state.lang);
+    }
 
     const isWeb = /^https?:\/\//i.test(state.activeUrl || "") && !(state.activeUrl || "").includes("stryx.localhost");
     installAppBtn.classList.toggle("hidden", !isWeb);
@@ -925,7 +941,14 @@
   document.getElementById("dockSettingsBtn").addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings" }); });
 
   addTabBtn.addEventListener("click", () => { sfx("tab_open"); send("new_tab", { url: "stryx://newtab", incognito: false }); });
-  versionPill.addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://updates" }); });
+  versionPill.addEventListener("click", () => {
+    sfx("click");
+    if (state.updateStatus === "ready") {
+      send("restart_to_update");
+    } else {
+      send("new_or_focus_internal", { url: "stryx://updates" });
+    }
+  });
   document.getElementById("cmdBtn").addEventListener("click", () => { sfx("click"); send("open_command_palette"); });
   document.getElementById("tabsMgrBtn").addEventListener("click", (e) => openBubble("tabs", e.currentTarget));
   splitBtn.addEventListener("click", () => { sfx("click"); send("toggle_split_view"); });

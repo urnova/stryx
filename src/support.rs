@@ -49,6 +49,17 @@ pub fn build_error_payload(error_type: &str, message: &str, stack_trace: &str, a
     Some(obj)
 }
 
+fn format_http_error(err: ureq::Error, service_label: &str) -> String {
+    let raw = err.to_string();
+    if raw.contains("404") {
+        format!("{service_label} inaccessible (HTTP 404) — vérifiez que Root Directory est vide (`.`) sur le projet Vercel `stryx.astraltechnologie.fr` afin que `/api/*` soit déployé.")
+    } else if raw.contains("503") {
+        format!("{service_label} non configuré (HTTP 503) — ajoutez la variable d'environnement Astral Hub correspondante sur Vercel.")
+    } else {
+        format!("Connexion {service_label} impossible : {raw}")
+    }
+}
+
 fn post_json(url: &str, body: &Value) -> Value {
     let agent = http_agent();
     let encoded = serde_json::to_string(body).unwrap_or_else(|_| "{}".into());
@@ -65,7 +76,7 @@ fn post_json(url: &str, body: &Value) -> Value {
             })
         }
         Err(e) => {
-            json!({ "ok": false, "error": format!("Connexion impossible : {e}") })
+            json!({ "ok": false, "error": format_http_error(e, "Support Astral Hub") })
         }
     }
 }
@@ -80,9 +91,15 @@ fn get_json(url: &str) -> Value {
             })
         }
         Err(e) => {
-            json!({ "ok": false, "error": format!("Connexion impossible : {e}") })
+            let raw = e.to_string();
+            let code = if raw.contains("404") { 404 } else if raw.contains("503") { 503 } else { 0 };
+            json!({ "ok": false, "httpStatus": code, "error": format_http_error(e, "Support Astral Hub") })
         }
     }
+}
+
+pub fn check_hub_config() -> Value {
+    get_json(&format!("{SUPPORT_API_URL}?action=config"))
 }
 
 pub fn chat_with_eva(message: &str, history: Vec<Value>) -> Value {
