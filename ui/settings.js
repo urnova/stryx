@@ -9,7 +9,7 @@
     downloads: [],
     totalBlocked: 0,
     perf: null,
-    version: "0.9.0",
+    version: "0.9.12",
     updater: { status: "idle" },
     detectedBrowsers: [],
     detectedExtensions: [],
@@ -41,6 +41,7 @@
 
   let activeFilter = "all";
   let studioStage = null;
+  let themesRendered = false;
 
   function ensureStudio() {
     if (studioStage) { studioStage.resize(); return; }
@@ -53,6 +54,7 @@
       shootingStars: settings.shooting_stars !== false,
       homeBlink: settings.home_blink !== false,
       cursorSparkles: settings.cursor_sparkles !== false,
+      ecoMode: !!settings.eco_gpu_mode,
       compact: true,
       characterBasePath: "/assets/themes"
     });
@@ -94,7 +96,8 @@
       accent: settings.accent_color || "#ffffff",
       shootingStars: !!settings.shooting_stars,
       homeBlink: !!settings.home_blink,
-      cursorSparkles: !!settings.cursor_sparkles
+      cursorSparkles: !!settings.cursor_sparkles,
+      ecoMode: !!settings.eco_gpu_mode
     });
   }
 
@@ -121,7 +124,13 @@
     if (!document.getElementById(`panel-${tabId}`)) tabId = "general";
     document.querySelectorAll(".sb-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
     document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabId}`));
-    if (tabId === "themes") setTimeout(updateStudio, 20);
+    if (tabId === "themes") {
+      if (!themesRendered) { renderThemes(); themesRendered = true; }
+      if (studioStage) studioStage.setOptions({ paused: false });
+      setTimeout(updateStudio, 20);
+    } else if (studioStage) {
+      studioStage.setOptions({ paused: true });
+    }
     if (tabId === "updates") renderUpdatesPanel();
     if (tabId === "downloads") renderDownloadsPanel();
     if (tabId === "apps") send("reload_web_apps");
@@ -138,6 +147,24 @@
     }
   }
   window.__stryxSelectSection = setActiveTab;
+  window.__stryxSetTabVisible = function (visible) {
+    if (!visible) {
+      if (studioStage) studioStage.setOptions({ paused: true });
+      clearInterval(perfTimer);
+      return;
+    }
+    const themesOpen = document.getElementById("panel-themes")?.classList.contains("active");
+    if (themesOpen && studioStage) studioStage.setOptions({ paused: false });
+    const perfOpen = document.getElementById("panel-perf")?.classList.contains("active");
+    if (perfOpen) {
+      send("request_perf");
+      clearInterval(perfTimer);
+      perfTimer = setInterval(() => {
+        if (document.getElementById("panel-perf").classList.contains("active")) send("request_perf");
+        else clearInterval(perfTimer);
+      }, 3000);
+    }
+  };
 
   document.querySelectorAll(".sb-item").forEach((btn) => {
     btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
@@ -272,7 +299,7 @@
         const card = document.createElement("div");
         card.className = `theme-card${isActive ? " active" : ""}`;
         const imgSrc = th.id === "custom" ? `/assets/custom-wallpaper?v=${Date.now()}` : th.img;
-        const imgHtml = th.img ? `<img src="${imgSrc}" alt="" onerror="this.style.display='none'">` : "";
+        const imgHtml = th.img ? `<img src="${imgSrc}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">` : "";
         const liveTag = th.isCharacter ? `<span class="theme-live-pill">${th.hasBlink ? "WebGL2 • Blink" : "WebGL2 • Cheveux"}</span>` : th.isArt ? `<span class="theme-live-pill">WebGL2 • Art</span>` : "";
         const customActions = th.id === "custom"
           ? `<div class="theme-actions">
@@ -303,7 +330,7 @@
         card.className = `theme-card${isActive ? " active" : ""}`;
         card.style.position = "relative";
         const thumbUrl = `/assets/user-themes/${encodeURIComponent(pack.id)}/${encodeURIComponent(pack.open_file)}`;
-        card.innerHTML = `<button type="button" class="theme-card-del" title="Supprimer">×</button><div class="theme-preview"><img src="${thumbUrl}" alt="" onerror="this.style.display='none'"><span class="theme-live-pill">Pack</span><span class="theme-preview-badge">Actif</span></div><div class="theme-body"><strong></strong><small></small></div>`;
+        card.innerHTML = `<button type="button" class="theme-card-del" title="Supprimer">×</button><div class="theme-preview"><img src="${thumbUrl}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'"><span class="theme-live-pill">Pack</span><span class="theme-preview-badge">Actif</span></div><div class="theme-body"><strong></strong><small></small></div>`;
         card.querySelector("strong").textContent = pack.name;
         card.querySelector("small").textContent = pack.desc;
         card.addEventListener("click", (e) => {
@@ -449,7 +476,54 @@
     });
   }
 
+  const ADBLOCK_EXT_RE = /adblock|adguard|ublock|ghostery|privacy\s*badger/i;
+
+  function renderAdblockConflictBanner() {
+    const installed = settings.installed_extensions || [];
+    const activeBlockers = installed.filter((e) => e && e.enabled !== false && ADBLOCK_EXT_RE.test(e.name || ""));
+    const containers = [
+      document.getElementById("perfAdblockWarn"),
+      document.getElementById("extAdblockWarn")
+    ];
+    for (const box of containers) {
+      if (!box) continue;
+      if (activeBlockers.length < 2) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        continue;
+      }
+      box.classList.remove("hidden");
+      box.innerHTML = "";
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "meta";
+      metaDiv.style.flex = "1";
+      metaDiv.style.minWidth = "220px";
+      const strong = document.createElement("strong");
+      const names = activeBlockers.map((e) => (e.name || "Extension").split(/\s+[-–—]\s+/)[0].trim()).join(", ");
+      strong.textContent = `${activeBlockers.length} bloqueurs de publicités actifs en parallèle (${names})`;
+      const small = document.createElement("small");
+      small.textContent = "Chaque bloqueur Chromium consomme ~220–320 Mo de RAM en plus du bouclier Rust natif de STRYX.";
+      metaDiv.appendChild(strong);
+      metaDiv.appendChild(small);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-primary";
+      btn.textContent = "Désactiver les doublons (garder le bouclier STRYX)";
+      btn.addEventListener("click", () => {
+        for (const ext of activeBlockers) {
+          ext.enabled = false;
+          send("toggle_extension", { id: ext.id, enabled: false });
+        }
+        renderAdblockConflictBanner();
+      });
+      box.appendChild(metaDiv);
+      box.appendChild(btn);
+    }
+  }
+
   function renderExtensions() {
+    renderAdblockConflictBanner();
     const instBox = document.getElementById("installedExtsBox");
     instBox.innerHTML = "";
     const installed = settings.installed_extensions || [];
@@ -610,6 +684,7 @@
   }
 
   function renderPerf() {
+    renderAdblockConflictBanner();
     const tabs = meta.tabs || [];
     const internalCount = tabs.filter((t) => (t.displayUrl || "").startsWith("stryx://")).length;
     const sleepingCount = tabs.filter((t) => t.sleeping).length;
@@ -742,7 +817,7 @@
     const wm = document.getElementById("updWordmark");
     if (wm && !wm.innerHTML) wm.innerHTML = window.STRYX_BRAND.wordmarkSvg;
     const ver = document.getElementById("updVersion");
-    if (ver) ver.textContent = meta.version || "0.9.0";
+    if (ver) ver.textContent = meta.version || "0.9.12";
     const themeId = settings.theme || "anime-selene";
     const th = window.STRYX_BRAND.themes.find((x) => x.id === themeId) || window.STRYX_BRAND.themes[0];
     const heroImg = document.getElementById("updHeroImg");
@@ -777,7 +852,7 @@
     if (s.status === "checking") {
       statusEl.textContent = "Vérification sur GitHub Releases…";
     } else if (s.status === "up_to_date") {
-      statusEl.textContent = `Vous utilisez la dernière version (v${meta.version || "0.9.0"}).`;
+      statusEl.textContent = `Vous utilisez la dernière version (v${meta.version || "0.9.12"}).`;
     } else if (s.status === "available") {
       const ch = s.is_prerelease ? " [BÊTA]" : " [Stable]";
       statusEl.textContent = `Nouvelle version disponible${ch} : v${s.version}`;
@@ -858,7 +933,10 @@
     renderUiThemeSwatches();
     renderSwatches();
     renderSounds();
-    renderThemes();
+    if (themesRendered || document.getElementById("panel-themes")?.classList.contains("active")) {
+      renderThemes();
+      themesRendered = true;
+    }
     renderAccountAndImport();
     renderExtensions();
     renderWebApps();
@@ -1068,6 +1146,170 @@
       send("update_settings", { patch: { [key]: next } });
     });
   });
+
+  // ── Support Eva, Human Tickets & Bug Reports (Astral Hub) ──
+  const supHistory = [];
+  const SUP_TICKET_KEY = "stryx_last_support_ticket";
+  let activeTicket = null;
+  try {
+    const saved = localStorage.getItem(SUP_TICKET_KEY);
+    if (saved) activeTicket = JSON.parse(saved);
+  } catch (_) {}
+
+  function supAppendMsg(box, role, text) {
+    if (!box) return;
+    const div = document.createElement("div");
+    div.className = `sup-msg ${role}`;
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function supSetStatus(id, text, kind) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = `sup-status${kind ? " " + kind : ""}`;
+  }
+
+  function renderSavedTicket() {
+    const metaEl = document.getElementById("supTicketMeta");
+    const replyForm = document.getElementById("supTicketReplyForm");
+    if (!metaEl || !replyForm) return;
+    if (activeTicket && activeTicket.id && activeTicket.token) {
+      metaEl.textContent = `Ticket #${activeTicket.id.slice(-8)} — ${activeTicket.status || "open"}`;
+      replyForm.classList.remove("hidden");
+    } else {
+      metaEl.textContent = "Aucun ticket enregistré localement.";
+      replyForm.classList.add("hidden");
+    }
+  }
+  renderSavedTicket();
+
+  const supChatForm = document.getElementById("supChatForm");
+  if (supChatForm) {
+    supChatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("supChatInput");
+      const msg = (inp.value || "").trim();
+      if (!msg) return;
+      inp.value = "";
+      supAppendMsg(document.getElementById("supChatLog"), "user", msg);
+      supHistory.push({ role: "user", text: msg });
+      supSetStatus("supChatStatus", "Eva réfléchit…");
+      send("support_chat", { message: msg, history: supHistory.slice(-16) });
+    });
+  }
+
+  const supBugSendBtn = document.getElementById("supBugSendBtn");
+  if (supBugSendBtn) {
+    supBugSendBtn.addEventListener("click", () => {
+      const desc = (document.getElementById("supBugDesc").value || "").trim();
+      const errType = document.getElementById("supBugType").value || "UserReport";
+      if (!desc) {
+        supSetStatus("supBugStatus", "Décrivez le bug avant d'envoyer.", "err");
+        return;
+      }
+      supSetStatus("supBugStatus", "Envoi…");
+      send("telemetry_report_error", { errorType: errType, message: desc, stackTrace: "" });
+    });
+  }
+
+  const supTicketCreateBtn = document.getElementById("supTicketCreateBtn");
+  if (supTicketCreateBtn) {
+    supTicketCreateBtn.addEventListener("click", () => {
+      const subject = (document.getElementById("supTicketSubject").value || "").trim();
+      const message = (document.getElementById("supTicketMsg").value || "").trim();
+      if (!subject || !message) {
+        supSetStatus("supTicketStatus", "Sujet et message requis.", "err");
+        return;
+      }
+      supSetStatus("supTicketStatus", "Création du ticket…");
+      send("support_ticket_create", {
+        name: (document.getElementById("supTicketName").value || "").trim(),
+        email: (document.getElementById("supTicketEmail").value || "").trim(),
+        subject,
+        message,
+        evaTranscript: supHistory.slice(-24)
+      });
+    });
+  }
+
+  const supTicketRefreshBtn = document.getElementById("supTicketRefreshBtn");
+  if (supTicketRefreshBtn) {
+    supTicketRefreshBtn.addEventListener("click", () => {
+      if (!activeTicket || !activeTicket.id || !activeTicket.token) return;
+      supSetStatus("supTicketMeta", "Actualisation…");
+      send("support_ticket_get", { id: activeTicket.id, token: activeTicket.token });
+    });
+  }
+
+  const supTicketReplyForm = document.getElementById("supTicketReplyForm");
+  if (supTicketReplyForm) {
+    supTicketReplyForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!activeTicket || !activeTicket.id || !activeTicket.token) return;
+      const inp = document.getElementById("supTicketReplyInput");
+      const msg = (inp.value || "").trim();
+      if (!msg) return;
+      inp.value = "";
+      send("support_ticket_reply", { id: activeTicket.id, token: activeTicket.token, message: msg });
+    });
+  }
+
+  window.__stryxSupportResponse = function (payload) {
+    if (!payload) return;
+    const action = payload.action;
+    const data = payload.data || {};
+    if (action === "chat") {
+      if (data.ok || data.reply || data.message) {
+        const reply = data.reply || data.answer || data.message || "Réponse reçue.";
+        supAppendMsg(document.getElementById("supChatLog"), "eva", reply);
+        supHistory.push({ role: "eva", text: reply });
+        supSetStatus("supChatStatus", "");
+      } else {
+        supSetStatus("supChatStatus", data.error || "Eva indisponible pour le moment.", "err");
+      }
+    } else if (action === "ticket_create") {
+      if (data.ok && data.ticketId && data.trackingToken) {
+        activeTicket = { id: data.ticketId, token: data.trackingToken, status: "open" };
+        try { localStorage.setItem(SUP_TICKET_KEY, JSON.stringify(activeTicket)); } catch (_) {}
+        document.getElementById("supTicketSubject").value = "";
+        document.getElementById("supTicketMsg").value = "";
+        supSetStatus("supTicketStatus", "Ticket ouvert !", "ok");
+        renderSavedTicket();
+        send("support_ticket_get", { id: activeTicket.id, token: activeTicket.token });
+      } else {
+        supSetStatus("supTicketStatus", data.error || "Impossible d'ouvrir le ticket.", "err");
+      }
+    } else if (action === "ticket_get" || action === "ticket_reply") {
+      if (data.ok && data.ticket) {
+        if (activeTicket) activeTicket.status = data.ticket.status || activeTicket.status;
+        renderSavedTicket();
+        const th = document.getElementById("supTicketThread");
+        if (th) {
+          th.innerHTML = "";
+          const msgs = Array.isArray(data.ticket.messages) ? data.ticket.messages : [];
+          th.classList.toggle("hidden", msgs.length === 0);
+          for (const m of msgs) {
+            const role = m.authorRole === "user" ? "user" : (m.authorRole || "team");
+            supAppendMsg(th, role, `${m.authorName ? m.authorName + " : " : ""}${m.text || ""}`);
+          }
+        }
+      } else if (data.ok && action === "ticket_reply" && activeTicket) {
+        send("support_ticket_get", { id: activeTicket.id, token: activeTicket.token });
+      } else {
+        supSetStatus("supTicketMeta", data.error || "Impossible de lire le ticket.", "err");
+      }
+    } else if (action === "error_report") {
+      if (data.ok) {
+        document.getElementById("supBugDesc").value = "";
+        supSetStatus("supBugStatus", "Rapport transmis à Astral Hub.", "ok");
+      } else {
+        supSetStatus("supBugStatus", data.error || "Échec de l'envoi du rapport.", "err");
+      }
+    }
+  };
 
   send("internal_ready", { page: "settings" });
 })();

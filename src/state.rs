@@ -417,6 +417,9 @@ pub struct Settings {
     pub translate_target_lang: String,
     pub ui_sfx_enabled: bool,
     pub ui_sfx_pack: String, // "mechanical" | "cyber" | "soft" | "crystal"
+    pub eco_gpu_mode: bool,
+    pub telemetry_analytics_consent: bool,
+    pub telemetry_crash_reports: bool,
     pub shortcuts: Vec<QuickShortcut>,
 }
 
@@ -428,7 +431,7 @@ impl Default for Settings {
             restore_tabs: true,
             offer_save_passwords: true,
             sleep_after_minutes: 5,
-            unload_after_minutes: 30,
+            unload_after_minutes: 15,
             theme: "anime-selene".into(),
             ui_theme: "dark".into(),
             accent_color: "#ffffff".into(),
@@ -490,6 +493,9 @@ impl Default for Settings {
             translate_target_lang: "fr".into(),
             ui_sfx_enabled: false,
             ui_sfx_pack: "mechanical".into(),
+            eco_gpu_mode: false,
+            telemetry_analytics_consent: false,
+            telemetry_crash_reports: false,
             shortcuts: vec![
                 QuickShortcut {
                     title: "YouTube".into(),
@@ -744,6 +750,15 @@ impl Settings {
                 _ => "mechanical",
             };
             self.ui_sfx_pack = p.into();
+        }
+        if let Some(v) = obj.get("eco_gpu_mode").and_then(|v| v.as_bool()) {
+            self.eco_gpu_mode = v;
+        }
+        if let Some(v) = obj.get("telemetry_analytics_consent").and_then(|v| v.as_bool()) {
+            self.telemetry_analytics_consent = v;
+        }
+        if let Some(v) = obj.get("telemetry_crash_reports").and_then(|v| v.as_bool()) {
+            self.telemetry_crash_reports = v;
         }
         if let Some(v) = obj.get("shortcuts") {
             if let Ok(list) = serde_json::from_value::<Vec<QuickShortcut>>(v.clone()) {
@@ -1663,5 +1678,22 @@ mod tests {
         assert_eq!(s.audio_eq.gain, 1.5);
         assert_eq!(s.audio_eq.bands[0], 12.0);
         assert_eq!(s.audio_eq.bands[4], -12.0);
+    }
+
+    #[test]
+    fn eco_gpu_and_telemetry_consent_default_off_and_patchable() {
+        let mut s = Settings::default();
+        assert!(!s.eco_gpu_mode);
+        assert!(!s.telemetry_analytics_consent);
+        assert!(!s.telemetry_crash_reports);
+        assert_eq!(s.unload_after_minutes, 15);
+        s.apply_patch(&serde_json::json!({
+            "eco_gpu_mode": true,
+            "telemetry_analytics_consent": true,
+            "telemetry_crash_reports": true
+        }));
+        assert!(s.eco_gpu_mode);
+        assert!(s.telemetry_analytics_consent);
+        assert!(s.telemetry_crash_reports);
     }
 }

@@ -75,7 +75,7 @@
       if (!Array.isArray(list)) return;
       const stable = list.find((r) => !r.draft && !r.prerelease);
       if (!stable) return;
-      const ver = (stable.tag_name || "v0.9.11").replace(/^v/i, "");
+      const ver = (stable.tag_name || "v0.9.12").replace(/^v/i, "");
       const assets = stable.assets || [];
       const setup = assets.find((a) => a.name.toLowerCase().endsWith(".exe"));
       if (!setup) return;
@@ -126,4 +126,149 @@
     }
     requestAnimationFrame(loop);
   })();
+
+  // Support Eva Drawer (Astral Hub proxy via /api/support & strict opt-in /api/telemetry)
+  const evaFab = document.getElementById("evaFab");
+  const evaDrawer = document.getElementById("evaDrawer");
+  const evaClose = document.getElementById("evaClose");
+  const footerSupportLink = document.getElementById("footerSupportLink");
+  const evaHistory = [];
+  const CONSENT_KEY = "stryx_web_analytics_consent";
+
+  function openEvaDrawer(tab) {
+    if (!evaDrawer) return;
+    evaDrawer.classList.remove("hidden");
+    if (tab) switchEvaTab(tab);
+  }
+  function switchEvaTab(tab) {
+    document.querySelectorAll(".eva-tab").forEach((b) => b.classList.toggle("active", b.dataset.evatab === tab));
+    const map = { chat: "evaPaneChat", ticket: "evaPaneTicket", privacy: "evaPanePrivacy" };
+    Object.entries(map).forEach(([k, id]) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("active", k === tab);
+    });
+  }
+  if (evaFab && evaDrawer) {
+    evaFab.addEventListener("click", () => evaDrawer.classList.toggle("hidden"));
+  }
+  if (evaClose && evaDrawer) {
+    evaClose.addEventListener("click", () => evaDrawer.classList.add("hidden"));
+  }
+  if (footerSupportLink) {
+    footerSupportLink.addEventListener("click", (e) => {
+      e.preventDefault();
+      openEvaDrawer("chat");
+    });
+  }
+  document.querySelectorAll(".eva-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchEvaTab(btn.dataset.evatab));
+  });
+
+  function pushEvaMsg(role, text) {
+    const log = document.getElementById("evaLog");
+    if (!log) return;
+    const d = document.createElement("div");
+    d.className = `eva-msg ${role}`;
+    d.textContent = text;
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  const evaChatForm = document.getElementById("evaChatForm");
+  if (evaChatForm) {
+    evaChatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("evaChatInput");
+      const status = document.getElementById("evaChatStatus");
+      const msg = (inp.value || "").trim();
+      if (!msg) return;
+      inp.value = "";
+      pushEvaMsg("user", msg);
+      evaHistory.push({ role: "user", text: msg });
+      if (status) status.textContent = "Eva réfléchit…";
+      try {
+        const resp = await fetch("/api/support?action=chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: msg, history: evaHistory.slice(-16) })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && (data.reply || data.answer || data.message)) {
+          const reply = data.reply || data.answer || data.message;
+          pushEvaMsg("bot", reply);
+          evaHistory.push({ role: "eva", text: reply });
+          if (status) status.textContent = "";
+        } else {
+          if (status) status.textContent = data.error || "Support Eva temporairement indisponible.";
+        }
+      } catch (_) {
+        if (status) status.textContent = "Impossible de joindre le support.";
+      }
+    });
+  }
+
+  const evaTkSubmit = document.getElementById("evaTkSubmit");
+  if (evaTkSubmit) {
+    evaTkSubmit.addEventListener("click", async () => {
+      const status = document.getElementById("evaTkStatus");
+      const subject = (document.getElementById("evaTkSubject").value || "").trim();
+      const message = (document.getElementById("evaTkMsg").value || "").trim();
+      if (!subject || !message) {
+        if (status) status.textContent = "Sujet et message requis.";
+        return;
+      }
+      if (status) status.textContent = "Envoi du ticket…";
+      try {
+        const resp = await fetch("/api/support?action=ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userName: (document.getElementById("evaTkName").value || "").trim(),
+            userEmail: (document.getElementById("evaTkEmail").value || "").trim(),
+            subject,
+            message,
+            evaTranscript: evaHistory.slice(-24),
+            appVersion: "web",
+            platform: "web"
+          })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.ok) {
+          document.getElementById("evaTkSubject").value = "";
+          document.getElementById("evaTkMsg").value = "";
+          if (status) status.textContent = `Ticket ouvert (#${String(data.ticketId || "").slice(-8)}).`;
+        } else {
+          if (status) status.textContent = data.error || "Impossible d'ouvrir le ticket.";
+        }
+      } catch (_) {
+        if (status) status.textContent = "Impossible de joindre le support.";
+      }
+    });
+  }
+
+  const consentCheck = document.getElementById("evaConsentCheck");
+  const privStatus = document.getElementById("evaPrivacyStatus");
+  if (consentCheck) {
+    let saved = false;
+    try { saved = localStorage.getItem(CONSENT_KEY) === "1"; } catch (_) {}
+    consentCheck.checked = saved;
+    consentCheck.addEventListener("change", () => {
+      const on = !!consentCheck.checked;
+      try { localStorage.setItem(CONSENT_KEY, on ? "1" : "0"); } catch (_) {}
+      if (privStatus) privStatus.textContent = on ? "Statistiques anonymes activées." : "Statistiques anonymes désactivées.";
+      if (on) {
+        fetch("/api/telemetry?action=event", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            consent: { analytics: true },
+            name: "website_opt_in",
+            kind: "feature",
+            appVersion: "web",
+            platform: "web"
+          })
+        }).catch(() => {});
+      }
+    });
+  }
 })();

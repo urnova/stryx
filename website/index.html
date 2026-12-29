@@ -33,12 +33,12 @@
     <section class="hero">
       <div class="hero-logo" id="heroWordmark"></div>
       <p class="hero-sub">
-        Un navigateur Windows <strong>natif en Rust</strong>, ultra-léger et taillé pour les setups sombres. 16 thèmes animés (personnages, ISS, Starship, planètes &amp; paysages), multi-profils isolés, extensions épinglables, traduction intégrée, lecteur média audio-réactif et bouclier antipub natif.
+        Un navigateur Windows <strong>natif en Rust</strong>, ultra-léger et taillé pour les setups sombres. 37 thèmes animés (héroïnes anime, Légendes du gaming, voitures &amp; motos, ISS, Starship, planètes &amp; paysages), mode Éco GPU, multi-profils isolés, extensions épinglables, traduction intégrée, lecteur média audio-réactif et bouclier antipub natif.
       </p>
       <div class="hero-actions">
-        <a href="https://github.com/urnova/stryx/releases/download/v0.9.11/STRYX-Setup-0.9.11-x64.exe" download="STRYX-Setup-0.9.11-x64.exe" class="btn-primary" id="heroDownloadBtn">
+        <a href="https://github.com/urnova/stryx/releases/download/v0.9.12/STRYX-Setup-0.9.12-x64.exe" download="STRYX-Setup-0.9.12-x64.exe" class="btn-primary" id="heroDownloadBtn">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
-          <span id="heroDlText">Télécharger STRYX v0.9.11</span>
+          <span id="heroDlText">Télécharger STRYX v0.9.12</span>
         </a>
         <a href="#themes" class="btn-ghost">
           <span>Découvrir les thèmes</span>
@@ -53,7 +53,7 @@
             <div class="mock-tab active">✦ Nouvel onglet</div>
             <div class="mock-tab">Paramètres</div>
             <div class="mock-spacer"></div>
-            <span class="mock-pill" id="mockVersionPill">0.9.11</span>
+            <span class="mock-pill" id="mockVersionPill">0.9.12</span>
           </div>
           <div class="mock-toolbar">
             <div class="mock-omni">stryx://newtab</div>
@@ -121,8 +121,8 @@
         </article>
         <article class="card">
           <span class="card-tag">Design</span>
-          <h3>16 thèmes artistiques &amp; 8 interfaces</h3>
-          <p>3 héroïnes anime 3/4 à clignement IA natif, 8 thèmes espace (Starship, ISS, Jupiter/Juno, Terre, Gargantua…), 5 paysages monochromes, 8 couleurs d'interface (Sombre mat, Clair, Système PC, Rose nuit, Océan, Forêt, Violet, Obsidienne) synchronisées au démarrage.</p>
+          <h3>37 thèmes artistiques &amp; 8 interfaces</h3>
+          <p>3 héroïnes anime 3/4 à clignement natif, 13 Légendes du gaming, 8 voitures &amp; motos, 8 thèmes espace (Starship, ISS, Jupiter, Terre, Gargantua…), 5 paysages monochromes et 8 couleurs d'interface synchronisées dès le démarrage.</p>
         </article>
         <article class="card">
           <span class="card-tag">Immersion</span>
@@ -156,12 +156,12 @@
         <div class="dl-card featured">
           <div class="dl-head">
             <span class="dl-badge">Version Stable</span>
-            <span class="dl-version" id="dlVersion">v0.9.11</span>
+            <span class="dl-version" id="dlVersion">v0.9.12</span>
           </div>
           <h3>Installateur Windows officiel</h3>
-          <p class="dl-file" id="dlFileName">STRYX-Setup-0.9.11-x64.exe <span id="setupSize"></span></p>
+          <p class="dl-file" id="dlFileName">STRYX-Setup-0.9.12-x64.exe <span id="setupSize"></span></p>
           <p class="dl-desc">Installateur &amp; désinstallateur personnalisés STRYX (éditeur : <strong>Astral</strong>), raccourcis Bureau &amp; Menu Démarrer, associations <code>.html</code> / <code>.pdf</code>, protocole <code>stryx://</code> et mises à jour automatiques.</p>
-          <a id="setupLink" href="https://github.com/urnova/stryx/releases/download/v0.9.11/STRYX-Setup-0.9.11-x64.exe" download="STRYX-Setup-0.9.11-x64.exe" class="btn-primary full">Télécharger STRYX-Setup-0.9.11-x64.exe</a>
+          <a id="setupLink" href="https://github.com/urnova/stryx/releases/download/v0.9.12/STRYX-Setup-0.9.12-x64.exe" download="STRYX-Setup-0.9.12-x64.exe" class="btn-primary full">Télécharger STRYX-Setup-0.9.12-x64.exe</a>
         </div>
       </div>
 
@@ -180,8 +180,53 @@
       <a href="#features">Fonctionnalités</a>
       <a href="#themes">Thèmes</a>
       <a href="#download">Télécharger</a>
+      <a href="#support" id="footerSupportLink">Support &amp; Confidentialité</a>
     </div>
   </footer>
+
+  <!-- Discreet Support Eva floating button & obsidian drawer (Astral Hub) -->
+  <button type="button" class="eva-fab" id="evaFab" aria-label="Support Eva">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="m6.5 6.5 3.1 3.1M14.4 14.4l3.1 3.1M17.5 6.5l-3.1 3.1M9.6 14.4l-3.1 3.1"/></svg>
+    <span>Support Eva</span>
+  </button>
+
+  <aside class="eva-drawer hidden" id="evaDrawer" aria-label="Support Eva STRYX">
+    <div class="eva-drawer-head">
+      <strong>Support Eva · STRYX</strong>
+      <button type="button" class="eva-close" id="evaClose" aria-label="Fermer">×</button>
+    </div>
+    <div class="eva-tabs">
+      <button type="button" class="eva-tab active" data-evatab="chat">Chat Eva</button>
+      <button type="button" class="eva-tab" data-evatab="ticket">Ticket</button>
+      <button type="button" class="eva-tab" data-evatab="privacy">Confidentialité</button>
+    </div>
+    <div class="eva-pane active" id="evaPaneChat">
+      <div class="eva-log" id="evaLog">
+        <div class="eva-msg bot">Bonjour ! Je suis Eva, l'assistante support de STRYX Browser. Comment puis-je t'aider ?</div>
+      </div>
+      <form id="evaChatForm" class="eva-form">
+        <input id="evaChatInput" type="text" placeholder="Posez une question…" autocomplete="off">
+        <button type="submit" class="btn-primary eva-send">Envoyer</button>
+      </form>
+      <div class="eva-status" id="evaChatStatus"></div>
+    </div>
+    <div class="eva-pane" id="evaPaneTicket">
+      <input id="evaTkName" type="text" class="eva-input" placeholder="Votre nom (optionnel)">
+      <input id="evaTkEmail" type="email" class="eva-input" placeholder="Email de réponse (optionnel)">
+      <input id="evaTkSubject" type="text" class="eva-input" placeholder="Sujet">
+      <textarea id="evaTkMsg" class="eva-input eva-ta" placeholder="Décrivez votre demande…"></textarea>
+      <button type="button" class="btn-primary eva-send" id="evaTkSubmit">Ouvrir un ticket</button>
+      <div class="eva-status" id="evaTkStatus"></div>
+    </div>
+    <div class="eva-pane" id="evaPanePrivacy">
+      <p class="eva-privacy-note">Aucune télémétrie analytique n'est envoyée sans votre accord explicite (désactivée par défaut).</p>
+      <label class="eva-consent-row">
+        <input type="checkbox" id="evaConsentCheck">
+        <span>Autoriser les statistiques anonymes d'usage</span>
+      </label>
+      <div class="eva-status" id="evaPrivacyStatus"></div>
+    </div>
+  </aside>
 
   <script src="./live_stage.js"></script>
   <script src="./app.js"></script>

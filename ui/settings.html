@@ -67,6 +67,10 @@
           <span>Système &amp; Perf.</span>
         </button>
         <div class="sb-sep"></div>
+        <button class="sb-item" data-tab="support">
+          <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="m6.5 6.5 3.1 3.1M14.4 14.4l3.1 3.1M17.5 6.5l-3.1 3.1M9.6 14.4l-3.1 3.1"/></svg></span>
+          <span>Support &amp; Diagnostics</span>
+        </button>
         <button class="sb-item" data-tab="updates">
           <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span>
           <span>Mises à jour</span>
@@ -569,6 +573,7 @@
         </div>
 
         <div class="group-title spaced"><span>Extensions installées</span></div>
+        <div id="extAdblockWarn" class="setting-card warn-card hidden" style="margin-bottom:14px;"></div>
         <div id="installedExtsBox" class="tabs-status-list"></div>
 
         <details class="sound-studio-card" style="margin-top:16px;">
@@ -690,6 +695,13 @@
         <p class="perf-startup" id="perfStartup">Démarré en 0.00 s cette fois.</p>
 
         <div class="group-title spaced"><span>Moteur Chromium / WebView2</span></div>
+        <div class="setting-card wide-card" style="margin-bottom:14px;">
+          <div class="meta">
+            <strong>Mode Éco GPU &amp; Batterie</strong>
+            <small>Réduit la cadence et la résolution WebGL2 de l'accueil (1–2 fps au repos) pour garder votre carte graphique froide et silencieuse.</small>
+          </div>
+          <button class="toggle" role="switch" data-key="eco_gpu_mode"></button>
+        </div>
         <div class="two-col" style="margin-bottom:20px;">
           <div class="col">
             <div class="setting-card"><div class="meta"><strong>Zoom par pincement (trackpad)</strong></div><button class="toggle" role="switch" data-key="pinch_zoom"></button></div>
@@ -709,12 +721,102 @@
           </div>
         </div>
 
+        <div id="perfAdblockWarn" class="setting-card warn-card hidden" style="margin-bottom:16px;"></div>
         <div class="perf-table">
           <div class="perf-table-head"><span>Processus</span><span>Mémoire</span><span>CPU</span></div>
           <div id="perfProcRows"></div>
         </div>
         <div class="group-title spaced"><span>Onglets actifs</span></div>
         <div class="tabs-status-list" id="tabsStatusList"></div>
+      </section>
+
+      <!-- SUPPORT EVA, TICKETS & TELEMETRY (ASTRAL HUB) -->
+      <section class="panel" id="panel-support">
+        <h2 class="sec-h">Support Eva &amp; Diagnostics</h2>
+        <p class="sec-sub">Assistance IA Eva et escalade vers l'équipe Astral Hub, signalement de bugs auto-censuré et télémétrie strictement opt-in.</p>
+
+        <div class="two-col" style="margin-bottom:20px;">
+          <div class="col">
+            <div class="group-title"><span>Assistant Eva (Astral Hub)</span></div>
+            <div class="setting-card column-card sup-card">
+              <div id="supChatLog" class="sup-chat-log">
+                <div class="sup-msg eva">Bonjour ! Je suis Eva, l'assistante support de STRYX Browser. Comment puis-je t'aider ?</div>
+              </div>
+              <form id="supChatForm" class="sup-input-row">
+                <input id="supChatInput" type="text" class="ua-input" placeholder="Posez une question à Eva…" autocomplete="off" style="min-width:0;">
+                <button type="submit" class="btn btn-primary" id="supChatSendBtn">Envoyer</button>
+              </form>
+              <div id="supChatStatus" class="sup-status"></div>
+            </div>
+
+            <div class="group-title spaced"><span>Signaler un bug / crash</span></div>
+            <div class="setting-card column-card">
+              <select id="supBugType" class="ua-input sup-field">
+                <option value="UiBug">Problème d'interface / alignement</option>
+                <option value="SearchTheme">Thème moteur de recherche</option>
+                <option value="Performance">RAM / GPU / ralentissement</option>
+                <option value="Crash">Crash / fermeture inattendue</option>
+                <option value="Other">Autre bug</option>
+              </select>
+              <textarea id="supBugDesc" class="sys-textarea sup-ta" placeholder="Décrivez brièvement le bug (auto-censuré avant stockage sur Astral Hub)…"></textarea>
+              <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="supBugSendBtn">Envoyer le rapport</button>
+                <span id="supBugStatus" class="sup-status"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="group-title"><span>Ouvrir ou suivre un ticket humain</span></div>
+            <div class="setting-card column-card">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input id="supTicketName" type="text" class="ua-input" placeholder="Votre nom (optionnel)" style="min-width:120px;">
+                <input id="supTicketEmail" type="email" class="ua-input" placeholder="Email de réponse (optionnel)" style="min-width:140px;">
+              </div>
+              <input id="supTicketSubject" type="text" class="ua-input sup-field" placeholder="Sujet du ticket">
+              <textarea id="supTicketMsg" class="sys-textarea sup-ta" placeholder="Détails de votre demande (la conversation Eva sera jointe si disponible)…"></textarea>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="supTicketCreateBtn">Ouvrir un ticket</button>
+                <span id="supTicketStatus" class="sup-status"></span>
+              </div>
+            </div>
+
+            <div class="setting-card column-card" id="supTicketTrackerCard" style="margin-top:10px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <strong style="font-size:13px;">Ticket suivi</strong>
+                <button type="button" class="btn" id="supTicketRefreshBtn" style="height:28px;font-size:11.5px;">Actualiser</button>
+              </div>
+              <div id="supTicketMeta" class="sup-status">Aucun ticket enregistré localement.</div>
+              <div id="supTicketThread" class="sup-thread hidden"></div>
+              <form id="supTicketReplyForm" class="sup-input-row hidden">
+                <input id="supTicketReplyInput" type="text" class="ua-input" placeholder="Répondre à l'équipe…" style="min-width:0;">
+                <button type="submit" class="btn btn-primary">Répondre</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="group-title spaced"><span>Confidentialité &amp; Télémétrie (opt-in strict)</span></div>
+        <div class="two-col">
+          <div class="col">
+            <div class="setting-card">
+              <div class="meta">
+                <strong>Télémétrie analytique anonyme</strong>
+                <small>Désactivée par défaut. Si activée, envoie uniquement la version et l'événement d'ouverture anonymisé à Astral Hub.</small>
+              </div>
+              <button class="toggle" role="switch" data-key="telemetry_analytics_consent"></button>
+            </div>
+          </div>
+          <div class="col">
+            <div class="setting-card">
+              <div class="meta">
+                <strong>Autoriser les rapports de bugs</strong>
+                <small>Désactivé par défaut. Aucune donnée personnelle ni URL privée n'est transmise automatiquement.</small>
+              </div>
+              <button class="toggle" role="switch" data-key="telemetry_crash_reports"></button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- INTEGRATED UPDATES PANEL (never opens a second tab!) -->
@@ -731,7 +833,7 @@
             <div class="upd-badge"><span>Installé</span></div>
             <div class="upd-brand-row">
               <span class="upd-wordmark" id="updWordmark"></span>
-              <span class="upd-version" id="updVersion">0.9.0</span>
+              <span class="upd-version" id="updVersion">0.9.12</span>
             </div>
             <p class="upd-tagline">
               <span>Un navigateur Rust &amp; WebView2 natif avec son propre ciel</span>
@@ -746,10 +848,10 @@
 
         <div class="two-col" style="margin-top:20px;">
           <div class="col">
-            <div class="group-title"><span>Nouveau dans STRYX 0.9.0</span></div>
+            <div class="group-title"><span>Nouveau dans STRYX 0.9.12</span></div>
             <div class="info-card">
-              <h4>Thèmes d'interface, média multi-sources, veille audio intelligente &amp; icône Windows</h4>
-              <p>Protection anti-veille pour les onglets audio, musique, appels et épinglés (plus aucune coupure de YouTube Music), indicateur audio cliquable sur les onglets, bulle média aussi sur les Applications Web avec bascule multi-sources (<code>‹ 1/2 ›</code>) entre onglets et apps, 8 couleurs d'interface (Sombre mat, Clair, Système PC, Obsidienne, Rose nuit, Océan, Forêt, Violet) synchronisées au démarrage, exécution en arrière-plan avec icône Windows, multi-profils isolés, zéro freeze, extensions épinglables, traduction POST corrigée, recherche vocale en petite bulle dans la barre et audio-réactivité.</p>
+              <h4>Optimisation RAM/GPU, alignement UI &amp; Support Eva Astral Hub</h4>
+              <p>Moteur WebGL2 basse consommation (low-power, sans MSAA inutile, pause sur perte de focus et arrière-plan), Mode Éco GPU &amp; Batterie, mise en veille mémoire des onglets internes et libération immédiate des popups d'extensions fermés, suppression des flous lourds sur l'accueil, cadre Edge-style aligné au pixel près, boutons de fenêtre flush et intégration du Support Eva &amp; Diagnostics Astral Hub (télémétrie strictement opt-in, désactivée par défaut).</p>
             </div>
           </div>
 

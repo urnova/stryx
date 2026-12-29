@@ -298,6 +298,7 @@
         shootingStars: !!settings.shooting_stars,
         homeBlink: !!settings.home_blink,
         cursorSparkles: !!settings.cursor_sparkles,
+        ecoMode: !!settings.eco_gpu_mode,
         paperMode: isPaper,
         paused: animationsPaused
       });
@@ -308,6 +309,7 @@
         shootingStars: !!settings.shooting_stars,
         homeBlink: !!settings.home_blink,
         cursorSparkles: !!settings.cursor_sparkles,
+        ecoMode: !!settings.eco_gpu_mode,
         paperMode: isPaper,
         paused: animationsPaused
       });

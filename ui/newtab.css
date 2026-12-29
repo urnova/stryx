@@ -167,9 +167,9 @@ body.wizard-open .hero {
   align-items: center;
   padding: 0 7px 0 12px;
   border-radius: 999px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(16, 18, 24, 0.90);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.32);
   transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background 0.2s var(--ease);
@@ -211,7 +211,8 @@ body.wizard-open .hero {
   padding: 6px;
   border-radius: 14px;
   background: var(--bg-surface);
-  backdrop-filter: blur(20px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-pop);
   z-index: 999;
@@ -290,8 +291,8 @@ body.wizard-open .hero {
   padding: 6px;
   border-radius: 18px;
   background: var(--bg-surface);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-pop);
   display: flex;
@@ -407,9 +408,10 @@ body.wizard-open .hero {
   width: 50px;
   height: 50px;
   border-radius: 14px;
-  background: var(--glass-bg);
+  background: rgba(16, 18, 24, 0.90);
   border: 1px solid var(--border);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -470,9 +472,10 @@ body.wizard-open .hero {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: var(--glass-bg);
+  background: rgba(16, 18, 24, 0.90);
   border: 1px solid var(--border-strong);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   color: var(--text);
   display: flex;
   align-items: center;
@@ -683,9 +686,10 @@ body.wizard-open .hero {
   height: 36px;
   padding: 0 15px;
   border-radius: 999px;
-  background: var(--glass-bg);
+  background: rgba(16, 18, 24, 0.90);
   border: 1px solid var(--border-strong);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   color: var(--text);
   font-size: 13px;
   font-weight: 500;
@@ -704,8 +708,9 @@ body.wizard-open .hero {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -849,9 +854,9 @@ body.wizard-open .hero {
   flex-direction: column;
   padding: 10px 13px;
   border-radius: 16px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(16, 18, 24, 0.90);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34);
   animation: dockIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;

@@ -180,6 +180,10 @@
       this.homeBlink = opts.homeBlink !== false;
       this.cursorSparkles = opts.cursorSparkles !== false;
       this.paused = false;
+      this.ecoMode = !!opts.ecoMode;
+      this.windowBlurred = false;
+      this.lastRenderAt = 0;
+      this.lastInteractionAt = performance.now();
       this.audioPlaying = false;
       this.compact = !!opts.compact;
       this.characterBasePath = opts.characterBasePath || "/assets/themes";
@@ -254,6 +258,7 @@
         const cy = e.clientY - rect.top;
         this.mouseTarget.x = (cx / Math.max(rect.width, 1)) * 2 - 1;
         this.mouseTarget.y = (cy / Math.max(rect.height, 1)) * 2 - 1;
+        this.lastInteractionAt = performance.now();
         if (!this.paused && this.cursorSparkles && cx >= 0 && cy >= 0 && cx <= rect.width && cy <= rect.height) {
           const now = performance.now();
           if (now - this.lastSparkle > 26) {
@@ -280,9 +285,20 @@
           this.loop();
         }
       };
+      this._onBlur = () => { this.windowBlurred = true; };
+      this._onFocus = () => {
+        this.windowBlurred = false;
+        this.lastInteractionAt = performance.now();
+        if (!this._raf && !this._destroyed && !document.hidden && !this.paused) {
+          this.lastFrame = performance.now();
+          this.loop();
+        }
+      };
       this._destroyed = false;
       window.addEventListener("resize", this._onResize);
       window.addEventListener("mousemove", this._onMouseMove);
+      window.addEventListener("blur", this._onBlur);
+      window.addEventListener("focus", this._onFocus);
       document.addEventListener("visibilitychange", this._onVisibility);
 
       this._raf = null;
@@ -294,7 +310,20 @@
       if (this._raf) cancelAnimationFrame(this._raf);
       window.removeEventListener("resize", this._onResize);
       window.removeEventListener("mousemove", this._onMouseMove);
+      window.removeEventListener("blur", this._onBlur);
+      window.removeEventListener("focus", this._onFocus);
       document.removeEventListener("visibilitychange", this._onVisibility);
+      if (this.gl) {
+        for (const k of Object.keys(this.textures)) {
+          const t = this.textures[k];
+          if (t.openTex) this.gl.deleteTexture(t.openTex);
+          if (t.closedTex) this.gl.deleteTexture(t.closedTex);
+        }
+        this.textures = {};
+        const ext = this.gl.getExtension("WEBGL_lose_context");
+        if (ext) ext.loseContext();
+        this.gl = null;
+      }
     }
 
     setAudioPlaying(isPlaying) {
@@ -303,7 +332,15 @@
 
     initGL() {
       if (!this.glCanvas) return;
-      const glOpts = { alpha: true, antialias: true, premultipliedAlpha: false };
+      const glOpts = {
+        alpha: true,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        premultipliedAlpha: false,
+        preserveDrawingBuffer: false,
+        powerPreference: "low-power"
+      };
       const gl = this.glCanvas.getContext("webgl2", glOpts) || this.glCanvas.getContext("webgl", glOpts);
       if (!gl) return;
       this.gl = gl;
@@ -483,7 +520,7 @@
         : { width: window.innerWidth, height: window.innerHeight };
       this.w = Math.max(1, Math.round(rect.width));
       this.h = Math.max(1, Math.round(rect.height));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = this.ecoMode ? 0.85 : 1.0;
 
       for (const c of [this.skyCanvas, this.glCanvas, this.fxCanvas]) {
         if (!c) continue;
@@ -737,11 +774,18 @@
     }
 
     loop() {
-      if (this._destroyed || document.hidden) {
+      if (this._destroyed || document.hidden || this.paused) {
         this._raf = null;
         return;
       }
       const now = performance.now();
+      const activeMotion = (now - this.lastInteractionAt < 1000) || this.sparkles.length > 0 || this.blinkQueue.length > 0;
+      const minDeltaMs = this.windowBlurred ? 250 : (activeMotion ? 22 : 50);
+      if (now - this.lastRenderAt < minDeltaMs) {
+        this._raf = requestAnimationFrame(() => this.loop());
+        return;
+      }
+      this.lastRenderAt = now;
       const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
       this.lastFrame = now;
       if (!this.paused) this.time += dt;

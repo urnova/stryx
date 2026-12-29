@@ -55,9 +55,38 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use wry::dpi::{Position, Size};
 use wry::{
-    NewWindowResponse, PageLoadEvent, Rect, Theme, WebContext, WebView, WebViewBuilder,
-    WebViewBuilderExtWindows, WebViewExtWindows,
+    MemoryUsageLevel, NewWindowResponse, PageLoadEvent, Rect, Theme, WebContext, WebView,
+    WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows,
 };
+
+/// Shared Chromium args applied identically to EVERY WebView sharing a WebContext.
+pub const STRYX_WEBVIEW_ARGS: &str = "--enable-features=QuickIntensiveWakeUpThrottlingAfterLoading";
+
+pub fn set_wv_memory_low(wv: &WebView, low: bool) {
+    let lv = if low {
+        MemoryUsageLevel::Low
+    } else {
+        MemoryUsageLevel::Normal
+    };
+    let _ = wv.set_memory_usage_level(lv);
+}
+
+fn suspend_wv(wv: &WebView) {
+    unsafe {
+        if let Ok(wv3) = wv.webview().cast::<ICoreWebView2_3>() {
+            let handler = TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
+            let _ = wv3.TrySuspend(&handler);
+        }
+    }
+}
+
+fn resume_wv(wv: &WebView) {
+    unsafe {
+        if let Ok(wv3) = wv.webview().cast::<ICoreWebView2_3>() {
+            let _ = wv3.Resume();
+        }
+    }
+}
 
 pub const CHROME_HEIGHT: f64 = 86.0;
 pub const VERTICAL_TOP_HEIGHT: f64 = 46.0;
@@ -152,6 +181,7 @@ pub enum UserEvent {
         remote: Vec<String>,
     },
     BubbleAnimStep { seq: u64, w: i32, h: i32 },
+    SupportResponse(serde_json::Value),
     PruneMedia,
     Tick,
 }
@@ -370,6 +400,7 @@ impl BrowserApp {
 
         let chrome = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_bounds(make_rect(0.0, 0.0, win_w, win_h))
+            .with_additional_browser_args(STRYX_WEBVIEW_ARGS)
             .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(chrome_dir.clone(), req)
@@ -477,6 +508,7 @@ impl BrowserApp {
 
         app.apply_preferred_color_scheme_to(&app.chrome);
         app.apply_webview2_engine_settings(&app.chrome, false);
+        set_wv_memory_low(&app.chrome, true);
         unsafe {
             if let Ok(s) = app.chrome.webview().Settings() {
                 let _ = s.SetAreDefaultContextMenusEnabled(false);
@@ -775,6 +807,7 @@ impl BrowserApp {
                 (self.last_win_size.1 - in_t).max(100.0),
             ))
             .with_visible(is_internal)
+            .with_additional_browser_args(STRYX_WEBVIEW_ARGS)
             .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(data_dir.clone(), req)
@@ -1519,6 +1552,7 @@ impl BrowserApp {
         let ((br, bg, bb), _, _) = state::ui_theme_palette_rgb(resolved_ui);
         let wv = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_bounds(make_rect(0.0, 0.0, 448.0, 104.0))
+            .with_additional_browser_args(STRYX_WEBVIEW_ARGS)
             .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| {
                 protocol::serve(bubble_dir.clone(), req)
@@ -1534,6 +1568,7 @@ impl BrowserApp {
             .expect("Failed to create media bubble WebView");
         self.apply_preferred_color_scheme_to(&wv);
         self.apply_webview2_engine_settings(&wv, false);
+        set_wv_memory_low(&wv, true);
         unsafe {
             if let Ok(s) = wv.webview().Settings() {
                 let _ = s.SetAreDefaultContextMenusEnabled(false);
@@ -1550,6 +1585,7 @@ impl BrowserApp {
         let proxy = self.proxy.clone();
         let sp = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_bounds(make_rect(0.0, 0.0, 348.0, 420.0))
+            .with_additional_browser_args(STRYX_WEBVIEW_ARGS)
             .with_browser_extensions_enabled(true)
             .with_custom_protocol("stryx".into(), move |_id, req| protocol::serve(data_dir.clone(), req))
             .with_background_color((24, 25, 29, 255))
@@ -1563,6 +1599,7 @@ impl BrowserApp {
             .expect("Failed to create popover WebView");
         self.apply_preferred_color_scheme_to(&sp);
         self.apply_webview2_engine_settings(&sp, false);
+        set_wv_memory_low(&sp, true);
         unsafe {
             if let Ok(s) = sp.webview().Settings() {
                 let _ = s.SetAreDefaultContextMenusEnabled(false);
@@ -1662,6 +1699,7 @@ impl BrowserApp {
             let nw_proxy = self.proxy.clone();
             let wv = WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_bounds(make_rect(0.0, 0.0, 412.0, 560.0))
+                .with_additional_browser_args(STRYX_WEBVIEW_ARGS)
                 .with_browser_extensions_enabled(true)
                 .with_background_color((24, 25, 29, 255))
                 .with_url(&url)
@@ -1684,6 +1722,7 @@ impl BrowserApp {
                 .build_as_child(&self.ext_popup_win)
                 .expect("Failed to create extension popup WebView");
             self.apply_preferred_color_scheme_to(&wv);
+            set_wv_memory_low(&wv, true);
             self.ext_popup_wv = Some(wv);
             self.ext_popup_current_id = Some(ext_id.to_string());
         } else if let Some(wv) = &self.ext_popup_wv {
@@ -1724,6 +1763,9 @@ impl BrowserApp {
         self.ext_popup_opened_at = None;
         self.ext_popup_closed_at = Some(Instant::now());
         self.ext_popup_win.set_visible(false);
+        // Drop closed extension popup WebView immediately so it consumes 0 MB RAM in background.
+        self.ext_popup_wv = None;
+        self.ext_popup_current_id = None;
     }
 
     pub fn toggle_panel_at(&mut self, mode: &str, anchor_x: Option<f64>) {
@@ -1987,6 +2029,9 @@ impl BrowserApp {
         self.panel_pending_show = false;
         self.panel_last_bounds = None;
         hide_window_raw(&self.side_panel_win);
+        if let Some(sp) = &self.side_panel {
+            set_wv_memory_low(sp, true);
+        }
         self.push_chrome_state();
     }
 
@@ -2163,12 +2208,14 @@ impl BrowserApp {
         } else {
             6.0
         };
-        let top_y = in_t + if frame_pad > 0.0 { 1.0 } else { 0.0 };
-        let left_x = in_l + frame_pad;
-        let right_pad = in_r + frame_pad;
-        let inner_w = (w - left_x - right_pad).max(100.0);
-        let inner_h = (h - top_y - frame_pad).max(50.0);
-        let corner_r: f64 = if frame_pad > 0.0 { 8.0 } else { 0.0 };
+        let slot_border = if frame_pad > 0.0 { 1.0 } else { 0.0 };
+        let slot_area_x = in_l + frame_pad;
+        let slot_area_y = in_t + if frame_pad > 0.0 { 1.0 } else { 0.0 };
+        let slot_area_w = (w - slot_area_x - (in_r + frame_pad)).max(100.0);
+        let slot_area_h = (h - slot_area_y - frame_pad).max(50.0);
+        let top_y = slot_area_y + slot_border;
+        let inner_h = (slot_area_h - 2.0 * slot_border).max(50.0);
+        let corner_r: f64 = if frame_pad > 0.0 { 9.0 } else { 0.0 };
         let cr_i = corner_r.round() as i32;
 
         let active_id = self.active_tab_id;
@@ -2185,16 +2232,31 @@ impl BrowserApp {
             }
             let target_rect = if tab.id == active_id {
                 if split_id.is_some() {
-                    let half = ((inner_w - 6.0) / 2.0).floor().max(50.0);
-                    Some((left_x, top_y, half, inner_h))
+                    let slot_w = ((slot_area_w - 6.0) / 2.0).floor().max(50.0);
+                    Some((
+                        slot_area_x + slot_border,
+                        top_y,
+                        (slot_w - 2.0 * slot_border).max(50.0),
+                        inner_h,
+                    ))
                 } else {
-                    Some((left_x, top_y, inner_w, inner_h))
+                    Some((
+                        slot_area_x + slot_border,
+                        top_y,
+                        (slot_area_w - 2.0 * slot_border).max(50.0),
+                        inner_h,
+                    ))
                 }
             } else if split_id == Some(tab.id) {
-                let half = ((inner_w - 6.0) / 2.0).floor().max(50.0);
-                let rx = left_x + half + 6.0;
-                let rw = (inner_w - half - 6.0).max(50.0);
-                Some((rx, top_y, rw, inner_h))
+                let slot_w = ((slot_area_w - 6.0) / 2.0).floor().max(50.0);
+                let right_slot_x = slot_area_x + slot_w + 6.0;
+                let right_slot_w = (slot_area_w - slot_w - 6.0).max(50.0);
+                Some((
+                    right_slot_x + slot_border,
+                    top_y,
+                    (right_slot_w - 2.0 * slot_border).max(50.0),
+                    inner_h,
+                ))
             } else {
                 None
             };
@@ -2211,6 +2273,11 @@ impl BrowserApp {
                     tab.last_bounds = Some(key);
                 }
                 if !tab.last_visible {
+                    set_wv_memory_low(wv, false);
+                    if tab.sleeping {
+                        resume_wv(wv);
+                        tab.sleeping = false;
+                    }
                     let _ = wv.set_visible(true);
                     tab.last_visible = true;
                     if tab.url.starts_with(INTERNAL_ORIGIN) {
@@ -2223,6 +2290,7 @@ impl BrowserApp {
             } else if tab.last_visible {
                 let _ = wv.set_visible(false);
                 tab.last_visible = false;
+                set_wv_memory_low(wv, true);
                 if tab.url.starts_with(INTERNAL_ORIGIN) {
                     let _ = wv.evaluate_script("window.__stryxSetTabVisible && window.__stryxSetTabVisible(false);");
                 }
@@ -3238,7 +3306,32 @@ impl BrowserApp {
             if tab.id == active_id || Some(tab.id) == split_id {
                 continue;
             }
+            if tab.webview.is_none() {
+                continue;
+            }
+            let elapsed_secs = tab.last_active.elapsed().as_secs();
+            let elapsed_mins = elapsed_secs / 60;
+            // Reclaim WebGL2 / settings memory aggressively from hidden internal tabs!
             if tab.url.starts_with(INTERNAL_ORIGIN) {
+                if tab.pinned {
+                    continue;
+                }
+                let is_newtab = tab.url.contains("/newtab") || tab.url == INTERNAL_ORIGIN || tab.url == format!("{INTERNAL_ORIGIN}/");
+                if is_newtab && !force && elapsed_secs >= 180 {
+                    tab.webview = None;
+                    tab.unloaded = true;
+                    tab.sleeping = false;
+                    changed = true;
+                } else if (force || (is_newtab && elapsed_secs >= 60) || (!is_newtab && elapsed_secs >= 120)) && !tab.sleeping {
+                    if let Some(wv) = &tab.webview {
+                        let _ = wv.evaluate_script("window.__stryxSetTabVisible && window.__stryxSetTabVisible(false);");
+                        set_wv_memory_low(wv, true);
+                        suspend_wv(wv);
+                    }
+                    tab.sleeping = true;
+                    slept += 1;
+                    changed = true;
+                }
                 continue;
             }
             let native_audio = tab
@@ -3250,7 +3343,6 @@ impl BrowserApp {
                 tab.is_playing_audio = true;
                 tab.last_audio_at = Some(now);
             }
-            let elapsed_mins = tab.last_active.elapsed().as_secs() / 60;
             let want_unload = !force && unload_mins > 0 && elapsed_mins >= unload_mins as u64 && tab.webview.is_some();
             let want_sleep = (force || (sleep_mins > 0 && elapsed_mins >= sleep_mins as u64))
                 && !tab.sleeping
@@ -3271,12 +3363,8 @@ impl BrowserApp {
                 changed = true;
             } else if want_sleep {
                 if let Some(wv) = &tab.webview {
-                    unsafe {
-                        if let Ok(wv3) = wv.webview().cast::<ICoreWebView2_3>() {
-                            let handler = TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
-                            let _ = wv3.TrySuspend(&handler);
-                        }
-                    }
+                    set_wv_memory_low(wv, true);
+                    suspend_wv(wv);
                 }
                 tab.sleeping = true;
                 slept += 1;
@@ -3467,6 +3555,45 @@ impl BrowserApp {
             .iter()
             .find(|t| t.id == self.active_tab_id)
             .and_then(|t| t.webview.as_ref())
+    }
+
+    pub fn on_window_hidden_or_minimized(&mut self) {
+        set_wv_memory_low(&self.chrome, true);
+        if let Some(sp) = &self.side_panel {
+            set_wv_memory_low(sp, true);
+        }
+        for tab in &mut self.tabs {
+            let Some(wv) = &tab.webview else { continue };
+            if tab.url.starts_with(INTERNAL_ORIGIN) {
+                let _ = wv.evaluate_script("window.__stryxSetTabVisible && window.__stryxSetTabVisible(false);");
+                set_wv_memory_low(wv, true);
+                if !tab.sleeping {
+                    suspend_wv(wv);
+                    tab.sleeping = true;
+                }
+            } else if !Self::is_tab_protected_from_sleep(tab, &self.media_sessions, false) {
+                set_wv_memory_low(wv, true);
+            }
+        }
+    }
+
+    pub fn on_window_restored(&mut self) {
+        let active_id = self.active_tab_id;
+        let split_id = self.split_tab_id;
+        for tab in &mut self.tabs {
+            if tab.id != active_id && Some(tab.id) != split_id {
+                continue;
+            }
+            let Some(wv) = &tab.webview else { continue };
+            set_wv_memory_low(wv, false);
+            if tab.sleeping {
+                resume_wv(wv);
+                tab.sleeping = false;
+            }
+            if tab.url.starts_with(INTERNAL_ORIGIN) {
+                let _ = wv.evaluate_script("window.__stryxSetTabVisible && window.__stryxSetTabVisible(true);");
+            }
+        }
     }
 
     pub fn unload_inactive_tabs(&mut self) {
@@ -4515,8 +4642,8 @@ fn clear_window_region(wv: &WebView) {
 
 fn apply_rounded_region(wv: &WebView, logical_w: f64, logical_h: f64, logical_r: f64, scale: f64) {
     let s = scale.max(1.0);
-    let pw = (logical_w * s).round() as i32 + 1;
-    let ph = (logical_h * s).round() as i32 + 1;
+    let pw = (logical_w * s).round() as i32;
+    let ph = (logical_h * s).round() as i32;
     let pr = (logical_r * s).round() as i32 * 2;
     let hwnd = wv.hwnd();
     unsafe {

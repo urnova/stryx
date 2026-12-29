@@ -10,6 +10,7 @@ mod perf;
 mod protocol;
 mod state;
 mod suggest;
+mod support;
 mod tabs;
 mod translator;
 mod tray;
@@ -219,8 +220,12 @@ fn main() {
     // Background ticker for tab sleeping & silent startup update check
     let ticker_proxy = proxy.clone();
     let initial_channel = app.store.settings.update_channel.clone();
+    let telemetry_opt_in = app.store.settings.telemetry_analytics_consent;
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(4));
+        if telemetry_opt_in {
+            let _ = support::send_opt_in_event(true, "app_launch", "feature", state::APP_VERSION);
+        }
         let res = updater::check_latest_release(state::APP_VERSION, &initial_channel);
         if matches!(res, UpdaterState::Available { .. }) {
             let _ = ticker_proxy.send_event(UserEvent::UpdaterEvent(res));
@@ -238,6 +243,7 @@ fn main() {
         }
     });
 
+    let mut was_minimized = false;
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
 
@@ -280,6 +286,7 @@ fn main() {
                             app.close_panel();
                             app.close_ext_popup();
                             app.window.set_visible(false);
+                            app.on_window_hidden_or_minimized();
                             app.sync_media_bubble_visibility();
                             app.sync_audio_viz_active();
                         } else {
@@ -313,12 +320,21 @@ fn main() {
                         }
                     }
                     WindowEvent::Resized(new_size) => {
+                        let is_min = app.window.is_minimized();
                         app.sync_media_bubble_visibility();
                         app.sync_audio_viz_active();
-                        if app.window.is_minimized() {
+                        if is_min {
+                            if !was_minimized {
+                                was_minimized = true;
+                                app.on_window_hidden_or_minimized();
+                            }
                             app.close_panel();
                             app.close_ext_popup();
                         } else {
+                            if was_minimized {
+                                was_minimized = false;
+                                app.on_window_restored();
+                            }
                             let logical = new_size.to_logical::<f64>(app.window.scale_factor());
                             if logical.width > 10.0 && logical.height > 10.0 {
                                 app.last_win_size = (logical.width, logical.height);
@@ -542,6 +558,8 @@ fn main() {
                 UserEvent::TrayShow => {
                     app.window.set_visible(true);
                     app.window.set_minimized(false);
+                    was_minimized = false;
+                    app.on_window_restored();
                     app.window.set_focus();
                     app.sync_media_bubble_visibility();
                     app.sync_audio_viz_active();
@@ -549,6 +567,8 @@ fn main() {
                 UserEvent::TrayNewTab => {
                     app.window.set_visible(true);
                     app.window.set_minimized(false);
+                    was_minimized = false;
+                    app.on_window_restored();
                     app.window.set_focus();
                     app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), false, true);
                     app.sync_media_bubble_visibility();
@@ -556,6 +576,8 @@ fn main() {
                 UserEvent::TrayNewIncognito => {
                     app.window.set_visible(true);
                     app.window.set_minimized(false);
+                    was_minimized = false;
+                    app.on_window_restored();
                     app.window.set_focus();
                     app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), true, true);
                     app.sync_media_bubble_visibility();
@@ -578,6 +600,17 @@ fn main() {
                 UserEvent::BubbleAnimStep { seq, w, h } => {
                     if seq == app.media_bubble_anim_seq {
                         app.set_media_bubble_size(w, h);
+                    }
+                }
+                UserEvent::SupportResponse(payload) => {
+                    let encoded = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
+                    let js = format!("window.__stryxSupportResponse && window.__stryxSupportResponse({encoded});");
+                    for tab in &app.tabs {
+                        if tab.url.starts_with(protocol::INTERNAL_ORIGIN) && tab.url.contains("/settings") {
+                            if let Some(wv) = &tab.webview {
+                                let _ = wv.evaluate_script(&js);
+                            }
+                        }
                     }
                 }
                 UserEvent::PruneMedia => {
@@ -1764,13 +1797,80 @@ fn handle_ipc(
             app.sync_media_bubble_visibility();
         }
         "window_maximize" => app.window.set_maximized(!app.window.is_maximized()),
+        "support_chat" => {
+            let msg = val.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let history = val.get("history").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            let proxy = app.proxy.clone();
+            std::thread::spawn(move || {
+                let res = support::chat_with_eva(&msg, history);
+                let _ = proxy.send_event(UserEvent::SupportResponse(json!({
+                    "action": "chat",
+                    "data": res
+                })));
+            });
+        }
+        "support_ticket_create" => {
+            let name = val.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let email = val.get("email").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let subject = val.get("subject").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let message = val.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let transcript = val.get("evaTranscript").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            let proxy = app.proxy.clone();
+            std::thread::spawn(move || {
+                let res = support::create_ticket(&name, &email, &subject, &message, transcript, state::APP_VERSION);
+                let _ = proxy.send_event(UserEvent::SupportResponse(json!({
+                    "action": "ticket_create",
+                    "data": res
+                })));
+            });
+        }
+        "support_ticket_get" => {
+            let id = val.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let token = val.get("token").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let proxy = app.proxy.clone();
+            std::thread::spawn(move || {
+                let res = support::get_ticket(&id, &token);
+                let _ = proxy.send_event(UserEvent::SupportResponse(json!({
+                    "action": "ticket_get",
+                    "data": res
+                })));
+            });
+        }
+        "support_ticket_reply" => {
+            let id = val.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let token = val.get("token").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let message = val.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let proxy = app.proxy.clone();
+            std::thread::spawn(move || {
+                let res = support::reply_ticket(&id, &token, &message);
+                let _ = proxy.send_event(UserEvent::SupportResponse(json!({
+                    "action": "ticket_reply",
+                    "data": res
+                })));
+            });
+        }
+        "telemetry_report_error" => {
+            let err_type = val.get("errorType").and_then(|v| v.as_str()).unwrap_or("UserReport").to_string();
+            let message = val.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let stack = val.get("stackTrace").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let proxy = app.proxy.clone();
+            std::thread::spawn(move || {
+                let res = support::report_error(&err_type, &message, &stack, state::APP_VERSION);
+                let _ = proxy.send_event(UserEvent::SupportResponse(json!({
+                    "action": "error_report",
+                    "data": res
+                })));
+            });
+        }
         "window_close" => {
             if app.store.settings.run_in_background && !is_secondary_window {
                 app.flush_dirty_state(true);
                 app.close_panel();
                 app.close_ext_popup();
                 app.window.set_visible(false);
+                app.on_window_hidden_or_minimized();
                 app.sync_media_bubble_visibility();
+                app.sync_audio_viz_active();
             } else {
                 app.flush_dirty_state(true);
                 app.persist_session();
@@ -2544,6 +2644,7 @@ fn run_web_app_window(
     let shell_proxy = proxy.clone();
     let shell_wv = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_bounds(tabs::make_rect(0.0, 0.0, size.width, 36.0))
+        .with_additional_browser_args(tabs::STRYX_WEBVIEW_ARGS)
         .with_browser_extensions_enabled(true)
         .with_custom_protocol("stryx".into(), move |_id, req| {
             protocol::serve(shell_dir.clone(), req)
@@ -2560,6 +2661,7 @@ fn run_web_app_window(
     let bubble_proxy = proxy.clone();
     let bubble_wv = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_bounds(tabs::make_rect(0.0, 0.0, 448.0, 104.0))
+        .with_additional_browser_args(tabs::STRYX_WEBVIEW_ARGS)
         .with_browser_extensions_enabled(true)
         .with_custom_protocol("stryx".into(), move |_id, req| {
             protocol::serve(bubble_dir.clone(), req)
@@ -2571,6 +2673,9 @@ fn run_web_app_window(
         })
         .build_as_child(&bubble_win)
         .expect("Failed to create WebApp media bubble WebView");
+
+    tabs::set_wv_memory_low(&shell_wv, true);
+    tabs::set_wv_memory_low(&bubble_wv, true);
 
     let eq_json = serde_json::to_string(&store.settings.audio_eq).unwrap_or_else(|_| "{}".into());
     let init_js = format!(
@@ -2587,6 +2692,7 @@ fn run_web_app_window(
     };
     let content_wv = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_bounds(tabs::make_rect(0.0, 36.0, size.width, (size.height - 36.0).max(100.0)))
+        .with_additional_browser_args(tabs::STRYX_WEBVIEW_ARGS)
         .with_browser_extensions_enabled(true)
         .with_theme(initial_theme)
         .with_background_color((ar, ag, ab, 255))

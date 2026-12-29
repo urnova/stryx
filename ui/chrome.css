@@ -159,7 +159,7 @@ body.mode-vertical-tabs .tabbar { display: none; }
   overflow-y: hidden;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: calc(100vw - 380px);
+  max-width: none;
   scrollbar-width: none;
   padding-bottom: 1px;
 }
@@ -441,7 +441,7 @@ body.mode-vertical-tabs .tabbar { display: none; }
 .win-controls {
   display: flex;
   align-items: stretch;
-  height: 36px;
+  height: 40px;
   margin-left: 4px;
   margin-top: -4px;
 }
@@ -450,7 +450,7 @@ body.mode-vertical-tabs .vmode-win { display: flex; }
 body.mode-vertical-tabs .vmode-win .win-btn { height: 46px; }
 .win-btn {
   width: 42px;
-  height: 36px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -764,10 +764,10 @@ body.no-frame .viewport-frame { padding: 0; }
 .viewport-slot {
   flex: 1;
   min-width: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--slot-bg);
   border: 1px solid var(--border);
-  box-shadow: inset 0 0 0 1px var(--border);
+  box-shadow: none;
 }
 body.no-frame .viewport-slot { border-radius: 0; border: none; box-shadow: none; }
 

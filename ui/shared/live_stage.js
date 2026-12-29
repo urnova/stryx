@@ -190,6 +190,9 @@
       this.homeBlink = opts.homeBlink !== false;
       this.cursorSparkles = opts.cursorSparkles !== false;
       this.paperMode = !!opts.paperMode;
+      this.ecoMode = !!opts.ecoMode;
+      this.windowBlurred = false;
+      this._fxDirty = true;
       this.paused = false;
       this.audioPlaying = false;
       this.compact = !!opts.compact;
@@ -492,9 +495,22 @@
           this.loop();
         }
       };
+      this._onBlur = () => {
+        this.windowBlurred = true;
+      };
+      this._onFocus = () => {
+        this.windowBlurred = false;
+        this.lastInteractionAt = performance.now();
+        if (!this._raf && !this._destroyed && !document.hidden && !this.paused) {
+          this.lastFrame = performance.now();
+          this.loop();
+        }
+      };
       this._destroyed = false;
       window.addEventListener("resize", this._onResize);
       window.addEventListener("mousemove", this._onMouseMove);
+      window.addEventListener("blur", this._onBlur);
+      window.addEventListener("focus", this._onFocus);
       document.addEventListener("visibilitychange", this._onVisibility);
 
       this._raf = null;
@@ -506,7 +522,20 @@
       if (this._raf) cancelAnimationFrame(this._raf);
       window.removeEventListener("resize", this._onResize);
       window.removeEventListener("mousemove", this._onMouseMove);
+      window.removeEventListener("blur", this._onBlur);
+      window.removeEventListener("focus", this._onFocus);
       document.removeEventListener("visibilitychange", this._onVisibility);
+      if (this.gl) {
+        for (const k of Object.keys(this.textures)) {
+          const t = this.textures[k];
+          if (t.openTex) this.gl.deleteTexture(t.openTex);
+          if (t.closedTex) this.gl.deleteTexture(t.closedTex);
+        }
+        this.textures = {};
+        const ext = this.gl.getExtension("WEBGL_lose_context");
+        if (ext) ext.loseContext();
+        this.gl = null;
+      }
     }
 
     setAudioPlaying(isPlaying) {
@@ -562,7 +591,15 @@
 
     initGL() {
       if (!this.glCanvas) return;
-      const glOpts = { alpha: true, antialias: true, premultipliedAlpha: false };
+      const glOpts = {
+        alpha: true,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        premultipliedAlpha: false,
+        preserveDrawingBuffer: false,
+        powerPreference: "low-power"
+      };
       const gl = this.glCanvas.getContext("webgl2", glOpts) || this.glCanvas.getContext("webgl", glOpts);
       if (!gl) return;
       this.gl = gl;
@@ -719,13 +756,7 @@
       const wantPaper = !!(this.paperMode && cfg && cfg.mode === 0.0);
       let source = img;
       if (wantPaper) {
-        if (isOpen) {
-          if (!entry.paperOpen) entry.paperOpen = this.buildPaperCanvas(img);
-          source = entry.paperOpen;
-        } else {
-          if (!entry.paperClosed) entry.paperClosed = this.buildPaperCanvas(img);
-          source = entry.paperClosed;
-        }
+        source = this.buildPaperCanvas(img);
       }
       const gl = this.gl;
       const prevTex = isOpen ? entry.openTex : entry.closedTex;
@@ -737,10 +768,13 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      source = null;
       if (isOpen) {
+        entry.paperOpen = null;
         entry.openTex = tex;
         entry.paperTexOpen = wantPaper;
       } else {
+        entry.paperClosed = null;
         entry.closedTex = tex;
         entry.paperTexClosed = wantPaper;
       }
@@ -825,6 +859,10 @@
         this.paperMode = opts.paperMode;
         if (this.activeCharKey) this.loadCharTextures(this.activeCharKey);
       }
+      if (typeof opts.ecoMode === "boolean" && opts.ecoMode !== this.ecoMode) {
+        this.ecoMode = opts.ecoMode;
+        this.resize();
+      }
       if (typeof opts.paused === "boolean") {
         const wasPaused = this.paused;
         this.paused = opts.paused;
@@ -866,7 +904,7 @@
         : { width: window.innerWidth, height: window.innerHeight };
       this.w = Math.max(1, Math.round(rect.width));
       this.h = Math.max(1, Math.round(rect.height));
-      const dprGl = Math.min(window.devicePixelRatio || 1, 1.35);
+      const dprGl = this.ecoMode ? 0.85 : 1.0;
       if (this.skyCanvas) {
         this.skyCanvas.width = this.w;
         this.skyCanvas.height = this.h;
@@ -1261,9 +1299,16 @@
         return;
       }
       const now = performance.now();
-      // Adaptive FPS pacing: 60fps during audio/cursor sparkles, silky 30fps ambient idle (cuts GPU/CPU in half!)
-      const activeMotion = this.realActive || (now - this.lastInteractionAt < 1200) || this.sparkles.length > 0 || this.blinkQueue.length > 0;
-      const minDeltaMs = activeMotion ? 16 : 33;
+      // Adaptive FPS pacing: low-power eco mode, throttled when blurred, ~20fps idle, ~45fps active motion.
+      const activeMotion = this.realActive || (now - this.lastInteractionAt < 1000) || this.sparkles.length > 0 || this.blinkQueue.length > 0;
+      let minDeltaMs;
+      if (this.ecoMode && this.blinkQueue.length === 0 && !this.realActive && this.sparkles.length === 0) {
+        minDeltaMs = this.windowBlurred ? 1000 : 500;
+      } else if (this.windowBlurred && !this.realActive) {
+        minDeltaMs = 250;
+      } else {
+        minDeltaMs = activeMotion ? 22 : 50;
+      }
       if (now - this.lastRenderAt < minDeltaMs) {
         this._raf = requestAnimationFrame(() => this.loop());
         return;
@@ -1288,9 +1333,17 @@
       }
 
       if (this.fxCtx) {
-        this.fxCtx.clearRect(0, 0, this.w, this.h);
-        this.renderScenicOverlay(this.fxCtx);
-        this.renderSparklesOnTop(this.fxCtx);
+        const cfg = this.charConfigs[this.activeCharKey];
+        const hasFx = (cfg && cfg.fx && cfg.fx !== "none") || this.realActive || this.sparkles.length > 0;
+        if (hasFx) {
+          this.fxCtx.clearRect(0, 0, this.w, this.h);
+          this.renderScenicOverlay(this.fxCtx);
+          this.renderSparklesOnTop(this.fxCtx);
+          this._fxDirty = true;
+        } else if (this._fxDirty) {
+          this.fxCtx.clearRect(0, 0, this.w, this.h);
+          this._fxDirty = false;
+        }
       } else {
         this.renderScenicOverlay(ctx);
         this.renderSparklesOnTop(ctx);
