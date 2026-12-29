@@ -14,6 +14,7 @@
 
   let state = null;
   let lastMode = null;
+  let lastPanelSeq = -1;
   let lastReportedH = 0;
   let historyTab = "all";
   let historySearchOpen = false;
@@ -25,6 +26,9 @@
   });
 
   window.__stryxPanelClosing = function () {
+    lastMode = null;
+    lastPanelSeq = -1;
+    lastReportedH = 0;
     shell.classList.add("closing");
   };
 
@@ -214,8 +218,10 @@
     return headH + Math.ceil(padY) + contentH + footH + (isCtx ? 12 : isMenu ? 10 : 6);
   }
 
-  function reportExactHeight(mode, forceReveal) {
+  function reportExactHeight(mode, forceReveal, openSeq) {
+    const seq = openSeq !== undefined ? openSeq : lastPanelSeq;
     requestAnimationFrame(() => {
+      if (seq >= 0 && seq !== lastPanelSeq) return;
       const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
       const natural = measureNaturalHeight(mode);
       const maxWin = Math.max(180, (window.screen ? window.screen.availHeight - 90 : 760));
@@ -242,17 +248,17 @@
       const nextH = Math.ceil(capped);
       if (!forceReveal && Math.abs(nextH - lastReportedH) < 2) return;
       lastReportedH = nextH;
-      send("resize_popover", { height: nextH, reveal: !!forceReveal });
+      send("resize_popover", { height: nextH, reveal: !!forceReveal, seq: seq >= 0 ? seq : null });
     });
     if (forceReveal) {
       setTimeout(() => {
-        if (lastMode !== mode) return;
+        if (lastMode !== mode || (seq >= 0 && seq !== lastPanelSeq)) return;
         const natural = measureNaturalHeight(mode);
         const maxCap = mode === "menu" ? 820 : 620;
         const nextH = Math.ceil(Math.min(Math.max(natural, 60), maxCap));
         if (Math.abs(nextH - lastReportedH) >= 2) {
           lastReportedH = nextH;
-          send("resize_popover", { height: nextH, reveal: true });
+          send("resize_popover", { height: nextH, reveal: true, seq: seq >= 0 ? seq : null });
         }
       }, 36);
     }
@@ -442,7 +448,7 @@
       // Group 5 — Settings, Eva Support, Updates & Quit
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
       bodyEl.appendChild(menuBtn(IC.life, "Aide et support (Eva)", "", () => send("new_or_focus_internal", { url: "stryx://settings#support" })));
-      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.10.0"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.10.1"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(menuBtn(IC.power, "Fermer STRYX", "", () => send("quit_app"), true));
       reportExactHeight(mode);
       return;
@@ -1217,11 +1223,17 @@
     window.__stryxPanelState = function (next) {
       const prevMode = lastMode;
       const nextMode = (next && next.mode) || "menu";
+      const nextSeq = (next && typeof next.panelSeq === "number") ? next.panelSeq : lastPanelSeq;
+      const isNewOpen = nextSeq !== lastPanelSeq;
       const isCtx = nextMode === "context" || nextMode === "tab_context" || nextMode === "edit_context" || nextMode === "chrome_context";
+      if (isNewOpen) {
+        lastPanelSeq = nextSeq;
+        lastReportedH = 0;
+      }
       state = next;
       render();
-      if (prevMode !== nextMode || isCtx) {
-        reportExactHeight(nextMode, true);
+      if (isNewOpen || prevMode !== nextMode || isCtx) {
+        reportExactHeight(nextMode, true, nextSeq);
       }
     };
 

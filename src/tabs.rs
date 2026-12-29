@@ -1798,6 +1798,8 @@ impl BrowserApp {
         if self.panel_visible
             && self.panel_mode.as_deref() == Some(mode)
             && self.panel_folder == folder
+            && !self.panel_pending_show
+            && is_window_visible_raw(&self.side_panel_win)
         {
             self.close_panel();
             return;
@@ -1820,6 +1822,9 @@ impl BrowserApp {
         self.panel_height = None;
         self.panel_visible = true;
         self.ensure_popover_webview();
+        if let Some(sp) = &self.side_panel {
+            set_wv_memory_low(sp, false);
+        }
         self.position_and_show_popover();
         self.push_panel_state();
         self.push_chrome_state();
@@ -1839,6 +1844,9 @@ impl BrowserApp {
         self.panel_height = None;
         self.panel_visible = true;
         self.ensure_popover_webview();
+        if let Some(sp) = &self.side_panel {
+            set_wv_memory_low(sp, false);
+        }
         self.position_and_show_popover();
         self.push_panel_state();
     }
@@ -1910,6 +1918,9 @@ impl BrowserApp {
             self.panel_height = Some((local.len() as f64 * 48.0 + 18.0).clamp(62.0, 328.0));
             self.panel_visible = true;
             self.ensure_popover_webview();
+            if let Some(sp) = &self.side_panel {
+                set_wv_memory_low(sp, false);
+            }
             self.position_and_show_popover();
             self.push_panel_state();
             self.push_suggestions_to_chrome(query, seq, &local);
@@ -2067,9 +2078,14 @@ impl BrowserApp {
         });
     }
 
-    pub fn resize_popover(&mut self, height: f64, reveal: bool) {
+    pub fn resize_popover(&mut self, height: f64, reveal: bool, seq: Option<u64>) {
         if !self.panel_visible || self.panel_mode.is_none() {
             return;
+        }
+        if let Some(s) = seq {
+            if s != self.panel_seq {
+                return;
+            }
         }
         let is_ctx = matches!(
             self.panel_mode.as_deref(),
@@ -2110,6 +2126,7 @@ impl BrowserApp {
         self.panel_last_bounds = None;
         hide_window_raw(&self.side_panel_win);
         if let Some(sp) = &self.side_panel {
+            let _ = sp.evaluate_script("window.__stryxPanelClosing && window.__stryxPanelClosing();");
             set_wv_memory_low(sp, true);
         }
         self.push_chrome_state();
@@ -2591,6 +2608,7 @@ impl BrowserApp {
 
         let payload = json!({
             "mode": self.panel_mode.clone().unwrap_or_else(|| "menu".into()),
+            "panelSeq": self.panel_seq,
             "folder": self.panel_folder,
             "settings": self.store.settings,
             "bookmarks": self.store.bookmarks,

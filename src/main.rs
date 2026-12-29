@@ -1832,7 +1832,8 @@ fn handle_ipc(
         "resize_popover" => {
             if let Some(h) = val.get("height").and_then(|v| v.as_f64()) {
                 let reveal = val.get("reveal").and_then(|v| v.as_bool()).unwrap_or(false);
-                app.resize_popover(h, reveal);
+                let seq = val.get("seq").and_then(|v| v.as_u64());
+                app.resize_popover(h, reveal, seq);
             }
         }
         "query_suggestions" => {

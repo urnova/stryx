@@ -50,7 +50,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.10.0",
+    version: "0.10.1",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -723,7 +723,7 @@
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.10.0";
+    versionText.textContent = state.version || "0.10.1";
     renderProfilePicker();
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion

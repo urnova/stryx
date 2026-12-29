@@ -75,7 +75,7 @@
       if (!Array.isArray(list)) return;
       const stable = list.find((r) => !r.draft && !r.prerelease);
       if (!stable) return;
-      const ver = (stable.tag_name || "v0.10.0").replace(/^v/i, "");
+      const ver = (stable.tag_name || "v0.10.1").replace(/^v/i, "");
       const assets = stable.assets || [];
       const setup = assets.find((a) => a.name.toLowerCase().endsWith(".exe"));
       if (!setup) return;
