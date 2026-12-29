@@ -19,6 +19,7 @@
   const shortcutModal = document.getElementById("shortcutModal");
 
   const ENGINES = [
+    { id: "stryx", label: "STRYX Search" },
     { id: "google", label: "Google" },
     { id: "duckduckgo", label: "DuckDuckGo" },
     { id: "bing", label: "Bing" },
@@ -854,14 +855,28 @@
       return;
     }
     searchSuggest.innerHTML = "";
-    ntSugItems.forEach((it, idx) => {
+    ntSugItems.slice(0, 5).forEach((it, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "ns-row";
       btn.setAttribute("role", "option");
       const ic = document.createElement("span");
       ic.className = "ns-ic " + (it.kind || "search");
-      ic.innerHTML = SUG_IC[it.kind] || SUG_IC.search;
+      if ((it.kind === "history" || it.kind === "bookmark" || it.kind === "url") && /^https?:\/\//i.test(it.value || "")) {
+        try {
+          const dom = new URL(it.value).hostname.replace(/^www\./, "");
+          const img = document.createElement("img");
+          img.src = `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}`;
+          img.referrerPolicy = "no-referrer";
+          img.style.cssText = "width:15px;height:15px;border-radius:3px;display:block;";
+          img.onerror = () => { ic.innerHTML = SUG_IC[it.kind] || SUG_IC.url; };
+          ic.appendChild(img);
+        } catch {
+          ic.innerHTML = SUG_IC[it.kind] || SUG_IC.search;
+        }
+      } else {
+        ic.innerHTML = SUG_IC[it.kind] || SUG_IC.search;
+      }
       const meta = document.createElement("div");
       meta.className = "ns-meta";
       const st = document.createElement("strong");
@@ -924,6 +939,12 @@
     requestNewtabSuggestions(75);
   });
   searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" && ntSugItems.length && !searchSuggest.classList.contains("hidden")) {
+      e.preventDefault();
+      const pick = ntSugItems[ntSugIdx >= 0 ? ntSugIdx : 0];
+      if (pick && pick.value) searchInput.value = pick.value;
+      return;
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (!ntSugItems.length || searchSuggest.classList.contains("hidden")) return;
       e.preventDefault();

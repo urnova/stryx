@@ -565,7 +565,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             language: "fr".into(),
-            search_engine: "google".into(),
+            search_engine: "stryx".into(),
             restore_tabs: true,
             offer_save_passwords: true,
             sleep_after_minutes: 5,
@@ -578,7 +578,7 @@ impl Default for Settings {
             home_blink: true,
             cursor_sparkles: true,
             show_intro: true,
-            stryx_google_style: true,
+            stryx_google_style: false,
             universal_dark_mode: false,
             dark_mode_whitelist: Vec::new(),
             adblock_enabled: true,
@@ -908,6 +908,7 @@ impl Settings {
     pub fn search_url(&self, query: &str) -> String {
         let encoded = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
         match self.search_engine.as_str() {
+            "stryx" => format!("{}/search?q={encoded}", crate::protocol::INTERNAL_ORIGIN),
             "duckduckgo" => format!("https://duckduckgo.com/?q={encoded}"),
             "bing" => format!("https://www.bing.com/search?q={encoded}"),
             "brave" => format!("https://search.brave.com/search?q={encoded}"),
@@ -1757,11 +1758,12 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.language, "fr");
         assert_eq!(s.theme, "anime-selene");
-        assert!(s.stryx_google_style);
+        assert_eq!(s.search_engine, "stryx");
+        assert!(!s.stryx_google_style);
         assert!(s.adblock_enabled);
         assert!(!s.ambient_sound_enabled);
         assert!(!s.onboarding_completed);
-        assert_eq!(s.search_url("rust lang"), "https://www.google.com/search?q=rust+lang");
+        assert_eq!(s.search_url("rust lang"), "http://stryx.localhost/search?q=rust+lang");
     }
 
     #[test]

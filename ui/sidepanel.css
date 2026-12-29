@@ -204,10 +204,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
-.sp-body::-webkit-scrollbar { width: 4px; }
+.sp-body::-webkit-scrollbar { width: 5px; }
 .sp-body::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 99px; }
 .sp-body::-webkit-scrollbar-track { background: transparent; }
 .sp-body.compact { padding: 5px; gap: 1px; }

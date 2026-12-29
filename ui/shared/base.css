@@ -247,10 +247,6 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
-}
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;

@@ -158,55 +158,52 @@ body.mode-vertical-tabs .tabbar { display: none; }
 .tabs-scroll {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: 0;
   overflow-x: auto;
   overflow-y: hidden;
   flex: 0 1 auto;
   min-width: 0;
   max-width: none;
   height: 100%;
-  scrollbar-width: none;
-  padding-bottom: 0;
+  padding: 0 8px 0 8px;
 }
 .tabs-scroll::-webkit-scrollbar { display: none; }
 
 .tab {
   position: relative;
-  height: 29px;
+  height: 30px;
   margin-bottom: 3px;
-  flex: 0 1 220px;
-  min-width: 128px;
-  max-width: 230px;
+  flex: 0 0 216px;
+  width: 216px;
+  min-width: 110px;
+  max-width: 236px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 7px 0 10px;
+  gap: 8px;
+  padding: 0 8px 0 11px;
   border-radius: 8px;
   color: var(--text-soft);
-  font-size: 12px;
+  font-size: 12.2px;
   cursor: pointer;
-  transition: background 0.16s cubic-bezier(0.22, 1, 0.36, 1), color 0.14s, border-color 0.14s, opacity 0.14s;
+  transition: background 0.14s cubic-bezier(0.22, 1, 0.36, 1), color 0.14s, opacity 0.14s;
   border: 1px solid transparent;
   overflow: visible;
 }
-.tabbar .tab + .tab::before {
+/* Subtle divider strictly on inactive non-hovered tabs (frees ::before & ::after on .active for Edge concave flares!) */
+.tabbar .tab:not(.active):not(:hover):not(.pinned)::after {
   content: "";
   position: absolute;
-  left: -2px;
+  right: 0;
   top: 7px;
   bottom: 7px;
   width: 1px;
   background: var(--border-strong);
-  opacity: 0.55;
+  opacity: 0.52;
   pointer-events: none;
 }
-.tabbar .tab.active::before,
-.tabbar .tab.active + .tab::before,
-.tabbar .tab:hover::before,
-.tabbar .tab:hover + .tab::before,
-.tabbar .tab.pinned::before,
-.tabbar .tab.pinned + .tab::before {
-  opacity: 0;
+.tabbar .tab:not(.active):last-child::after,
+.tabbar .tab.has-active-next::after {
+  opacity: 0 !important;
 }
 .tab.tab-enter {
   animation: tabSlideIn 0.20s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -254,10 +251,11 @@ body.mode-vertical-tabs .tabbar { display: none; }
   opacity: 0.94;
 }
 .tab.compact {
-  flex: 0 1 116px;
-  min-width: 74px;
-  padding: 0 5px 0 7px;
-  gap: 5px;
+  flex: 0 1 132px;
+  width: auto;
+  min-width: 72px;
+  padding: 0 6px 0 8px;
+  gap: 6px;
 }
 .tab.icon-only {
   flex: 0 0 34px;
@@ -308,19 +306,45 @@ body.mode-vertical-tabs .tabbar { display: none; }
   border-color: var(--border);
 }
 .tabbar .tab.active {
-  height: 33px;
+  height: 34px;
   margin-bottom: -1px;
-  border-radius: 9px 9px 0 0;
-  border-color: var(--border);
-  border-bottom-color: var(--bg-chrome);
+  border-radius: 10px 10px 0 0;
+  border: 1px solid var(--border);
+  border-bottom: none;
   background: var(--bg-chrome);
-  z-index: 3;
+  color: var(--text-strong);
+  z-index: 4;
   padding-bottom: 1px;
 }
+/* Authentic Microsoft Edge outward concave bottom curves */
+.tabbar .tab.active::before,
+.tabbar .tab.active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+}
+.tabbar .tab.active::before {
+  left: -9px;
+  background: radial-gradient(circle at 0 0, transparent 8.4px, var(--bg-chrome) 9px);
+}
+.tabbar .tab.active::after {
+  right: -9px;
+  background: radial-gradient(circle at 100% 0, transparent 8.4px, var(--bg-chrome) 9px);
+}
 .tabbar .tab.pinned.active {
-  height: 33px;
+  height: 34px;
   margin-bottom: -1px;
-  border-radius: 9px 9px 0 0;
+  border-radius: 10px 10px 0 0;
+}
+.tab.compact {
+  flex: 0 1 132px;
+  width: auto;
+  min-width: 72px;
+  padding: 0 6px 0 8px;
+  gap: 6px;
 }
 .tab.split-secondary {
   background: var(--bg-surface);
@@ -598,7 +622,7 @@ body.mode-vertical-tabs .vmode-lead { display: flex; }
 
 /* Optional Bookmarks Bar (28px, nested inside center-column so sidebars attach seamlessly to the top bar!) */
 .bookmarks-bar {
-  height: 28px;
+  height: 30px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -616,20 +640,20 @@ body.mode-vertical-tabs .bookmarks-bar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   overflow-x: auto;
-  scrollbar-width: none;
 }
 .bookmarks-scroll::-webkit-scrollbar { display: none; }
 .bm-pill {
-  height: 21px;
-  max-width: 160px;
+  height: 22px;
+  max-width: 170px;
   padding: 0 8px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.4px;
+  gap: 6px;
+  font-size: 11.6px;
+  line-height: 1;
   color: var(--text-soft);
   background: transparent;
   border: 1px solid transparent;
@@ -637,7 +661,7 @@ body.mode-vertical-tabs .bookmarks-bar {
   transition: background 0.13s, color 0.13s;
 }
 .bm-pill:hover { background: var(--hover-bg); color: var(--text-strong); }
-.bm-pill img { width: 13px; height: 13px; border-radius: 3px; flex-shrink: 0; }
+.bm-pill img, .bm-pill svg { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; display: block; }
 .bm-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bookmarks-bar.icons-only .bm-pill { width: 24px; padding: 0; justify-content: center; }
 .bookmarks-bar.icons-only .bm-pill span { display: none; }
@@ -708,8 +732,6 @@ body.dock-left .sidebar-dock { order: -3; border-left: none; border-right: 1px s
   flex-direction: column;
   gap: 3px;
   width: 100%;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 .vrail-list .tab {
   width: 100%;

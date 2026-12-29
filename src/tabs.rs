@@ -182,6 +182,7 @@ pub enum UserEvent {
     },
     BubbleAnimStep { seq: u64, w: i32, h: i32 },
     GoogleAvatarCached { email: String, local_url: String },
+    SearchResults { req_id: u64, data: serde_json::Value },
     SupportResponse(serde_json::Value),
     PruneMedia,
     Tick,
@@ -804,10 +805,17 @@ impl BrowserApp {
             WebViewBuilder::new_with_web_context(&mut self.web_context)
         };
 
-        let initial_theme = if state::resolve_ui_theme(&self.store.settings.ui_theme) == "light" {
+        let resolved_ui = state::resolve_ui_theme(&self.store.settings.ui_theme);
+        let ((br, bg, bb), _, _) = state::ui_theme_palette_rgb(resolved_ui);
+        let initial_theme = if resolved_ui == "light" {
             Theme::Light
         } else {
             Theme::Dark
+        };
+        let bg_rgba = if is_internal && !url.contains("/newtab") {
+            (br, bg, bb, 255)
+        } else {
+            (7, 8, 10, 255)
         };
         let wv = builder
             .with_bounds(make_rect(
@@ -823,7 +831,7 @@ impl BrowserApp {
                 protocol::serve(data_dir.clone(), req)
             })
             .with_theme(initial_theme)
-            .with_background_color((11, 12, 14, 255))
+            .with_background_color(bg_rgba)
             .with_initialization_script(&init_js)
             .with_url(url)
             .with_ipc_handler(move |req| {
@@ -1800,15 +1808,10 @@ impl BrowserApp {
                 return;
             }
         }
-        let switching_mode = self.panel_visible && self.panel_mode.as_deref() != Some(mode);
-        if switching_mode {
-            // Hide immediately before switching content/size so the old popup NEVER flashes behind the new one!
-            hide_window_raw(&self.side_panel_win);
-            self.panel_last_bounds = None;
-            self.panel_pending_show = true;
-        } else {
-            self.panel_pending_show = false;
-        }
+        // Always hide old popup & wait for sidepanel.js measure+reveal so popovers NEVER flash black!
+        hide_window_raw(&self.side_panel_win);
+        self.panel_last_bounds = None;
+        self.panel_pending_show = true;
         self.panel_seq += 1;
         self.context_data = None;
         self.panel_mode = Some(mode.to_string());
@@ -1825,14 +1828,9 @@ impl BrowserApp {
     pub fn open_custom_context_menu(&mut self, mode: &str, payload: ContextMenuPayload) {
         self.close_ext_popup();
         let x = payload.x;
-        let switching_mode = self.panel_visible && self.panel_mode.as_deref() != Some(mode);
-        if switching_mode {
-            hide_window_raw(&self.side_panel_win);
-            self.panel_last_bounds = None;
-            self.panel_pending_show = true;
-        } else {
-            self.panel_pending_show = false;
-        }
+        hide_window_raw(&self.side_panel_win);
+        self.panel_last_bounds = None;
+        self.panel_pending_show = true;
         self.panel_seq += 1;
         self.context_data = Some(payload);
         self.panel_mode = Some(mode.to_string());
@@ -2012,8 +2010,12 @@ impl BrowserApp {
         let proxy = self.proxy.clone();
         let data_dir = self.store.data_dir.clone();
         std::thread::spawn(move || {
+            let tls = ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .build();
             let agent = ureq::Agent::config_builder()
-                .timeout_global(Some(Duration::from_secs(6)))
+                .tls_config(tls)
+                .timeout_global(Some(Duration::from_secs(7)))
                 .build()
                 .new_agent();
             let resp = agent
@@ -2178,7 +2180,12 @@ impl BrowserApp {
             "qrcode" => (296.0, 344.0),
             _ => (340.0, 380.0),
         };
-        let ph = self.panel_height.unwrap_or(default_h).min((h - in_t - 16.0).max(160.0));
+        let toolbar_bottom = if self.store.settings.vertical_tabs {
+            44.0
+        } else {
+            38.0 + 44.0
+        };
+        let ph = self.panel_height.unwrap_or(default_h).min((h - toolbar_bottom - 14.0).max(160.0));
         let pw = pw.min((w - 20.0).max(220.0));
 
         let x = if mode == "commands" || mode == "qrcode" {
@@ -2188,16 +2195,17 @@ impl BrowserApp {
                 .unwrap_or(in_l + 140.0)
                 .clamp(10.0, (w - pw - 10.0).max(10.0))
         } else if let Some(ax) = self.panel_anchor_x {
-            (ax - pw + 30.0).clamp(10.0, (w - pw - 10.0).max(10.0))
+            // Exact right-edge alignment directly beneath the clicked toolbar button!
+            (ax - pw).clamp(10.0, (w - pw - 10.0).max(10.0))
         } else {
-            (w - in_r - pw - 12.0).max(10.0)
+            (w - in_r - pw - 10.0).max(10.0)
         };
         let y = if mode == "commands" || mode == "qrcode" {
-            in_t + 28.0
+            toolbar_bottom + 24.0
         } else if mode == "bookmarks_overflow" || mode == "bookmark_folder" {
             in_t + 2.0
         } else {
-            in_t + 6.0
+            toolbar_bottom + 3.0
         };
         (x, y, pw, ph)
     }
@@ -2299,13 +2307,11 @@ impl BrowserApp {
         let active_id = self.active_tab_id;
         let split_id = self.split_tab_id.filter(|id| *id != active_id);
 
+        // 2-Pass Tab Visibility: show INCOMING active/split WebView(s) BEFORE hiding OUTGOING ones
+        // so switching tabs NEVER flashes the bare black window frame between frames!
         for tab in &mut self.tabs {
             let Some(wv) = &tab.webview else { continue };
             if !tab.ready_to_show {
-                if tab.last_visible {
-                    let _ = wv.set_visible(false);
-                    tab.last_visible = false;
-                }
                 continue;
             }
             let target_rect = if tab.id == active_id {
@@ -2365,7 +2371,14 @@ impl BrowserApp {
                 if z_changed {
                     bring_to_front(wv);
                 }
-            } else if tab.last_visible {
+            }
+        }
+
+        // Pass 2: hide outgoing inactive tabs AFTER incoming tab is already positioned & painted
+        for tab in &mut self.tabs {
+            let Some(wv) = &tab.webview else { continue };
+            let keep_visible = tab.ready_to_show && (tab.id == active_id || split_id == Some(tab.id));
+            if !keep_visible && tab.last_visible {
                 let _ = wv.set_visible(false);
                 tab.last_visible = false;
                 set_wv_memory_low(wv, true);

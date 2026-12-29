@@ -16,6 +16,9 @@ const CHROME_JS: &str = include_str!("../ui/chrome.js");
 const NEWTAB_HTML: &str = include_str!("../ui/newtab.html");
 const NEWTAB_CSS: &str = include_str!("../ui/newtab.css");
 const NEWTAB_JS: &str = include_str!("../ui/newtab.js");
+const SEARCH_HTML: &str = include_str!("../ui/search.html");
+const SEARCH_CSS: &str = include_str!("../ui/search.css");
+const SEARCH_JS: &str = include_str!("../ui/search.js");
 const SETTINGS_HTML: &str = include_str!("../ui/settings.html");
 const SETTINGS_CSS: &str = include_str!("../ui/settings.css");
 const SETTINGS_JS: &str = include_str!("../ui/settings.js");
@@ -110,6 +113,9 @@ pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'stat
         "/" | "/newtab" | "/newtab.html" => (StatusCode::OK, "text/html; charset=utf-8", Cow::Borrowed(NEWTAB_HTML.as_bytes())),
         "/newtab.css" => (StatusCode::OK, "text/css; charset=utf-8", Cow::Borrowed(NEWTAB_CSS.as_bytes())),
         "/newtab.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(NEWTAB_JS.as_bytes())),
+        "/search" | "/search.html" => (StatusCode::OK, "text/html; charset=utf-8", Cow::Borrowed(SEARCH_HTML.as_bytes())),
+        "/search.css" => (StatusCode::OK, "text/css; charset=utf-8", Cow::Borrowed(SEARCH_CSS.as_bytes())),
+        "/search.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(SEARCH_JS.as_bytes())),
         "/chrome" | "/chrome.html" => (StatusCode::OK, "text/html; charset=utf-8", Cow::Borrowed(CHROME_HTML.as_bytes())),
         "/chrome.css" => (StatusCode::OK, "text/css; charset=utf-8", Cow::Borrowed(CHROME_CSS.as_bytes())),
         "/chrome.js" => (StatusCode::OK, "application/javascript; charset=utf-8", Cow::Borrowed(CHROME_JS.as_bytes())),
@@ -314,6 +320,7 @@ pub fn display_to_internal_url(input: &str) -> Option<String> {
         let path_lc = path_part.to_ascii_lowercase();
         let route = match path_lc.as_str() {
             "" | "newtab" | "home" => "/newtab",
+            "search" => "/search",
             "settings" => "/settings",
             "updates" => "/settings#updates",
             "history" => "/settings#history",
@@ -332,6 +339,9 @@ pub fn internal_to_display_url(url: &str) -> String {
         let path = rest.split('?').next().unwrap_or(rest);
         if path == "/" || path.starts_with("/newtab") {
             return "stryx://newtab".into();
+        }
+        if path.starts_with("/search") {
+            return format!("stryx://search{}", rest.strip_prefix("/search").unwrap_or(""));
         }
         if path.starts_with("/settings") {
             return format!("stryx://settings{}", extract_hash(rest));
@@ -508,7 +518,7 @@ mod tests {
         assert_eq!(resolve_omnibox_input("github.com", &s), "https://github.com");
         assert_eq!(
             resolve_omnibox_input("rust webview2", &s),
-            "https://www.google.com/search?q=rust+webview2"
+            "http://stryx.localhost/search?q=rust+webview2"
         );
         assert_eq!(
             resolve_omnibox_input("stryx://updates", &s),

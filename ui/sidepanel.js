@@ -311,14 +311,29 @@
       if (!items.length) {
         bodyEl.appendChild(el("div", "sp-empty", "Aucune suggestion."));
       } else {
-        items.forEach((it, idx) => {
+        bodyEl.style.overflowY = items.length > 6 ? "auto" : "hidden";
+        items.slice(0, 6).forEach((it, idx) => {
           const row = el("button", "sp-sug-row");
           row.dataset.sugIdx = String(idx);
           const ic = el("span", "sp-sug-ic " + (it.kind || "search"));
-          ic.innerHTML = it.kind === "bookmark" ? IC.star
-            : it.kind === "history" ? IC.hist
-            : it.kind === "url" ? SVG_GLOBE
-            : SVG_SEARCH;
+          if ((it.kind === "history" || it.kind === "bookmark" || it.kind === "url") && /^https?:\/\//i.test(it.value || "")) {
+            const dom = getDomain(it.value);
+            if (dom) {
+              const img = document.createElement("img");
+              img.src = `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}`;
+              img.referrerPolicy = "no-referrer";
+              img.style.cssText = "width:14px;height:14px;border-radius:3px;display:block;";
+              img.onerror = () => { ic.innerHTML = it.kind === "bookmark" ? IC.star : it.kind === "history" ? IC.hist : SVG_GLOBE; };
+              ic.appendChild(img);
+            } else {
+              ic.innerHTML = it.kind === "bookmark" ? IC.star : it.kind === "history" ? IC.hist : SVG_GLOBE;
+            }
+          } else {
+            ic.innerHTML = it.kind === "bookmark" ? IC.star
+              : it.kind === "history" ? IC.hist
+              : it.kind === "url" ? SVG_GLOBE
+              : SVG_SEARCH;
+          }
           const meta = el("div", "sp-sug-meta");
           meta.appendChild(el("strong", "", it.title || it.value));
           if (it.subtitle) meta.appendChild(el("small", "", it.subtitle));
@@ -427,7 +442,7 @@
       // Group 5 — Settings, Eva Support, Updates & Quit
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
       bodyEl.appendChild(menuBtn(IC.life, "Aide et support (Eva)", "", () => send("new_or_focus_internal", { url: "stryx://settings#support" })));
-      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.9.13"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.10.0"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(menuBtn(IC.power, "Fermer STRYX", "", () => send("quit_app"), true));
       reportExactHeight(mode);
       return;

@@ -50,7 +50,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.9.13",
+    version: "0.10.0",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -99,27 +99,62 @@
 
   function openBubble(mode, btnEl) {
     sfx("click");
+    // Cancel any pending omnibox suggest trigger so toolbar buttons never flash suggestions!
+    clearTimeout(omniboxSuggestTimer);
+    clearTimeout(omniboxBlurTimer);
+    omniboxFocused = false;
+    omniboxSuggestItems = [];
+    omniboxSuggestIdx = -1;
     const r = btnEl.getBoundingClientRect();
-    const anchorX = mode === "siteinfo" ? r.left : r.right;
+    const anchorX = mode === "siteinfo" ? Math.round(r.left) : Math.round(r.right);
     send("toggle_panel", { mode, anchorX });
   }
 
-  function tabIconMarkup(tab) {
-    if (tab.incognito) return iconIncognito;
+  const iconSearchMini = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
+
+  function setTabIcon(iconEl, tab) {
+    if (tab.incognito) {
+      iconEl.innerHTML = iconIncognito;
+      return;
+    }
     const uStr = tab.url || "";
     const disp = tab.displayUrl || "";
-    if (disp.startsWith("stryx://settings") || uStr.includes("/settings")) return iconGear;
-    if (disp.startsWith("stryx://updates") || uStr.includes("/updates")) return iconUpdate;
-    if (uStr.startsWith("file://")) return iconFile;
+    if (disp.startsWith("stryx://settings") || uStr.includes("/settings")) {
+      iconEl.innerHTML = iconGear;
+      return;
+    }
+    if (disp.startsWith("stryx://updates") || uStr.includes("/updates")) {
+      iconEl.innerHTML = iconUpdate;
+      return;
+    }
+    if (disp.startsWith("stryx://search") || uStr.includes("/search")) {
+      iconEl.innerHTML = iconSearchMini;
+      return;
+    }
+    if (uStr.startsWith("file://")) {
+      iconEl.innerHTML = iconFile;
+      return;
+    }
     if (uStr && /^https?:\/\//i.test(uStr) && !uStr.includes("stryx.localhost")) {
       try {
         const u = new URL(uStr);
-        return `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(u.hostname)}" onerror="this.style.display='none'">`;
+        const fav = `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(u.hostname)}`;
+        const img = document.createElement("img");
+        img.src = fav;
+        img.referrerPolicy = "no-referrer";
+        img.alt = "";
+        img.onerror = () => {
+          iconEl.innerHTML = iconGlobe;
+        };
+        iconEl.innerHTML = "";
+        iconEl.appendChild(img);
+        return;
       } catch {
-        return iconGlobe;
+        iconEl.innerHTML = iconGlobe;
+        return;
       }
     }
-    return iconBrandMini;
+    iconEl.innerHTML = iconBrandMini;
   }
 
   function clearTabDragVisuals() {
@@ -325,7 +360,7 @@
     const iconEl = el.querySelector(".tab-icon");
     if (iconEl.dataset.key !== iconKey) {
       iconEl.dataset.key = iconKey;
-      iconEl.innerHTML = tabIconMarkup(tab);
+      setTabIcon(iconEl, tab);
     }
 
     const titleEl = el.querySelector(".tab-title");
@@ -357,8 +392,8 @@
     const barW = tabbar.clientWidth || window.innerWidth || 1200;
     const avail = Math.max(220, barW - actionsW - 118 - pinnedW);
     const avg = avail / unpinnedCount;
-    if (unpinnedCount >= 10 && avg < 62) return "icon-only";
-    if (unpinnedCount >= 5 && avg < 118) return "compact";
+    if (unpinnedCount >= 10 && avg < 58) return "icon-only";
+    if (unpinnedCount >= 2 && avg < 216) return "compact";
     return "";
   }
 
@@ -371,11 +406,15 @@
     }
     const seen = new Set();
     let cursor = container.firstElementChild;
-    for (const tab of state.tabs) {
+    const tabsArr = state.tabs || [];
+    for (let i = 0; i < tabsArr.length; i++) {
+      const tab = tabsArr[i];
       seen.add(tab.id);
       let node = existing.get(tab.id);
       if (!node) node = createTabNode(tab);
       updateTabNode(node, tab, densityClass);
+      const nextIsActive = i + 1 < tabsArr.length && tabsArr[i + 1].id === state.activeTabId;
+      node.classList.toggle("has-active-next", nextIsActive);
       if (node !== cursor) {
         container.insertBefore(node, cursor);
       } else {
@@ -513,7 +552,7 @@
     if (!list.length) {
       const empty = document.createElement("span");
       empty.style.cssText = "font-size:11px;color:var(--text-muted);padding-left:4px;";
-      empty.textContent = "Barre des favoris — cliquez sur + pour épingler la page actuelle";
+      empty.textContent = "Barre des favoris — utilisez l'étoile ★ dans la barre d'adresse pour ajouter un site";
       bookmarksScroll.appendChild(empty);
       if (moreBtn) moreBtn.classList.add("hidden");
       return;
@@ -684,7 +723,7 @@
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.9.13";
+    versionText.textContent = state.version || "0.10.0";
     renderProfilePicker();
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion
@@ -834,10 +873,12 @@
   document.getElementById("vrailSplitBtn").addEventListener("click", () => { sfx("click"); send("toggle_split_view"); });
   document.getElementById("vrailSettingsBtn").addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings" }); });
 
-  document.getElementById("bmBarAddBtn").addEventListener("click", () => { sfx("click"); send("toggle_bookmark"); });
-  const bmBarMoreBtn = document.getElementById("bmBarMoreBtn");
-  if (bmBarMoreBtn) bmBarMoreBtn.addEventListener("click", (e) => openBubble("bookmarks_overflow", e.currentTarget));
-  document.getElementById("bmBarManageBtn").addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings#bookmarks" }); });
+    const bmBarAddBtn = document.getElementById("bmBarAddBtn");
+    if (bmBarAddBtn) bmBarAddBtn.addEventListener("click", () => { sfx("click"); send("toggle_bookmark"); });
+    const bmBarMoreBtn = document.getElementById("bmBarMoreBtn");
+    if (bmBarMoreBtn) bmBarMoreBtn.addEventListener("click", (e) => openBubble("bookmarks_overflow", e.currentTarget));
+    const bmBarManageBtn = document.getElementById("bmBarManageBtn");
+    if (bmBarManageBtn) bmBarManageBtn.addEventListener("click", () => { sfx("click"); send("new_or_focus_internal", { url: "stryx://settings#bookmarks" }); });
 
   // Vertical Tabs Auto-Retract on hover / leave
   let vrailLeaveTimer = null;
@@ -921,6 +962,12 @@
     requestOmniboxSuggestions(75);
   });
   omniboxInput.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" && omniboxSuggestItems.length) {
+      e.preventDefault();
+      const picked = omniboxSuggestItems[omniboxSuggestIdx >= 0 ? omniboxSuggestIdx : 0];
+      if (picked && picked.value) omniboxInput.value = picked.value;
+      return;
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (!omniboxSuggestItems.length) return;
       e.preventDefault();

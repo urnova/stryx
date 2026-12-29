@@ -8,6 +8,7 @@ mod jumplist;
 mod media_hub;
 mod perf;
 mod protocol;
+mod search;
 mod state;
 mod suggest;
 mod support;
@@ -105,6 +106,7 @@ fn main() {
     let mut wb = WindowBuilder::new()
         .with_title("STRYX")
         .with_decorations(false)
+        .with_visible(false)
         .with_inner_size(LogicalSize::new(1360.0, 820.0))
         .with_min_inner_size(LogicalSize::new(720.0, 480.0))
         .with_resizable(true);
@@ -222,6 +224,8 @@ fn main() {
         app.layout();
         app.push_chrome_state();
     }
+    // Reveal main window cleanly AFTER theme brush, chrome & splash/picker state are ready (zero black flash!)
+    app.window.set_visible(true);
     if start_incognito {
         app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), true, true);
     }
@@ -647,6 +651,21 @@ fn main() {
                         app.push_chrome_state();
                         app.push_panel_state();
                         app.broadcast_internal_state(false);
+                    }
+                }
+                UserEvent::SearchResults { req_id, data } => {
+                    let mut payload = data;
+                    if let Some(obj) = payload.as_object_mut() {
+                        obj.insert("reqId".into(), json!(req_id));
+                    }
+                    let encoded = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
+                    let js = format!("window.__stryxSearchResults && window.__stryxSearchResults({encoded});");
+                    for tab in &app.tabs {
+                        if tab.url.starts_with(protocol::INTERNAL_ORIGIN) && tab.url.contains("/search") {
+                            if let Some(wv) = &tab.webview {
+                                let _ = wv.evaluate_script(&js);
+                            }
+                        }
                     }
                 }
                 UserEvent::SupportResponse(payload) => {
@@ -1922,6 +1941,18 @@ fn handle_ipc(
             app.sync_media_bubble_visibility();
         }
         "window_maximize" => app.window.set_maximized(!app.window.is_maximized()),
+        "stryx_search_query" => {
+            let req_id = val.get("reqId").and_then(|v| v.as_u64()).unwrap_or(0);
+            let query = val.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let tab = val.get("tab").and_then(|v| v.as_str()).unwrap_or("web").to_string();
+            let lang = app.store.settings.language.clone();
+            let proxy = app.proxy.clone();
+            std::thread::spawn(move || {
+                let res = search::search_query(&query, &tab, &lang);
+                let data = serde_json::to_value(res).unwrap_or_else(|_| json!({}));
+                let _ = proxy.send_event(UserEvent::SearchResults { req_id, data });
+            });
+        }
         "support_chat" => {
             let msg = val.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let history = val.get("history").and_then(|v| v.as_array()).cloned().unwrap_or_default();

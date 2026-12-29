@@ -99,12 +99,18 @@
 
         <div class="group-title"><span>Compte &amp; Sessions</span></div>
         <div class="setting-card account-hero-card" id="accountCardBox" style="margin-bottom:16px;">
-          <div class="meta">
-            <strong id="accTitle">Aucun compte lié</strong>
-            <small id="accSub">Connectez Google ou Microsoft Outlook pour garder vos sessions actives et synchronisées dans STRYX.</small>
+          <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1;">
+            <span class="acc-avatar-slot" id="accAvatarSlot">S</span>
+            <div class="meta">
+              <strong id="accTitle">Aucun compte lié</strong>
+              <small id="accSub">Connectez Google ou Microsoft Outlook pour garder vos sessions actives et synchronisées dans STRYX.</small>
+              <span class="acc-pill-ok hidden" id="accBadge">● Google connecté</span>
+            </div>
           </div>
           <div class="account-cta-row">
             <button class="btn btn-primary" id="btnSignGoogle">Connexion Google</button>
+            <button class="btn hidden" id="btnAddGoogle">Ajouter un compte</button>
+            <button class="btn hidden" id="btnRefreshGoogle">Actualiser photo</button>
             <button class="btn" id="btnSignOutlook">Connexion Outlook</button>
             <button class="btn hidden" id="btnSignOut">Se déconnecter</button>
           </div>
@@ -200,6 +206,7 @@
             <div class="setting-card">
               <div class="meta"><strong>Moteur de recherche</strong></div>
               <select class="select" id="optEngine">
+                <option value="stryx">STRYX Search (Recommandé)</option>
                 <option value="google">Google</option>
                 <option value="duckduckgo">DuckDuckGo</option>
                 <option value="bing">Bing</option>

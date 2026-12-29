@@ -409,17 +409,53 @@
     }
     const accTitle = document.getElementById("accTitle");
     const accSub = document.getElementById("accSub");
+    const accAvatar = document.getElementById("accAvatarSlot");
+    const accBadge = document.getElementById("accBadge");
+    const btnG = document.getElementById("btnSignGoogle");
+    const btnAddG = document.getElementById("btnAddGoogle");
+    const btnRefG = document.getElementById("btnRefreshGoogle");
+    const btnOutLook = document.getElementById("btnSignOutlook");
     const btnOut = document.getElementById("btnSignOut");
     if (settings.account_provider) {
       const niceName = cleanGoogleName(settings.account_name, settings.account_email);
-      accTitle.textContent = settings.account_provider === "outlook"
+      const isOutlook = settings.account_provider === "outlook";
+      accTitle.textContent = isOutlook
         ? (niceName || "Compte Microsoft Outlook")
         : (niceName || "Compte Google");
       accSub.textContent = settings.account_email || "Session active dans le moteur WebView2.";
+      if (accBadge) {
+        accBadge.textContent = isOutlook ? "● Outlook connecté" : "● Google connecté";
+        accBadge.classList.remove("hidden");
+      }
+      if (accAvatar) {
+        accAvatar.innerHTML = "";
+        const ch = (niceName || settings.account_email || "G").charAt(0).toUpperCase();
+        const av = (settings.account_avatar_url || "").trim();
+        if (av) {
+          const img = document.createElement("img");
+          img.referrerPolicy = "no-referrer";
+          img.src = av;
+          img.onload = () => { if (img.naturalWidth < 8) { img.remove(); accAvatar.textContent = ch; } };
+          img.onerror = () => { img.remove(); accAvatar.textContent = ch; };
+          accAvatar.appendChild(img);
+        } else {
+          accAvatar.textContent = ch;
+        }
+      }
+      if (btnG) btnG.classList.add("hidden");
+      if (btnOutLook) btnOutLook.classList.add("hidden");
+      if (btnAddG) btnAddG.classList.toggle("hidden", isOutlook);
+      if (btnRefG) btnRefG.classList.toggle("hidden", isOutlook);
       btnOut.classList.remove("hidden");
     } else {
       accTitle.textContent = "Aucun compte lié";
       accSub.textContent = "Connectez Google ou Outlook en un clic pour garder vos sessions actives.";
+      if (accBadge) accBadge.classList.add("hidden");
+      if (accAvatar) accAvatar.textContent = "S";
+      if (btnG) btnG.classList.remove("hidden");
+      if (btnOutLook) btnOutLook.classList.remove("hidden");
+      if (btnAddG) btnAddG.classList.add("hidden");
+      if (btnRefG) btnRefG.classList.add("hidden");
       btnOut.classList.add("hidden");
     }
     document.getElementById("syncFolderLabel").textContent = settings.sync_folder || "Aucun dossier de sync choisi";
@@ -1122,6 +1158,10 @@
     document.getElementById("newProfName").value = "";
   });
   document.getElementById("btnSignGoogle").addEventListener("click", () => send("account_signin", { provider: "google" }));
+  const btnAddG = document.getElementById("btnAddGoogle");
+  if (btnAddG) btnAddG.addEventListener("click", () => send("add_google_account"));
+  const btnRefG = document.getElementById("btnRefreshGoogle");
+  if (btnRefG) btnRefG.addEventListener("click", () => send("refresh_google_accounts"));
   document.getElementById("btnSignOutlook").addEventListener("click", () => send("account_signin", { provider: "outlook" }));
   document.getElementById("btnSignOut").addEventListener("click", () => send("account_signout"));
   document.getElementById("btnSyncFolder").addEventListener("click", () => send("pick_sync_folder"));

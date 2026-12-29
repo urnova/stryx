@@ -132,7 +132,7 @@ body.theme-cyber-minimal .right-fade {
   display: flex;
   flex-direction: column;
   align-items: center;
-  z-index: 20;
+  z-index: 60;
   transition: opacity 0.2s ease;
 }
 body.wizard-open .hero {
@@ -298,10 +298,10 @@ body.wizard-open .hero {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 318px;
-  overflow-y: auto;
+  max-height: 296px;
+  overflow-y: hidden;
   transform-origin: top center;
-  animation: popDropIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: popDropIn 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .ns-row {
   width: 100%;

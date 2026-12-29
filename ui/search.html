@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STRYX Search</title>
+  <script>(function(){try{var t=localStorage.getItem("stryx_ui_theme")||"dark";document.documentElement.dataset.uiTheme=t;var a=localStorage.getItem("stryx_ui_accent");if(a&&a.length===7){var c=a.slice(1);document.documentElement.style.setProperty("--accent",a);document.documentElement.style.setProperty("--accent-rgb",parseInt(c.slice(0,2),16)+", "+parseInt(c.slice(2,4),16)+", "+parseInt(c.slice(4,6),16));}}catch(e){}})();</script>
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="/search.css">
+</head>
+<body>
+  <header class="ss-head">
+    <div class="ss-top">
+      <a class="ss-brand" id="ssHomeLink" href="/newtab" title="Accueil STRYX">
+        <span id="ssLogo"></span>
+        <span class="ss-wordmark" id="ssWordmark"></span>
+      </a>
+      <form class="ss-form" id="ssForm">
+        <input id="ssInput" type="search" placeholder="Rechercher avec STRYX Search (ou !g, !yt, !w, !gh)…" autocomplete="off" spellcheck="false">
+        <button type="submit" class="ss-submit" title="Rechercher">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+      </form>
+      <div class="ss-engines" id="ssEngines">
+        <button type="button" data-eng="google" title="Chercher sur Google">Google</button>
+        <button type="button" data-eng="duckduckgo" title="Chercher sur DuckDuckGo">DDG</button>
+        <button type="button" data-eng="bing" title="Chercher sur Bing">Bing</button>
+        <button type="button" data-eng="brave" title="Chercher sur Brave">Brave</button>
+      </div>
+    </div>
+    <nav class="ss-tabs" id="ssTabs">
+      <button type="button" class="ss-tab active" data-tab="web">Tout</button>
+      <button type="button" class="ss-tab" data-tab="images">Images</button>
+      <button type="button" class="ss-tab" data-tab="news">Actualités</button>
+      <button type="button" class="ss-tab" data-tab="videos">Vidéos</button>
+      <button type="button" class="ss-tab" data-tab="music">Musique</button>
+    </nav>
+  </header>
+
+  <main class="ss-main" id="ssMain">
+    <div id="ssStatus" class="ss-status hidden"></div>
+    <div id="ssCalc" class="ss-calc hidden"></div>
+
+    <div class="ss-layout" id="ssLayout">
+      <section class="ss-results" id="ssResults"></section>
+      <aside class="ss-aside hidden" id="ssAside"></aside>
+    </div>
+  </main>
+
+  <div class="ss-player hidden" id="ssPlayer">
+    <img id="ssPlArt" src="" alt="">
+    <div class="ss-pl-meta">
+      <strong id="ssPlTitle"></strong>
+      <small id="ssPlArtist"></small>
+    </div>
+    <audio id="ssAudio" controls></audio>
+    <button type="button" id="ssPlClose" title="Fermer">×</button>
+  </div>
+
+  <script src="/shared/brand.js"></script>
+  <script src="/search.js"></script>
+</body>
+</html>
+

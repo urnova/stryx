@@ -207,7 +207,8 @@
 
       this.w = 1;
       this.h = 1;
-      this.time = 0;
+      // Shared wall-clock phase so every New Tab stays identically synchronized when switching tabs!
+      this.time = (Date.now() % 86400000) / 1000;
       this.lastFrame = performance.now();
       this.lastRenderAt = 0;
       this.lastInteractionAt = performance.now();
@@ -925,15 +926,23 @@
       if (this.gl) this.gl.viewport(0, 0, this.glCanvas.width, this.glCanvas.height);
 
       const count = this.compact ? 42 : 98;
+      // Deterministic seeded PRNG so EVERY New Tab renders the EXACT same starfield positions!
+      let seed = 0x57525958;
+      const rand = () => {
+        seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
       this.stars = Array.from({ length: count }, (_, i) => ({
-        x: Math.random() * this.w,
-        y: Math.random() * this.h,
-        r: i % 10 === 0 ? 3.2 + Math.random() * 2.5 : 0.65 + Math.random() * 1.45,
+        x: rand() * this.w,
+        y: rand() * this.h,
+        r: i % 10 === 0 ? 3.2 + rand() * 2.5 : 0.65 + rand() * 1.45,
         diamond: i % 10 === 0,
-        a: 0.25 + Math.random() * 0.72,
-        speed: 0.6 + Math.random() * 1.9,
-        phase: Math.random() * Math.PI * 2,
-        depth: 0.2 + Math.random() * 0.8
+        a: 0.25 + rand() * 0.72,
+        speed: 0.6 + rand() * 1.9,
+        phase: rand() * Math.PI * 2,
+        depth: 0.2 + rand() * 0.8
       }));
     }
 
