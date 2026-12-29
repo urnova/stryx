@@ -2,6 +2,10 @@
   "outputDirectory": "website",
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    { "source": "/search.html", "destination": "/search", "permanent": false },
+    { "source": "/index.html", "destination": "/", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",
@@ -11,4 +15,3 @@
     }
   ]
 }
-

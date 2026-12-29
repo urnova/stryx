@@ -682,27 +682,26 @@ body.wizard-open .hero {
 }
 .round-btn svg { width: 16px; height: 16px; }
 
-.customize-pill {
-  height: 36px;
-  padding: 0 15px;
-  border-radius: 999px;
+.customize-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
   background: rgba(16, 18, 24, 0.90);
   border: 1px solid var(--border-strong);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   color: var(--text);
-  font-size: 13px;
-  font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  transition: background 0.15s, border-color 0.15s;
+  justify-content: center;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.customize-pill:hover {
+.customize-icon-btn:hover {
   background: var(--bg-card-hover);
-  border-color: rgba(var(--accent-rgb), 0.4);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  color: var(--text-strong);
 }
-.customize-pill svg { width: 15px; height: 15px; }
+.customize-icon-btn svg { width: 16px; height: 16px; display: block; }
 
 /* Modal */
 .modal-backdrop {

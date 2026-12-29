@@ -755,8 +755,12 @@
       window.STRYX_SFX.configure({ enabled: !!settings.ui_sfx_enabled, pack: settings.ui_sfx_pack || "mechanical" });
     }
     searchInput.placeholder = window.t("searchPlaceholder", settings.language);
-    document.getElementById("customizeLabel").textContent = window.t("customize", settings.language);
-    document.getElementById("brandCreditText").textContent = settings.language === "en" ? "Made by" : "Fait par";
+    const custLbl = document.getElementById("customizeLabel");
+    if (custLbl) custLbl.textContent = window.t("customize", settings.language);
+    const custBtn = document.getElementById("customizeBtn");
+    if (custBtn) custBtn.title = window.t("customize", settings.language);
+    const creditTextEl = document.getElementById("brandCreditText");
+    if (creditTextEl) creditTextEl.textContent = settings.language === "en" ? "Made by" : "Fait par";
     updateClock();
     applyTheme(false);
     renderEngineMenu();
@@ -999,15 +1003,8 @@
   });
 
   // Open clean Settings Theme Studio (never opens duplicate tabs!)
-  document.getElementById("openBookmarksBtn").addEventListener("click", () => send("toggle_panel", { mode: "bookmarks" }));
-  document.getElementById("customizeBtn").addEventListener("click", () => send("new_or_focus_internal", { url: "stryx://settings#themes" }));
-  document.getElementById("cycleThemeBtn").addEventListener("click", () => {
-    const nextIdx = (THEME_CYCLE.indexOf(settings.theme) + 1) % THEME_CYCLE.length;
-    const nextTheme = THEME_CYCLE[nextIdx];
-    settings.theme = nextTheme;
-    applyTheme();
-    send("update_settings", { patch: { theme: nextTheme } });
-  });
+  const customizeBtn = document.getElementById("customizeBtn");
+  if (customizeBtn) customizeBtn.addEventListener("click", () => send("new_or_focus_internal", { url: "stryx://settings#themes" }));
 
   // Add shortcut modal
   document.getElementById("scCancel").addEventListener("click", () => shortcutModal.classList.add("hidden"));

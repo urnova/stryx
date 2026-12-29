@@ -267,7 +267,7 @@ fn main() {
             Event::WindowEvent { window_id, event, .. } => {
                 if window_id == side_panel_win_id {
                     if matches!(event, WindowEvent::Focused(false)) {
-                        if app.panel_mode.as_deref() == Some("omnibox_suggest") {
+                        if matches!(app.panel_mode.as_deref(), Some("omnibox_suggest" | "tab_preview")) {
                             return;
                         }
                         let recent = app
@@ -323,7 +323,7 @@ fn main() {
                         }
                     }
                     WindowEvent::Focused(false) => {
-                        if app.panel_mode.as_deref() == Some("omnibox_suggest") {
+                        if matches!(app.panel_mode.as_deref(), Some("omnibox_suggest" | "tab_preview")) {
                             app.close_panel();
                         }
                     }
@@ -651,6 +651,17 @@ fn main() {
                         app.push_chrome_state();
                         app.push_panel_state();
                         app.broadcast_internal_state(false);
+                    }
+                }
+                UserEvent::TabPreviewCaptured { tab_id, data_url } => {
+                    if let Some(tab) = app.tabs.iter_mut().find(|t| t.id == tab_id) {
+                        tab.preview_data_url = Some(data_url);
+                    }
+                    if app.panel_visible
+                        && app.panel_mode.as_deref() == Some("tab_preview")
+                        && app.preview_tab_id == Some(tab_id)
+                    {
+                        app.push_panel_state();
                     }
                 }
                 UserEvent::SearchResults { req_id, data } => {
@@ -1942,6 +1953,15 @@ fn handle_ipc(
             app.sync_media_bubble_visibility();
         }
         "window_maximize" => app.window.set_maximized(!app.window.is_maximized()),
+        "show_tab_preview" => {
+            if let Some(id) = val.get("tabId").and_then(|v| v.as_u64()) {
+                let ax = val.get("anchorX").and_then(|v| v.as_f64()).unwrap_or(140.0);
+                app.show_tab_preview(id, ax);
+            }
+        }
+        "hide_tab_preview" => {
+            app.hide_tab_preview();
+        }
         "stryx_search_query" => {
             let req_id = val.get("reqId").and_then(|v| v.as_u64()).unwrap_or(0);
             let query = val.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();

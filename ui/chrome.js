@@ -50,7 +50,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.10.1",
+    version: "0.10.2",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -83,6 +83,7 @@
   let omniboxBlurTimer = null;
   let omniboxSuggestItems = [];
   let omniboxSuggestIdx = -1;
+  let tabHoverTimer = null;
   let tabDrag = null;
   let suppressTabClickUntil = 0;
 
@@ -201,9 +202,27 @@
     el.appendChild(closeBtn);
 
     el.addEventListener("click", () => {
+      clearTimeout(tabHoverTimer);
+      send("hide_tab_preview");
       if (Date.now() < suppressTabClickUntil) return;
       sfx("switch");
       send("switch_tab", { tabId: Number(el.dataset.tabId) });
+    });
+    el.addEventListener("mouseenter", () => {
+      if (tabDrag || el.closest("#vrailList")) return;
+      clearTimeout(tabHoverTimer);
+      tabHoverTimer = setTimeout(() => {
+        if (tabDrag || state.panelMode && state.panelMode !== "tab_preview") return;
+        const r = el.getBoundingClientRect();
+        send("show_tab_preview", {
+          tabId: Number(el.dataset.tabId),
+          anchorX: Math.round(r.left + r.width / 2)
+        });
+      }, 340);
+    });
+    el.addEventListener("mouseleave", () => {
+      clearTimeout(tabHoverTimer);
+      send("hide_tab_preview");
     });
     el.addEventListener("auxclick", (e) => {
       if (e.button === 1) {
@@ -222,6 +241,8 @@
 
     // Edge-style Pointer Drag Engine: precise before/after reorder + tear-off to new window / merge into another STRYX window
     el.addEventListener("pointerdown", (e) => {
+      clearTimeout(tabHoverTimer);
+      send("hide_tab_preview");
       if (e.button !== 0) return;
       if (e.target.closest(".tab-close") || e.target.closest(".tab-audio-btn")) return;
       const tabId = Number(el.dataset.tabId);
@@ -347,7 +368,8 @@
     if (el.className !== nextClass) el.className = nextClass;
 
     const label = tab.title || (tab.incognito ? window.t("privateTab", state.lang) : window.t("newTab", state.lang));
-    el.title = tab.pinned ? `📌 ${label}` : (tab.displayUrl ? `${label}\n${tab.displayUrl}` : label);
+    // Native OS tooltip removed: replaced with sleek Edge-style hover preview card!
+    el.removeAttribute("title");
 
     if (tab.groupId && Array.isArray(state.groups)) {
       const g = state.groups.find((x) => x.id === tab.groupId);
@@ -723,7 +745,7 @@
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.10.1";
+    versionText.textContent = state.version || "0.10.2";
     renderProfilePicker();
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion

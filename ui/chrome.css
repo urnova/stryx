@@ -115,7 +115,7 @@ html.boot-splash .middle-shell {
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
-/* Row 1: Tab bar — Edge-style connected tabs */
+/* Row 1: Tab bar — Edge-style connected tabs with ZERO horizontal seam */
 .tabbar {
   height: 38px;
   display: flex;
@@ -123,11 +123,23 @@ html.boot-splash .middle-shell {
   padding: 5px 0 0 8px;
   gap: 2px;
   background: var(--bg-tabbar);
-  border-bottom: 1px solid var(--border);
+  border-bottom: none;
   flex-shrink: 0;
   position: relative;
-  z-index: 2;
+  z-index: 3;
   transition: background 0.15s;
+}
+/* Full-width 1px hairline under inactive strip; .tab.active paints seamlessly right over it! */
+.tabbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+  z-index: 1;
 }
 .tabbar.drop-active,
 .vertical-tabs-rail.drop-active {
@@ -165,7 +177,9 @@ body.mode-vertical-tabs .tabbar { display: none; }
   min-width: 0;
   max-width: none;
   height: 100%;
-  padding: 0 8px 0 8px;
+  padding: 0 12px;
+  position: relative;
+  z-index: 2;
 }
 .tabs-scroll::-webkit-scrollbar { display: none; }
 
@@ -300,21 +314,50 @@ body.mode-vertical-tabs .tabbar { display: none; }
   background: var(--accent);
 }
 .tab:hover { background: var(--tab-hover-bg); color: var(--text); }
+/* Authentic Edge-style flared HOVER tab (also attaches seamlessly to toolbar!) */
+.tabbar .tab:not(.active):not(.pinned):hover {
+  height: 33px;
+  margin-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: var(--tab-hover-bg);
+  z-index: 2;
+}
+.tabbar .tab:not(.active):not(.pinned):hover::before,
+.tabbar .tab:not(.active):not(.pinned):hover::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  opacity: 1 !important;
+  top: auto;
+}
+.tabbar .tab:not(.active):not(.pinned):hover::before {
+  left: -10px;
+  background: radial-gradient(circle at 0 0, transparent 9.4px, var(--tab-hover-bg) 10px);
+}
+.tabbar .tab:not(.active):not(.pinned):hover::after {
+  right: -10px;
+  background: radial-gradient(circle at 100% 0, transparent 9.4px, var(--tab-hover-bg) 10px);
+}
 .tab.active {
   background: var(--bg-chrome);
   color: var(--text-strong);
   border-color: var(--border);
 }
+/* ZERO horizontal seam between active tab and toolbar — paints cleanly over .tabbar::after hairline! */
 .tabbar .tab.active {
-  height: 34px;
-  margin-bottom: -1px;
+  height: 33px;
+  margin-bottom: 0;
   border-radius: 10px 10px 0 0;
   border: 1px solid var(--border);
-  border-bottom: none;
+  border-bottom: 1px solid var(--bg-chrome);
   background: var(--bg-chrome);
   color: var(--text-strong);
   z-index: 4;
-  padding-bottom: 1px;
 }
 /* Authentic Microsoft Edge outward concave bottom curves */
 .tabbar .tab.active::before,
@@ -322,21 +365,22 @@ body.mode-vertical-tabs .tabbar { display: none; }
   content: "";
   position: absolute;
   bottom: 0;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   pointer-events: none;
+  z-index: 5;
 }
 .tabbar .tab.active::before {
-  left: -9px;
-  background: radial-gradient(circle at 0 0, transparent 8.4px, var(--bg-chrome) 9px);
+  left: -10px;
+  background: radial-gradient(circle at 0 0, transparent 9.4px, var(--bg-chrome) 10px);
 }
 .tabbar .tab.active::after {
-  right: -9px;
-  background: radial-gradient(circle at 100% 0, transparent 8.4px, var(--bg-chrome) 9px);
+  right: -10px;
+  background: radial-gradient(circle at 100% 0, transparent 9.4px, var(--bg-chrome) 10px);
 }
 .tabbar .tab.pinned.active {
-  height: 34px;
-  margin-bottom: -1px;
+  height: 33px;
+  margin-bottom: 0;
   border-radius: 10px 10px 0 0;
 }
 .tab.compact {

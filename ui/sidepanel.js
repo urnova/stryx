@@ -195,7 +195,7 @@
   }
 
   function measureNaturalHeight(mode) {
-    const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context" || mode === "omnibox_suggest";
+    const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context" || mode === "omnibox_suggest" || mode === "tab_preview";
     const isMenu = mode === "menu";
     const headH = (isCtx || isMenu) ? 0 : head.offsetHeight;
     const footH = footEl.classList.contains("hidden") ? 0 : footEl.offsetHeight;
@@ -227,6 +227,8 @@
       const maxWin = Math.max(180, (window.screen ? window.screen.availHeight - 90 : 760));
       const capped = mode === "omnibox_suggest"
         ? Math.min(Math.max(natural, 58), 350)
+        : mode === "tab_preview"
+          ? Math.min(Math.max(natural, 68), 244)
         : mode === "history" || mode === "bookmarks" || mode === "tabs"
           ? Math.min(Math.max(natural, 180), 470)
           : mode === "menu"
@@ -290,12 +292,14 @@
     shell.classList.remove("closing");
     const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
     const isSug = mode === "omnibox_suggest";
+    const isPrev = mode === "tab_preview";
     const isMenu = mode === "menu";
     shell.classList.toggle("context-mode", isCtx);
     shell.classList.toggle("suggest-mode", isSug);
+    shell.classList.toggle("preview-mode", isPrev);
     shell.classList.toggle("menu-mode", isMenu);
-    head.style.display = (isCtx || isSug || isMenu) ? "none" : "flex";
-    bodyEl.classList.toggle("compact", isCtx || isSug || isMenu);
+    head.style.display = (isCtx || isSug || isPrev || isMenu) ? "none" : "flex";
+    bodyEl.classList.toggle("compact", isCtx || isSug || isPrev || isMenu);
     if (mode !== lastMode || isCtx) {
       if (!isSug) {
         shell.classList.remove("mode-enter");
@@ -311,6 +315,42 @@
     headActs.innerHTML = "";
     bodyEl.innerHTML = "";
     setFooter([]);
+
+    if (mode === "tab_preview") {
+      const p = state.previewTab || {};
+      const card = el("div", "sp-tp-card");
+      if (p.preview) {
+        const th = el("div", "sp-tp-thumb");
+        const img = document.createElement("img");
+        img.src = p.preview;
+        img.alt = "";
+        th.appendChild(img);
+        card.appendChild(th);
+      } else {
+        const th = el("div", "sp-tp-thumb");
+        th.style.height = "84px";
+        const fb = el("div", "sp-tp-fallback");
+        fb.innerHTML = p.incognito ? IC.incog : window.STRYX_BRAND.markSvg;
+        const domTxt = el("span", "", p.displayUrl || p.domain || "stryx://newtab");
+        fb.appendChild(domTxt);
+        th.appendChild(fb);
+        card.appendChild(th);
+      }
+      const meta = el("div", "sp-tp-meta");
+      meta.appendChild(el("div", "sp-tp-title", p.title || "Nouvel onglet"));
+      if (p.displayUrl) meta.appendChild(el("div", "sp-tp-url", p.displayUrl));
+      const badges = el("div", "sp-tp-badges");
+      if (p.active) badges.appendChild(el("span", "sp-tp-badge accent", "Onglet actif"));
+      if (p.isPlayingAudio) badges.appendChild(el("span", "sp-tp-badge accent", "Audio actif"));
+      if (p.sleeping || p.unloaded) badges.appendChild(el("span", "sp-tp-badge", "En veille"));
+      if (p.pinned) badges.appendChild(el("span", "sp-tp-badge", "Épinglé"));
+      if (p.incognito) badges.appendChild(el("span", "sp-tp-badge", "Privé"));
+      if (badges.children.length) meta.appendChild(badges);
+      card.appendChild(meta);
+      bodyEl.appendChild(card);
+      reportExactHeight(mode);
+      return;
+    }
 
     if (mode === "omnibox_suggest") {
       const items = Array.isArray(state.suggestions) ? state.suggestions : [];
@@ -448,7 +488,7 @@
       // Group 5 — Settings, Eva Support, Updates & Quit
       bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
       bodyEl.appendChild(menuBtn(IC.life, "Aide et support (Eva)", "", () => send("new_or_focus_internal", { url: "stryx://settings#support" })));
-      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.10.1"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.10.2"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
       bodyEl.appendChild(menuBtn(IC.power, "Fermer STRYX", "", () => send("quit_app"), true));
       reportExactHeight(mode);
       return;

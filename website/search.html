@@ -6,51 +6,69 @@
   <title>STRYX Search — Méta-recherche Web, Images, Vidéos, Actualités &amp; Musique</title>
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <style>
-    :root { --bg:#0b0c10; --chrome:#12141a; --card:#171921; --omni:#1c1f28; --border:rgba(255,255,255,.09); --text:#f2f3f5; --soft:#a2a6b2; --muted:#747987; --accent:#a78bfa; --accent-ink:#0b0c10; }
+    :root { --bg:#0d0f14; --card:#151821; --omni:#181b24; --border:rgba(255,255,255,.09); --border-strong:rgba(255,255,255,.16); --text:#f2f3f5; --soft:#a2a6b2; --muted:#747987; --accent:#a78bfa; --accent-ink:#0b0c10; }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { background:var(--bg); color:var(--text); font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; min-height:100vh; }
-    header { position:sticky; top:0; z-index:30; background:var(--chrome); border-bottom:1px solid var(--border); padding:14px clamp(16px,4vw,48px) 0; }
-    .top { display:flex; align-items:center; gap:16px; max-width:1200px; margin:0 auto; flex-wrap:wrap; }
-    .brand { display:inline-flex; align-items:center; gap:9px; color:#fff; text-decoration:none; font-weight:700; font-size:16px; letter-spacing:.04em; }
-    form { flex:1; min-width:240px; max-width:600px; height:42px; display:flex; align-items:center; padding:0 6px 0 16px; border-radius:999px; background:var(--omni); border:1px solid rgba(255,255,255,.14); }
-    form input { flex:1; min-width:0; background:transparent; border:none; outline:none; color:var(--text); font-size:14px; }
-    form button { width:32px; height:32px; border-radius:50%; background:var(--accent); color:var(--accent-ink); border:none; cursor:pointer; font-weight:700; }
-    .dl { margin-left:auto; height:32px; padding:0 14px; border-radius:999px; background:#fff; color:#0b0c10; text-decoration:none; font-size:12.5px; font-weight:600; display:inline-flex; align-items:center; }
-    nav { display:flex; gap:4px; max-width:1200px; margin:12px auto 0; }
-    .tab { background:none; border:none; color:var(--soft); padding:8px 14px 10px; font-size:13px; cursor:pointer; position:relative; }
+    header { position:sticky; top:0; z-index:30; background:var(--bg); border-bottom:1px solid var(--border); padding:16px clamp(16px,4vw,40px) 0; }
+    .top { display:grid; grid-template-columns:auto minmax(0,680px) auto; align-items:center; justify-content:center; gap:18px; max-width:1180px; margin:0 auto; }
+    .brand { display:inline-flex; align-items:center; gap:9px; color:#fff; text-decoration:none; font-weight:700; font-size:15px; letter-spacing:.04em; white-space:nowrap; }
+    form { width:100%; height:44px; display:flex; align-items:center; gap:4px; padding:0 6px 0 18px; border-radius:999px; background:var(--omni); border:1px solid var(--border-strong); }
+    form:focus-within { border-color:rgba(167,139,250,.58); box-shadow:0 0 0 3px rgba(167,139,250,.10); }
+    form input { flex:1; min-width:0; background:transparent; border:none; outline:none; color:var(--text); font-size:14.4px; }
+    form input::-webkit-search-cancel-button { display:none; }
+    .clr { width:28px; height:28px; border-radius:50%; background:none; border:none; color:var(--muted); cursor:pointer; font-size:16px; display:inline-flex; align-items:center; justify-content:center; }
+    .clr:hover { background:rgba(255,255,255,.08); color:#fff; }
+    .sub { width:32px; height:32px; border-radius:50%; background:var(--accent); color:var(--accent-ink); border:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+    .dl { justify-self:end; height:32px; padding:0 14px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid var(--border-strong); color:#fff; text-decoration:none; font-size:12.2px; font-weight:600; display:inline-flex; align-items:center; white-space:nowrap; }
+    .dl:hover { background:rgba(255,255,255,.12); }
+    nav { display:flex; gap:4px; max-width:1180px; margin:12px auto 0; padding-left:clamp(0px,12vw,132px); }
+    .tab { background:none; border:none; color:var(--soft); padding:7px 14px 10px; font-size:13px; cursor:pointer; position:relative; }
+    .tab:hover { color:#fff; }
     .tab.active { color:#fff; font-weight:600; }
     .tab.active::after { content:""; position:absolute; left:10px; right:10px; bottom:0; height:2.5px; border-radius:99px; background:var(--accent); }
-    main { max-width:1200px; margin:0 auto; padding:24px clamp(16px,4vw,48px) 90px; }
+    main { max-width:1180px; margin:0 auto; padding:20px clamp(16px,4vw,40px) 84px; }
+    .meta { font-size:11.8px; color:var(--muted); margin-bottom:14px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+    .chip { font-size:10.5px; padding:1px 7px; border-radius:999px; background:rgba(255,255,255,.05); border:1px solid var(--border); color:var(--soft); }
     .layout { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:30px; align-items:start; }
     .layout.single { grid-template-columns:1fr; }
-    .res { display:flex; flex-direction:column; gap:18px; }
+    .res { display:flex; flex-direction:column; gap:20px; }
     .card { max-width:720px; display:flex; flex-direction:column; gap:3px; }
-    .card-top { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); }
+    .card-top { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--muted); }
     .card-top img { width:15px; height:15px; border-radius:3px; }
+    .src-b { font-size:9.8px; padding:0 5px; border-radius:4px; background:rgba(255,255,255,.06); color:var(--muted); }
     .card a { color:var(--accent); font-size:17px; font-weight:500; text-decoration:none; }
     .card a:hover { text-decoration:underline; }
-    .card p { font-size:13.4px; color:var(--soft); line-height:1.48; }
+    .card p { font-size:13.4px; color:var(--soft); line-height:1.5; }
     aside { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:10px; }
     aside img { width:100%; max-height:180px; object-fit:cover; border-radius:10px; }
     aside a { color:var(--accent); text-decoration:none; font-size:12.5px; font-weight:600; }
     .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; }
     .tile { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; text-decoration:none; color:var(--text); }
-    .tile img { width:100%; height:150px; object-fit:cover; display:block; }
+    .tile img { width:100%; height:155px; object-fit:cover; display:block; }
     .tile span { display:block; padding:8px; font-size:12px; color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .mus { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:10px; }
     .mus img { width:52px; height:52px; border-radius:8px; }
     .mus button { margin-top:4px; padding:3px 9px; border-radius:6px; border:1px solid var(--border); background:var(--omni); color:#fff; font-size:11px; cursor:pointer; }
+    .foot { margin-top:34px; padding-top:16px; border-top:1px solid var(--border); display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+    .foot a { padding:5px 11px; border-radius:999px; background:rgba(255,255,255,.04); border:1px solid var(--border); color:var(--soft); text-decoration:none; font-size:11.8px; }
+    .foot a:hover { background:rgba(255,255,255,.10); color:#fff; }
     .hidden { display:none !important; }
     .player { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--card); border:1px solid rgba(255,255,255,.15); border-radius:14px; padding:10px 14px; display:flex; align-items:center; gap:12px; box-shadow:0 20px 50px rgba(0,0,0,.6); }
-    @media (max-width:860px){ .layout{grid-template-columns:1fr;} .dl{display:none;} }
+    @media (max-width:860px){ .top{grid-template-columns:auto 1fr;} .dl{display:none;} nav{padding-left:0;} .layout{grid-template-columns:1fr;} }
   </style>
 </head>
 <body>
   <header>
     <div class="top">
-      <a class="brand" href="./index.html"><img src="./assets/logo.svg" alt="STRYX" width="24" height="24"><span>STRYX Search</span></a>
-      <form id="f"><input id="q" type="search" placeholder="Rechercher sur le Web, Images, Vidéos, Musique…" autocomplete="off"><button type="submit">→</button></form>
-      <a class="dl" href="./index.html#download">Télécharger STRYX</a>
+      <a class="brand" href="./"><img src="./assets/logo.svg" alt="STRYX" width="22" height="22"><span>STRYX Search</span></a>
+      <form id="f">
+        <input id="q" type="text" placeholder="Rechercher sur le Web, Images, Vidéos, Musique…" autocomplete="off" spellcheck="false">
+        <button type="button" class="clr hidden" id="clr" aria-label="Effacer">×</button>
+        <button type="submit" class="sub" aria-label="Rechercher">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+      </form>
+      <a class="dl" href="./#download">Télécharger STRYX</a>
     </div>
     <nav id="tabs">
       <button class="tab active" data-t="web">Tout</button>
@@ -61,42 +79,68 @@
     </nav>
   </header>
   <main>
+    <div id="meta" class="meta hidden"></div>
     <div id="status" style="color:var(--soft);font-size:13px;margin-bottom:14px;"></div>
     <div class="layout single" id="layout"><section class="res" id="res"></section><aside class="hidden" id="aside"></aside></div>
+    <footer id="foot" class="foot hidden"></footer>
   </main>
   <div class="player hidden" id="player"><strong id="plT" style="font-size:12.5px;"></strong><audio id="plA" controls style="height:32px;"></audio><button id="plX" style="background:none;border:none;color:var(--soft);font-size:18px;cursor:pointer;">×</button></div>
   <script>
     const params = new URLSearchParams(location.search);
     let q = (params.get("q") || "").trim(), t = params.get("t") || "web";
-    const qi = document.getElementById("q"), st = document.getElementById("status"), res = document.getElementById("res"), aside = document.getElementById("aside"), layout = document.getElementById("layout");
+    const qi = document.getElementById("q"), clr = document.getElementById("clr"), meta = document.getElementById("meta"), st = document.getElementById("status"), res = document.getElementById("res"), aside = document.getElementById("aside"), layout = document.getElementById("layout"), foot = document.getElementById("foot");
     qi.value = q;
+    const syncClr = () => clr.classList.toggle("hidden", !qi.value);
+    syncClr();
+    qi.oninput = syncClr;
+    clr.onclick = () => { qi.value = ""; syncClr(); qi.focus(); };
     const setTabs = () => document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.t === t));
     setTabs();
+    function renderMeta(cnt, srcs) {
+      meta.innerHTML = "";
+      if (!cnt && !(srcs && srcs.length)) { meta.classList.add("hidden"); return; }
+      const s = document.createElement("span"); s.textContent = `${cnt} résultat${cnt > 1 ? "s" : ""}`; meta.appendChild(s);
+      (srcs || []).forEach((x) => { const c = document.createElement("span"); c.className = "chip"; c.textContent = x; meta.appendChild(c); });
+      meta.classList.remove("hidden");
+    }
+    function renderFoot(query) {
+      const enc = encodeURIComponent(query);
+      foot.innerHTML = `<span>Continuer sur :</span><a href="https://www.google.com/search?q=${enc}">Google ↗</a><a href="https://www.bing.com/search?q=${enc}">Bing ↗</a><a href="https://search.brave.com/search?q=${enc}">Brave ↗</a><a href="https://duckduckgo.com/?q=${enc}">DuckDuckGo ↗</a>`;
+      foot.classList.remove("hidden");
+    }
     async function go() {
-      q = qi.value.trim(); if (!q) { st.textContent = "Prototype web gratuit STRYX Search — zéro clé, zéro traceur publicitaire."; return; }
+      q = qi.value.trim();
+      if (!q) { meta.classList.add("hidden"); foot.classList.add("hidden"); st.textContent = "Méta-moteur multi-sources (Brave + DuckDuckGo + Bing + Wikipédia + Images + Actualités + Musique)."; return; }
       history.replaceState(null, "", `?q=${encodeURIComponent(q)}&t=${encodeURIComponent(t)}`);
-      st.textContent = "Recherche en cours…"; res.innerHTML = ""; aside.classList.add("hidden"); layout.classList.add("single");
+      st.textContent = "Recherche multi-moteurs en cours…"; meta.classList.add("hidden"); foot.classList.add("hidden"); res.innerHTML = ""; aside.classList.add("hidden"); layout.classList.add("single");
       try {
         const data = await fetch(`/api/search?q=${encodeURIComponent(q)}&t=${encodeURIComponent(t)}`).then((r) => r.json());
         st.textContent = data.error || "";
+        renderFoot(q);
         if (t === "images" || t === "videos") {
+          const list = (t === "images" ? data.images : data.videos) || [];
+          renderMeta(list.length, data.sources);
           const g = document.createElement("div"); g.className = "grid";
-          (t === "images" ? data.images : data.videos).forEach((x) => {
+          list.forEach((x) => {
             const a = document.createElement("a"); a.className = "tile"; a.href = x.page_url || x.url;
             if (x.thumb_url || x.thumbnail) { const im = document.createElement("img"); im.src = x.thumb_url || x.thumbnail; im.loading = "lazy"; im.referrerPolicy = "no-referrer"; a.appendChild(im); }
             const sp = document.createElement("span"); sp.textContent = x.title; a.appendChild(sp); g.appendChild(a);
           });
           res.appendChild(g);
         } else if (t === "news") {
-          (data.news || []).forEach((n) => {
+          const list = data.news || [];
+          renderMeta(list.length, data.sources);
+          list.forEach((n) => {
             const d = document.createElement("div"); d.className = "card";
             const a = document.createElement("a"); a.href = n.url; a.textContent = n.title;
             const p = document.createElement("p"); p.textContent = [n.source, n.pub_date].filter(Boolean).join(" • ");
             d.appendChild(a); d.appendChild(p); res.appendChild(d);
           });
         } else if (t === "music") {
+          const list = data.music || [];
+          renderMeta(list.length, data.sources);
           const g = document.createElement("div"); g.className = "grid";
-          (data.music || []).forEach((m) => {
+          list.forEach((m) => {
             const d = document.createElement("div"); d.className = "mus";
             if (m.artwork) { const im = document.createElement("img"); im.src = m.artwork; d.appendChild(im); }
             const box = document.createElement("div"); box.style.minWidth = "0";
@@ -108,11 +152,14 @@
           });
           res.appendChild(g);
         } else {
-          (data.web || []).forEach((w) => {
+          const list = data.web || [];
+          renderMeta(list.length, data.sources);
+          list.forEach((w) => {
             const d = document.createElement("div"); d.className = "card";
             const top = document.createElement("div"); top.className = "card-top";
             if (w.domain) { const im = document.createElement("img"); im.src = `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(w.domain)}`; im.onerror = () => im.remove(); top.appendChild(im); }
             const ds = document.createElement("span"); ds.textContent = w.domain; top.appendChild(ds);
+            (w.sources || []).forEach((sn) => { const sb = document.createElement("span"); sb.className = "src-b"; sb.textContent = sn; top.appendChild(sb); });
             const a = document.createElement("a"); a.href = w.url; a.textContent = w.title;
             const p = document.createElement("p"); p.textContent = w.snippet || "";
             d.appendChild(top); d.appendChild(a); d.appendChild(p); res.appendChild(d);
@@ -135,4 +182,3 @@
   </script>
 </body>
 </html>
-

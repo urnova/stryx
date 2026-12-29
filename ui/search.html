@@ -16,16 +16,25 @@
         <span class="ss-wordmark" id="ssWordmark"></span>
       </a>
       <form class="ss-form" id="ssForm">
-        <input id="ssInput" type="search" placeholder="Rechercher avec STRYX Search (ou !g, !yt, !w, !gh)…" autocomplete="off" spellcheck="false">
-        <button type="submit" class="ss-submit" title="Rechercher">
+        <input id="ssInput" type="text" placeholder="Rechercher avec STRYX Search (ou !g, !yt, !w, !gh)…" autocomplete="off" spellcheck="false">
+        <button type="button" class="ss-clear hidden" id="ssClear" aria-label="Effacer" title="Effacer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <button type="submit" class="ss-submit" title="Rechercher" aria-label="Rechercher">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>
       </form>
-      <div class="ss-engines" id="ssEngines">
-        <button type="button" data-eng="google" title="Chercher sur Google">Google</button>
-        <button type="button" data-eng="duckduckgo" title="Chercher sur DuckDuckGo">DDG</button>
-        <button type="button" data-eng="bing" title="Chercher sur Bing">Bing</button>
-        <button type="button" data-eng="brave" title="Chercher sur Brave">Brave</button>
+      <div class="ss-handoff" id="ssHandoff">
+        <button type="button" class="ss-handoff-btn" id="ssHandoffBtn" title="Ouvrir cette recherche sur un autre moteur">
+          <span>Ouvrir sur</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="ss-handoff-menu hidden" id="ssHandoffMenu">
+          <button type="button" data-eng="google">Google ↗</button>
+          <button type="button" data-eng="bing">Bing ↗</button>
+          <button type="button" data-eng="brave">Brave Search ↗</button>
+          <button type="button" data-eng="duckduckgo">DuckDuckGo ↗</button>
+        </div>
       </div>
     </div>
     <nav class="ss-tabs" id="ssTabs">
@@ -38,6 +47,7 @@
   </header>
 
   <main class="ss-main" id="ssMain">
+    <div id="ssMeta" class="ss-meta hidden"></div>
     <div id="ssStatus" class="ss-status hidden"></div>
     <div id="ssCalc" class="ss-calc hidden"></div>
 
@@ -45,6 +55,14 @@
       <section class="ss-results" id="ssResults"></section>
       <aside class="ss-aside hidden" id="ssAside"></aside>
     </div>
+
+    <footer class="ss-foot hidden" id="ssFoot">
+      <span>Continuer sur :</span>
+      <button type="button" data-eng="google">Google ↗</button>
+      <button type="button" data-eng="bing">Bing ↗</button>
+      <button type="button" data-eng="brave">Brave ↗</button>
+      <button type="button" data-eng="duckduckgo">DuckDuckGo ↗</button>
+    </footer>
   </main>
 
   <div class="ss-player hidden" id="ssPlayer">
@@ -61,4 +79,3 @@
   <script src="/search.js"></script>
 </body>
 </html>
-

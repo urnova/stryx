@@ -27,7 +27,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_BROWSING_DATA_KINDS, COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY,
     COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE, COREWEBVIEW2_BROWSING_DATA_KINDS_COOKIES,
     COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, COREWEBVIEW2_BROWSING_DATA_KINDS_GENERAL_AUTOFILL,
-    COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+    COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE,
+    COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_PERMISSION_KIND_CAMERA,
     COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION,
     COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
@@ -61,6 +62,21 @@ use wry::{
 
 /// Shared Chromium args applied identically to EVERY WebView sharing a WebContext.
 pub const STRYX_WEBVIEW_ARGS: &str = "--enable-features=QuickIntensiveWakeUpThrottlingAfterLoading";
+
+fn encode_base64(input: &[u8]) -> String {
+    const TBL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+        out.push(TBL[b0 >> 2] as char);
+        out.push(TBL[((b0 & 0x03) << 4) | (b1 >> 4)] as char);
+        out.push(if chunk.len() > 1 { TBL[((b1 & 0x0f) << 2) | (b2 >> 6)] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TBL[b2 & 0x3f] as char } else { '=' });
+    }
+    out
+}
 
 pub fn set_wv_memory_low(wv: &WebView, low: bool) {
     let lv = if low {
@@ -182,6 +198,7 @@ pub enum UserEvent {
     },
     BubbleAnimStep { seq: u64, w: i32, h: i32 },
     GoogleAvatarCached { email: String, local_url: String },
+    TabPreviewCaptured { tab_id: u64, data_url: String },
     SearchResults { req_id: u64, data: serde_json::Value },
     SupportResponse(serde_json::Value),
     PruneMedia,
@@ -238,6 +255,7 @@ pub struct Tab {
     pub page_domain: Arc<RwLock<String>>,
     pub last_bounds: Option<(i32, i32, i32, i32, i32)>,
     pub last_visible: bool,
+    pub preview_data_url: Option<String>,
     pub webview: Option<WebView>,
 }
 
@@ -313,6 +331,7 @@ pub struct BrowserApp {
     pub panel_opened_at: Option<Instant>,
     pub panel_closed_at: Option<(String, Instant)>,
     pub panel_seq: u64,
+    pub preview_tab_id: Option<u64>,
     pub omnibox_rect: Option<(f64, f64, f64)>,
     pub suggest_items: Vec<crate::suggest::SuggestItem>,
     pub suggest_query: String,
@@ -461,6 +480,7 @@ impl BrowserApp {
             panel_opened_at: None,
             panel_closed_at: None,
             panel_seq: 0,
+            preview_tab_id: None,
             omnibox_rect: None,
             suggest_items: Vec::new(),
             suggest_query: String::new(),
@@ -1301,6 +1321,7 @@ impl BrowserApp {
             page_domain,
             last_bounds: None,
             last_visible: is_internal,
+            preview_data_url: None,
             webview: wv,
         });
 
@@ -1323,9 +1344,11 @@ impl BrowserApp {
             self.set_vertical_rail_hovered(false);
             return;
         }
-        if let Some(prev) = self.tabs.iter_mut().find(|t| t.id == self.active_tab_id) {
+        let prev_active_id = self.active_tab_id;
+        if let Some(prev) = self.tabs.iter_mut().find(|t| t.id == prev_active_id) {
             prev.last_active = Instant::now();
         }
+        self.capture_tab_preview(prev_active_id);
         self.active_tab_id = tab_id;
         if self.store.settings.vertical_tabs && self.store.settings.vertical_tabs_auto_retract {
             self.vertical_rail_hovered = false;
@@ -2112,6 +2135,84 @@ impl BrowserApp {
         }
     }
 
+    pub fn capture_tab_preview(&self, tab_id: u64) {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) else { return };
+        if tab.incognito || !tab.last_visible {
+            return;
+        }
+        let Some(wv) = &tab.webview else { return };
+        let tmp_path = std::env::temp_dir().join(format!("stryx_prev_{}_{}.jpg", std::process::id(), tab_id));
+        let path_str = tmp_path.to_string_lossy().to_string();
+        let proxy = self.proxy.clone();
+        unsafe {
+            let hpath = HSTRING::from(path_str.as_str());
+            if let Ok(stream) = SHCreateStreamOnFileEx(&hpath, (STGM_CREATE | STGM_WRITE).0, 0, true, None) {
+                let p_cb = tmp_path.clone();
+                let handler = CapturePreviewCompletedHandler::create(Box::new(move |hr| {
+                    if hr.is_ok() {
+                        if let Ok(bytes) = std::fs::read(&p_cb) {
+                            if bytes.len() > 256 && bytes.len() < 1_800_000 {
+                                let b64 = encode_base64(&bytes);
+                                let data_url = format!("data:image/jpeg;base64,{b64}");
+                                let _ = proxy.send_event(UserEvent::TabPreviewCaptured { tab_id, data_url });
+                            }
+                        }
+                    }
+                    let _ = std::fs::remove_file(&p_cb);
+                    Ok(())
+                }));
+                let _ = wv.webview().CapturePreview(
+                    COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
+                    &stream,
+                    &handler,
+                );
+            }
+        }
+    }
+
+    pub fn show_tab_preview(&mut self, tab_id: u64, anchor_x: f64) {
+        if self.store.settings.vertical_tabs {
+            return;
+        }
+        if self.panel_visible && self.panel_mode.as_deref() != Some("tab_preview") {
+            return;
+        }
+        if !self.tabs.iter().any(|t| t.id == tab_id) {
+            return;
+        }
+        if tab_id == self.active_tab_id {
+            let missing = self.tabs.iter().find(|t| t.id == tab_id).map(|t| t.preview_data_url.is_none()).unwrap_or(false);
+            if missing {
+                self.capture_tab_preview(tab_id);
+            }
+        }
+        let switching = self.panel_mode.as_deref() != Some("tab_preview") || self.preview_tab_id != Some(tab_id);
+        if switching {
+            self.panel_last_bounds = None;
+            self.panel_height = None;
+            self.panel_pending_show = true;
+            self.panel_seq += 1;
+        }
+        self.preview_tab_id = Some(tab_id);
+        self.panel_mode = Some("tab_preview".into());
+        self.panel_folder = None;
+        self.panel_anchor_x = Some(anchor_x);
+        self.panel_visible = true;
+        self.ensure_popover_webview();
+        if let Some(sp) = &self.side_panel {
+            set_wv_memory_low(sp, false);
+        }
+        self.position_and_show_popover();
+        self.push_panel_state();
+    }
+
+    pub fn hide_tab_preview(&mut self) {
+        if self.panel_mode.as_deref() == Some("tab_preview") {
+            self.preview_tab_id = None;
+            self.close_panel();
+        }
+    }
+
     pub fn close_panel(&mut self) {
         if !self.panel_visible && self.panel_mode.is_none() {
             return;
@@ -2144,6 +2245,15 @@ impl BrowserApp {
         let (w, h) = self.last_win_size;
         let (in_l, in_t, in_r, _) = self.content_insets();
         let mode = self.panel_mode.as_deref().unwrap_or("menu");
+
+        if mode == "tab_preview" {
+            let pw = 264.0f64.min((w - 20.0).max(200.0));
+            let ph = self.panel_height.unwrap_or(204.0).clamp(68.0, 250.0);
+            let ax = self.panel_anchor_x.unwrap_or(in_l + 140.0);
+            let x = (ax - pw / 2.0).clamp(10.0, (w - pw - 10.0).max(10.0));
+            let y = 38.0 + 2.0;
+            return (x, y, pw, ph);
+        }
 
         if mode == "omnibox_suggest" {
             let (ox, oy, ow) = self.omnibox_rect.unwrap_or((180.0, in_t - 4.0, (w - 420.0).max(320.0)));
@@ -2251,7 +2361,7 @@ impl BrowserApp {
                 let _ = sp.set_visible(true);
             }
             self.panel_opened_at = Some(Instant::now());
-            if self.panel_mode.as_deref() == Some("omnibox_suggest") {
+            if matches!(self.panel_mode.as_deref(), Some("omnibox_suggest" | "tab_preview")) {
                 show_window_top_noactivate(&self.side_panel_win);
             } else {
                 self.side_panel_win.set_visible(true);
@@ -2606,9 +2716,28 @@ impl BrowserApp {
             })
             .collect();
 
+        let preview_tab_payload = self.preview_tab_id.and_then(|pid| {
+            self.tabs.iter().find(|t| t.id == pid).map(|t| {
+                json!({
+                    "id": t.id,
+                    "title": t.title,
+                    "displayUrl": protocol::internal_to_display_url(&t.url),
+                    "domain": protocol::extract_domain(&t.url),
+                    "incognito": t.incognito,
+                    "sleeping": t.sleeping,
+                    "unloaded": t.unloaded,
+                    "pinned": t.pinned,
+                    "active": t.id == self.active_tab_id,
+                    "isPlayingAudio": t.is_playing_audio || self.media_sessions.get(&t.id).map(|m| m.playing).unwrap_or(false),
+                    "preview": t.preview_data_url,
+                })
+            })
+        });
+
         let payload = json!({
             "mode": self.panel_mode.clone().unwrap_or_else(|| "menu".into()),
             "panelSeq": self.panel_seq,
+            "previewTab": preview_tab_payload,
             "folder": self.panel_folder,
             "settings": self.store.settings,
             "bookmarks": self.store.bookmarks,
