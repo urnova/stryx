@@ -321,6 +321,37 @@
     );
   }
 
+  function cleanGoogleName(raw, email) {
+    let s = String(raw || "").trim();
+    s = s.replace(/^(Compte\s+Google|Google\s+Account)\s*:?\s*/i, "");
+    s = s.replace(/\s*,\s*(Abonnement|Google\s+One|Google\s+AI|Membre|Subscription|Plan|Offre).*$/i, "");
+    s = s.replace(/\([\w.+-]+@[\w.-]+\.[a-z]{2,}\)/gi, "");
+    s = s.replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, "");
+    s = s.replace(/^[,\s:()\-]+|[,\s:()\-]+$/g, "").trim();
+    if (!s || s.length >= 64 || /^(ouvrir|open|menu|param)/i.test(s)) {
+      if (email && email.includes("@")) return email.split("@")[0];
+      return "";
+    }
+    return s;
+  }
+
+  function isRealGoogleAvatar(src) {
+    if (!src || !/^https?:\/\//i.test(src)) return false;
+    const lc = src.toLowerCase();
+    if (lc.includes("gstatic.com") || lc.includes("googleone") || lc.includes("ring") || lc.includes("badge") || lc.includes(".svg") || lc.includes("default-user")) {
+      return false;
+    }
+    return lc.includes("googleusercontent.com/ogw/") || lc.includes("googleusercontent.com/a/") || lc.includes("googleusercontent.com/a-/") || lc.includes("lh3.googleusercontent.com/");
+  }
+
+  function upgradeAvatarUrl(src) {
+    let u = src.startsWith("//") ? "https:" + src : src;
+    if (/=s\d+(-[a-z-]+)?$/i.test(u)) {
+      u = u.replace(/=s\d+(-[a-z-]+)?$/i, "=s96-c");
+    }
+    return u;
+  }
+
   function extractAccountsFromDom() {
     const out = [];
     const seen = new Set();
@@ -330,30 +361,30 @@
     for (const el of candidates) {
       const label = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
       const emailMatch = label.match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i);
-      const img = el.querySelector('img[src*="googleusercontent.com"], img.gb_q, img');
-      const avatar = img && img.src && /^https?:\/\//i.test(img.src) ? img.src : "";
-      let name = "";
-      if (label) {
-        const cleaned = label
-          .replace(/^(Compte Google|Google Account)\s*:\s*/i, "")
-          .replace(/\([\w.+-]+@[\w.-]+\.[a-z]{2,}\)/i, "")
-          .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i, "")
-          .replace(/[()]/g, "")
-          .trim();
-        if (cleaned && cleaned.length < 64 && !/ouvrir|open|menu|param/i.test(cleaned)) {
-          name = cleaned;
+      const email = emailMatch ? emailMatch[0] : "";
+      let avatar = "";
+      const imgs = el.querySelectorAll("img");
+      for (const img of imgs) {
+        const s = (img.currentSrc || img.src || "").trim();
+        if (isRealGoogleAvatar(s)) {
+          avatar = upgradeAvatarUrl(s);
+          break;
         }
       }
-      const email = emailMatch ? emailMatch[0] : "";
+      const name = cleanGoogleName(label, email);
       if ((email || avatar) && !seen.has(email || avatar)) {
         seen.add(email || avatar);
         out.push({ name, email, avatar_url: avatar, auth_index: out.length });
       }
     }
     if (!out.length) {
-      const looseImg = document.querySelector('img[src*="lh3.googleusercontent.com/a/"], img[src*="lh3.googleusercontent.com/ogw/"]');
-      if (looseImg && looseImg.src) {
-        out.push({ name: "", email: "", avatar_url: looseImg.src, auth_index: 0 });
+      const allImgs = document.querySelectorAll('img[src*="googleusercontent.com/a/"], img[src*="googleusercontent.com/a-/"], img[src*="googleusercontent.com/ogw/"]');
+      for (const img of allImgs) {
+        const s = (img.currentSrc || img.src || "").trim();
+        if (isRealGoogleAvatar(s)) {
+          out.push({ name: "", email: "", avatar_url: upgradeAvatarUrl(s), auth_index: 0 });
+          break;
+        }
       }
     }
     return out;
@@ -371,16 +402,16 @@
         );
         if (resp.ok) {
           const text = await resp.text();
-          // Google prefixes JSON with )]}'
           const jsonText = text.replace(/^\)\]\}'\s*/, "");
           const data = JSON.parse(jsonText);
           if (Array.isArray(data) && Array.isArray(data[1])) {
             data[1].forEach((entry, idx) => {
               if (!Array.isArray(entry)) return;
-              const name = typeof entry[2] === "string" ? entry[2] : "";
               const email = typeof entry[3] === "string" ? entry[3] : "";
+              const name = cleanGoogleName(typeof entry[2] === "string" ? entry[2] : "", email);
               let avatar = typeof entry[4] === "string" ? entry[4] : "";
               if (avatar.startsWith("//")) avatar = "https:" + avatar;
+              avatar = isRealGoogleAvatar(avatar) ? upgradeAvatarUrl(avatar) : "";
               if (email || avatar) {
                 found.push({ name, email, avatar_url: avatar, auth_index: idx });
               }
@@ -389,8 +420,13 @@
         }
       } catch (_) {}
     }
+    const domFound = extractAccountsFromDom();
     if (!found.length) {
-      found = extractAccountsFromDom();
+      found = domFound;
+    } else if (domFound.length) {
+      // Backfill cleaner avatar URL from live header DOM if ListAccounts returned empty/invalid
+      const domAv = (domFound.find((d) => d.avatar_url) || {}).avatar_url || "";
+      if (domAv && !found[0].avatar_url) found[0].avatar_url = domAv;
     }
     if (found.length) {
       send({ type: "google_accounts_detected", accounts: found });

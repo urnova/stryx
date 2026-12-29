@@ -201,6 +201,21 @@ pub fn serve(data_dir: PathBuf, request: Request<Vec<u8>>) -> Response<Cow<'stat
             }
             Err(_) => (StatusCode::NOT_FOUND, "text/plain", Cow::Borrowed(b"No closed frame")),
         },
+        p if p.starts_with("/user-avatar/") => {
+            let filename = &p["/user-avatar/".len()..];
+            if is_safe_segment(filename) {
+                let target = data_dir.join("avatars").join(filename);
+                match fs::read(&target) {
+                    Ok(bytes) => {
+                        let mime = mime_for_ext_or_bytes(filename, &bytes);
+                        (StatusCode::OK, mime, Cow::Owned(bytes))
+                    }
+                    Err(_) => (StatusCode::NOT_FOUND, "text/plain", Cow::Borrowed(b"Avatar not found")),
+                }
+            } else {
+                (StatusCode::BAD_REQUEST, "text/plain", Cow::Borrowed(b"Invalid avatar path"))
+            }
+        }
         p if p.starts_with("/assets/user-themes/") => {
             let rest = &p["/assets/user-themes/".len()..];
             match rest.split_once('/') {

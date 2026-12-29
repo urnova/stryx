@@ -75,7 +75,7 @@
       if (!Array.isArray(list)) return;
       const stable = list.find((r) => !r.draft && !r.prerelease);
       if (!stable) return;
-      const ver = (stable.tag_name || "v0.9.12").replace(/^v/i, "");
+      const ver = (stable.tag_name || "v0.9.13").replace(/^v/i, "");
       const assets = stable.assets || [];
       const setup = assets.find((a) => a.name.toLowerCase().endsWith(".exe"));
       if (!setup) return;
@@ -127,42 +127,84 @@
     requestAnimationFrame(loop);
   })();
 
-  // Support Eva Drawer (Astral Hub proxy via /api/support & strict opt-in /api/telemetry)
-  const evaFab = document.getElementById("evaFab");
-  const evaDrawer = document.getElementById("evaDrawer");
+  // Minimal Cookie Banner + Clean Centered Support Eva Modal (no floating bubble clutter!)
+  const cookieBanner = document.getElementById("cookieBanner");
+  const supBackdrop = document.getElementById("supModalBackdrop");
+  const evaChatView = document.getElementById("evaChatView");
+  const evaTicketView = document.getElementById("evaTicketView");
   const evaClose = document.getElementById("evaClose");
   const footerSupportLink = document.getElementById("footerSupportLink");
+  const evaEscalateBtn = document.getElementById("evaEscalateBtn");
+  const evaBackToChat = document.getElementById("evaBackToChat");
   const evaHistory = [];
   const CONSENT_KEY = "stryx_web_analytics_consent";
 
-  function openEvaDrawer(tab) {
-    if (!evaDrawer) return;
-    evaDrawer.classList.remove("hidden");
-    if (tab) switchEvaTab(tab);
+  function getSavedConsent() {
+    try { return localStorage.getItem(CONSENT_KEY); } catch (_) { return null; }
   }
-  function switchEvaTab(tab) {
-    document.querySelectorAll(".eva-tab").forEach((b) => b.classList.toggle("active", b.dataset.evatab === tab));
-    const map = { chat: "evaPaneChat", ticket: "evaPaneTicket", privacy: "evaPanePrivacy" };
-    Object.entries(map).forEach(([k, id]) => {
-      const el = document.getElementById(id);
-      if (el) el.classList.toggle("active", k === tab);
+  function setSavedConsent(val) {
+    try { localStorage.setItem(CONSENT_KEY, val ? "1" : "0"); } catch (_) {}
+    if (cookieBanner) cookieBanner.classList.add("hidden");
+    if (consentCheck) consentCheck.checked = !!val;
+    if (privStatus) privStatus.textContent = val ? "Statistiques anonymes activées." : "Refusé — aucune télémétrie envoyée.";
+    if (val) {
+      fetch("/api/telemetry?action=event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          consent: { analytics: true },
+          name: "website_opt_in",
+          kind: "feature",
+          appVersion: "web",
+          platform: "web"
+        })
+      }).catch(() => {});
+    }
+  }
+  function openSupModal(showTicket) {
+    if (!supBackdrop) return;
+    supBackdrop.classList.remove("hidden");
+    if (evaChatView) evaChatView.classList.toggle("hidden", !!showTicket);
+    if (evaTicketView) evaTicketView.classList.toggle("hidden", !showTicket);
+  }
+  function closeSupModal() {
+    if (supBackdrop) supBackdrop.classList.add("hidden");
+  }
+
+  if (cookieBanner && getSavedConsent() === null) {
+    cookieBanner.classList.remove("hidden");
+  }
+  const cAccept = document.getElementById("cookieAcceptBtn");
+  const cRefuse = document.getElementById("cookieRefuseBtn");
+  const cPrefs = document.getElementById("cookiePrefsBtn");
+  if (cAccept) cAccept.addEventListener("click", () => setSavedConsent(true));
+  if (cRefuse) cRefuse.addEventListener("click", () => setSavedConsent(false));
+  if (cPrefs) cPrefs.addEventListener("click", () => openSupModal(false));
+
+  if (evaClose) evaClose.addEventListener("click", closeSupModal);
+  if (supBackdrop) {
+    supBackdrop.addEventListener("click", (e) => {
+      if (e.target === supBackdrop) closeSupModal();
     });
-  }
-  if (evaFab && evaDrawer) {
-    evaFab.addEventListener("click", () => evaDrawer.classList.toggle("hidden"));
-  }
-  if (evaClose && evaDrawer) {
-    evaClose.addEventListener("click", () => evaDrawer.classList.add("hidden"));
   }
   if (footerSupportLink) {
     footerSupportLink.addEventListener("click", (e) => {
       e.preventDefault();
-      openEvaDrawer("chat");
+      openSupModal(false);
     });
   }
-  document.querySelectorAll(".eva-tab").forEach((btn) => {
-    btn.addEventListener("click", () => switchEvaTab(btn.dataset.evatab));
-  });
+  if (evaEscalateBtn) {
+    evaEscalateBtn.addEventListener("click", () => {
+      const subj = document.getElementById("evaTkSubject");
+      const msg = document.getElementById("evaTkMsg");
+      if (subj && !subj.value.trim()) subj.value = "Suite conversation Eva — STRYX";
+      if (msg && !msg.value.trim() && evaHistory.length) {
+        msg.value = evaHistory.map((m) => `${m.role === "user" ? "Vous" : "Eva"} : ${m.text}`).join("\n");
+      }
+      openSupModal(true);
+    });
+  }
+  if (evaBackToChat) evaBackToChat.addEventListener("click", () => openSupModal(false));
 
   function pushEvaMsg(role, text) {
     const log = document.getElementById("evaLog");
@@ -249,26 +291,7 @@
   const consentCheck = document.getElementById("evaConsentCheck");
   const privStatus = document.getElementById("evaPrivacyStatus");
   if (consentCheck) {
-    let saved = false;
-    try { saved = localStorage.getItem(CONSENT_KEY) === "1"; } catch (_) {}
-    consentCheck.checked = saved;
-    consentCheck.addEventListener("change", () => {
-      const on = !!consentCheck.checked;
-      try { localStorage.setItem(CONSENT_KEY, on ? "1" : "0"); } catch (_) {}
-      if (privStatus) privStatus.textContent = on ? "Statistiques anonymes activées." : "Statistiques anonymes désactivées.";
-      if (on) {
-        fetch("/api/telemetry?action=event", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            consent: { analytics: true },
-            name: "website_opt_in",
-            kind: "feature",
-            appVersion: "web",
-            platform: "web"
-          })
-        }).catch(() => {});
-      }
-    });
+    consentCheck.checked = getSavedConsent() === "1";
+    consentCheck.addEventListener("change", () => setSavedConsent(!!consentCheck.checked));
   }
 })();

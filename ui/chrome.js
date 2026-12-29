@@ -50,7 +50,7 @@
     isBookmarked: false,
     blockedCount: 0,
     adblockEnabled: true,
-    version: "0.9.12",
+    version: "0.9.13",
     updateAvailable: false,
     latestVersion: null,
     panelMode: null,
@@ -635,49 +635,57 @@
     vrail.classList.toggle("hidden", !state.verticalTabs);
     vrail.classList.toggle("collapsed", !!state.verticalTabsCollapsed);
 
-    // Hide duplicate buttons when Sidebar Dock is ON (zero clutter, single Settings gear!)
+    // Hide duplicate buttons & redundant separator when Sidebar Dock is ON (zero clutter, single Settings gear!)
     const dockOn = !!state.sidebarDockEnabled;
     const bmTop = document.getElementById("bookmarksPanelBtn");
     const histTop = document.getElementById("historyPanelBtn");
     const vrailGear = document.getElementById("vrailSettingsBtn");
+    const toolSep2 = document.getElementById("toolSep2");
     if (bmTop) bmTop.classList.toggle("hidden", dockOn);
     if (histTop) histTop.classList.toggle("hidden", dockOn);
     if (vrailGear) vrailGear.classList.toggle("hidden", dockOn);
+    if (toolSep2) toolSep2.classList.toggle("hidden", dockOn);
 
-    // Active Google photo OR profile avatar badge
+    // Active Google photo OR clean profile monogram/icon (never leave an empty hollow ring!)
     const prof = state.activeProfile;
     const pImg = document.getElementById("profileAvatarImg");
     const pDot = document.getElementById("profileAvatarDot");
     const pSvg = document.getElementById("profileAvatarSvg");
-    if (state.accountAvatarUrl) {
-      if (pImg) {
-        pImg.src = state.accountAvatarUrl;
-        pImg.classList.remove("hidden");
-        pImg.onerror = () => {
-          pImg.classList.add("hidden");
-          if (pSvg) pSvg.classList.remove("hidden");
-        };
+    const showAvatarFallback = () => {
+      if (pImg) { pImg.classList.add("hidden"); pImg.removeAttribute("src"); }
+      if (state.accountProvider || (prof && prof.id && prof.id !== "default")) {
+        const ch = (state.accountName || state.accountEmail || (prof && prof.name) || "S").charAt(0).toUpperCase();
+        if (pDot) {
+          pDot.classList.remove("hidden");
+          pDot.textContent = ch;
+          pDot.style.background = (prof && prof.avatar_color) || "#7aa2ff";
+        }
+        if (pSvg) pSvg.classList.add("hidden");
+      } else {
+        if (pDot) pDot.classList.add("hidden");
+        if (pSvg) pSvg.classList.remove("hidden");
       }
+    };
+    const avUrl = (state.accountAvatarUrl || "").trim();
+    if (avUrl && pImg) {
+      pImg.referrerPolicy = "no-referrer";
+      pImg.onload = () => {
+        if (pImg.naturalWidth < 8 || pImg.naturalHeight < 8) showAvatarFallback();
+      };
+      pImg.onerror = showAvatarFallback;
+      if (pImg.getAttribute("src") !== avUrl) pImg.src = avUrl;
+      pImg.classList.remove("hidden");
       if (pDot) pDot.classList.add("hidden");
-      if (pSvg) pSvg.classList.add("hidden");
-    } else if (prof && prof.id && prof.id !== "default") {
-      if (pImg) pImg.classList.add("hidden");
-      if (pDot) {
-        pDot.classList.remove("hidden");
-        pDot.textContent = (prof.name || "P").charAt(0).toUpperCase();
-        pDot.style.background = prof.avatar_color || "#7aa2ff";
-      }
       if (pSvg) pSvg.classList.add("hidden");
     } else {
-      if (pImg) pImg.classList.add("hidden");
-      if (pDot) pDot.classList.add("hidden");
-      if (pSvg) pSvg.classList.remove("hidden");
+      showAvatarFallback();
     }
 
     const splitSlot = document.getElementById("splitSlot");
     if (splitSlot) splitSlot.classList.toggle("hidden", !state.splitTabId);
     omniboxInput.placeholder = window.t("searchPlaceholder", state.lang);
-    versionText.textContent = state.version || "0.9.12";
+    versionText.textContent = state.version || "0.9.13";
+    renderProfilePicker();
     versionPill.classList.toggle("has-update", !!state.updateAvailable);
     versionPill.title = state.updateAvailable && state.latestVersion
       ? `${window.t("updateAvailable", state.lang)}: ${state.latestVersion}`
@@ -1008,6 +1016,8 @@
     const k = (e.key || "").toLowerCase();
     if (ctrl && k === "t" && !e.shiftKey) {
       e.preventDefault(); sfx("tab_open"); send("new_tab", { url: "stryx://newtab" });
+    } else if (ctrl && !e.shiftKey && k === "n") {
+      e.preventDefault(); send("new_window");
     } else if (ctrl && e.shiftKey && k === "n") {
       e.preventDefault(); sfx("tab_open"); send("new_tab", { url: "stryx://newtab", incognito: true });
     } else if (ctrl && e.shiftKey && k === "t") {
@@ -1018,6 +1028,13 @@
       e.preventDefault(); send("toggle_vertical_tabs");
     } else if (ctrl && e.shiftKey && k === "s") {
       e.preventDefault(); send("capture_screenshot");
+    } else if (ctrl && e.shiftKey && k === "c") {
+      e.preventDefault();
+      if (state.displayUrl && navigator.clipboard) {
+        navigator.clipboard.writeText(state.displayUrl).catch(() => {});
+      }
+    } else if (ctrl && e.shiftKey && (k === "delete" || k === "backspace")) {
+      e.preventDefault(); send("new_or_focus_internal", { url: "stryx://settings#privacy" });
     } else if (ctrl && !e.shiftKey && k === "f") {
       e.preventDefault(); send("open_find_in_page");
     } else if (ctrl && k === "w") {
@@ -1040,8 +1057,11 @@
       e.preventDefault(); send("zoom_out");
     } else if (ctrl && e.key === "0") {
       e.preventDefault(); send("zoom_reset");
+    } else if (e.key === "F11") {
+      e.preventDefault(); send("toggle_fullscreen");
     } else if (e.key === "Escape") {
-      send("close_panel");
+      if (state.showProfilePicker) send("dismiss_profile_picker");
+      else send("close_panel");
     } else if (e.key === "F12") {
       e.preventDefault(); send("toggle_devtools");
     }
@@ -1090,6 +1110,133 @@
       y: e.clientY
     });
   });
+
+  // ── Startup Profile Picker Overlay ("Qui utilise STRYX ?") ──
+  const ppOverlay = document.getElementById("profilePickerOverlay");
+  const ppGrid = document.getElementById("ppGrid");
+  const ppCreateBox = document.getElementById("ppCreateBox");
+  const ppNewName = document.getElementById("ppNewName");
+  const ppNewColors = document.getElementById("ppNewColors");
+  const ppShowCheck = document.getElementById("ppShowOnStartup");
+  const PP_COLORS = ["#7aa2ff", "#c084fc", "#f472b6", "#34d399", "#fbbf24", "#fb7185", "#38bdf8", "#a3e635"];
+  let ppChosenColor = PP_COLORS[0];
+
+  if (ppOverlay) {
+    const ppLogo = document.getElementById("ppLogo");
+    const ppWm = document.getElementById("ppWordmark");
+    if (ppLogo) ppLogo.innerHTML = window.STRYX_BRAND.markSvg;
+    if (ppWm) ppWm.innerHTML = window.STRYX_BRAND.wordmarkSvg;
+    if (ppShowCheck) {
+      ppShowCheck.addEventListener("change", () => {
+        send("set_profile_picker_startup", { enabled: !!ppShowCheck.checked });
+      });
+    }
+    const gBtn = document.getElementById("ppGuestBtn");
+    if (gBtn) gBtn.addEventListener("click", () => {
+      send("dismiss_profile_picker");
+      send("new_tab", { url: "stryx://newtab", incognito: true });
+    });
+    const cBtn = document.getElementById("ppContinueBtn");
+    if (cBtn) cBtn.addEventListener("click", () => send("dismiss_profile_picker"));
+    const cancelBtn = document.getElementById("ppCreateCancel");
+    if (cancelBtn) cancelBtn.addEventListener("click", () => ppCreateBox.classList.add("hidden"));
+    const confirmBtn = document.getElementById("ppCreateConfirm");
+    if (confirmBtn) confirmBtn.addEventListener("click", () => {
+      const name = (ppNewName.value || "").trim();
+      if (!name) { ppNewName.focus(); return; }
+      send("create_profile", { name, color: ppChosenColor, icon: "user", openNow: true });
+      ppNewName.value = "";
+      ppCreateBox.classList.add("hidden");
+    });
+    if (ppNewName) {
+      ppNewName.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && confirmBtn) confirmBtn.click();
+      });
+    }
+  }
+
+  function renderProfilePicker() {
+    if (!ppOverlay || !ppGrid) return;
+    const show = !!state.showProfilePicker;
+    ppOverlay.classList.toggle("hidden", !show);
+    if (!show) return;
+    if (ppShowCheck) ppShowCheck.checked = state.showPickerOnStartup !== false;
+    if (ppNewColors) {
+      ppNewColors.innerHTML = "";
+      for (const hex of PP_COLORS) {
+        const d = document.createElement("button");
+        d.type = "button";
+        d.className = "pp-color-dot" + (ppChosenColor === hex ? " active" : "");
+        d.style.background = hex;
+        d.addEventListener("click", () => { ppChosenColor = hex; renderProfilePicker(); });
+        ppNewColors.appendChild(d);
+      }
+    }
+    const list = Array.isArray(state.profiles) ? state.profiles : [];
+    const curId = (state.activeProfile && state.activeProfile.id) || "default";
+    ppGrid.innerHTML = "";
+    for (const p of list) {
+      const card = document.createElement("div");
+      card.className = "pp-card" + (p.id === curId ? " active" : "");
+      if (p.id === curId) {
+        const b = document.createElement("span");
+        b.className = "pp-badge";
+        b.textContent = "Actif";
+        card.appendChild(b);
+      }
+      if (p.id !== "default") {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "pp-del";
+        del.title = "Supprimer ce profil";
+        del.textContent = "×";
+        del.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (confirm(`Supprimer le profil « ${p.name} » et toutes ses données ?`)) {
+            send("delete_profile", { id: p.id });
+          }
+        });
+        card.appendChild(del);
+      }
+      const av = document.createElement("div");
+      av.className = "pp-avatar";
+      av.style.background = p.avatar_color || "#7aa2ff";
+      const avSrc = p.avatar_url || (p.id === curId ? state.accountAvatarUrl : "") || "";
+      if (avSrc) {
+        const img = document.createElement("img");
+        img.referrerPolicy = "no-referrer";
+        img.src = avSrc;
+        img.onload = () => { if (img.naturalWidth < 8) { img.remove(); av.textContent = (p.name || "P").charAt(0).toUpperCase(); } };
+        img.onerror = () => { img.remove(); av.textContent = (p.name || "P").charAt(0).toUpperCase(); };
+        av.appendChild(img);
+      } else {
+        av.textContent = (p.name || "P").charAt(0).toUpperCase();
+      }
+      card.appendChild(av);
+      const nm = document.createElement("div");
+      nm.className = "pp-name";
+      nm.textContent = p.name || "Profil";
+      card.appendChild(nm);
+      const em = document.createElement("div");
+      em.className = "pp-email";
+      em.textContent = p.email || (p.id === curId && state.accountEmail) || (p.id === "default" ? "Session locale" : "Profil isolé");
+      card.appendChild(em);
+      card.addEventListener("click", () => {
+        send("select_startup_profile", { id: p.id, keepCurrent: p.id !== curId });
+      });
+      ppGrid.appendChild(card);
+    }
+    const addCard = document.createElement("div");
+    addCard.className = "pp-card";
+    addCard.innerHTML = `<div class="pp-avatar add">+</div><div class="pp-name">Ajouter</div><div class="pp-email">Nouveau profil</div>`;
+    addCard.addEventListener("click", () => {
+      if (ppCreateBox) {
+        ppCreateBox.classList.remove("hidden");
+        if (ppNewName) ppNewName.focus();
+      }
+    });
+    ppGrid.appendChild(addCard);
+  }
 
   send("chrome_ready");
 })();

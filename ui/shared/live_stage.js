@@ -71,13 +71,12 @@
         float leftCascade = smoothstep(0.24, 0.04, baseUv.x) * smoothstep(0.78, 0.52, baseUv.y) * outsideBody;
         float rightTips = smoothstep(0.28, 0.48, baseUv.x) * smoothstep(0.10, 0.44, baseUv.y) * outsideBody;
         float crown = smoothstep(0.22, 0.02, baseUv.y) * outsideBody;
-        float swayMask = clamp(leftCascade * 0.9 + rightTips * 0.85 + crown * 0.45, 0.0, 1.0);
-        swayMask = swayMask * swayMask;
+        float swayMask = smoothstep(0.0, 1.0, clamp(leftCascade * 0.95 + rightTips * 0.90 + crown * 0.48, 0.0, 1.0));
 
-        float w1 = sin(baseUv.y * 3.1 - uTime * 0.95 + baseUv.x * 1.4);
-        float w2 = sin(baseUv.y * 5.0 - uTime * 1.38 + baseUv.x * 2.1) * 0.22;
-        float amp = (0.0014 * uSwayScale) * swayMask;
-        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.12), 0.0, 1.0);
+        float w1 = sin(baseUv.y * 3.4 - uTime * 1.28 + baseUv.x * 1.6);
+        float w2 = sin(baseUv.y * 5.6 - uTime * 1.92 + baseUv.x * 2.5) * 0.28;
+        float amp = (0.0040 * uSwayScale) * swayMask;
+        sampleUv = clamp(baseUv + vec2((w1 + w2) * amp, w2 * amp * 0.14), 0.0, 1.0);
 
         float dressCore = (1.0 - smoothstep(0.13, 0.22, torsoDist)) * smoothstep(0.46, 0.56, baseUv.y);
         coreOpaque = max(1.0 - smoothstep(0.09, 0.14, headDist), dressCore);
@@ -308,7 +307,7 @@
         "gaming-chief": {
           open: "gaming-chief/open.jpg", closed: "gaming-chief/open.jpg",
           face: [0.26, 0.38], hasBlink: false, mode: 1.0, sway: 0.0,
-          tint: [245, 178, 66], halo: { pos: [0.25, 0.40], rad: 0.40, peak: 0.15 }, fx: "selene"
+          tint: [245, 178, 66], halo: null, fx: "none"
         },
         "gaming-2b": {
           open: "gaming-2b/open.jpg", closed: "gaming-2b/closed.jpg",
@@ -323,7 +322,7 @@
         "gaming-jason": {
           open: "gaming-jason/open.jpg", closed: "gaming-jason/closed.jpg",
           face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
-          tint: [164, 212, 255], halo: { pos: [0.26, 0.38], rad: 0.40, peak: 0.15 }, fx: "selene"
+          tint: [164, 212, 255], halo: null, fx: "none"
         },
         "gaming-lucia": {
           open: "gaming-lucia/open.jpg", closed: "gaming-lucia/closed.jpg",
@@ -333,27 +332,27 @@
         "gaming-trevor": {
           open: "gaming-trevor/open.jpg", closed: "gaming-trevor/closed.jpg",
           face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
-          tint: [210, 214, 222], halo: { pos: [0.26, 0.38], rad: 0.40, peak: 0.13 }, fx: "selene"
+          tint: [210, 214, 222], halo: null, fx: "none"
         },
         "gaming-michael": {
           open: "gaming-michael/open.jpg", closed: "gaming-michael/closed.jpg",
           face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
-          tint: [204, 214, 232], halo: { pos: [0.26, 0.38], rad: 0.40, peak: 0.14 }, fx: "selene"
+          tint: [204, 214, 232], halo: null, fx: "none"
         },
         "gaming-franklin": {
           open: "gaming-franklin/open.jpg", closed: "gaming-franklin/closed.jpg",
           face: [0.27, 0.36], hasBlink: true, mode: 0.0, sway: 0.0,
-          tint: [110, 231, 183], halo: { pos: [0.26, 0.38], rad: 0.40, peak: 0.16 }, fx: "nyx"
+          tint: [110, 231, 183], halo: null, fx: "none"
         },
         "gaming-steve": {
           open: "gaming-steve/open.jpg", closed: "gaming-steve/closed.jpg",
           face: [0.27, 0.38], hasBlink: true, mode: 0.0, sway: 0.0,
-          tint: [72, 202, 228], halo: { pos: [0.26, 0.40], rad: 0.40, peak: 0.15 }, fx: "nyx"
+          tint: [72, 202, 228], halo: null, fx: "none"
         },
         "gaming-alex": {
           open: "gaming-alex/open.jpg", closed: "gaming-alex/closed.jpg",
           face: [0.27, 0.38], hasBlink: true, mode: 0.0, sway: 0.0,
-          tint: [124, 218, 134], halo: { pos: [0.26, 0.40], rad: 0.40, peak: 0.15 }, fx: "selene"
+          tint: [124, 218, 134], halo: null, fx: "none"
         },
         // Cars & Bikes (8 — clean distortion-free spotlight vignette on pure #000000)
         "car-gtr-r34": { open: "car-gtr-r34/open.jpg", closed: "car-gtr-r34/open.jpg", face: [0.28, 0.54], hasBlink: false, mode: 1.0, sway: 0.0, tint: [125, 211, 252], halo: null, fx: "none" },
@@ -486,6 +485,10 @@
               life: 1
             });
           }
+        }
+        if (!this.paused && !this._raf && !this._destroyed && !document.hidden) {
+          this.lastFrame = performance.now();
+          this.loop();
         }
       };
 
@@ -1299,15 +1302,14 @@
         return;
       }
       const now = performance.now();
-      // Adaptive FPS pacing: low-power eco mode, throttled when blurred, ~20fps idle, ~45fps active motion.
-      const activeMotion = this.realActive || (now - this.lastInteractionAt < 1000) || this.sparkles.length > 0 || this.blinkQueue.length > 0;
+      // Adaptive FPS pacing: silky smooth even when unfocused (no choppy 4fps freeze on hover!),
+      // pauses cleanly when hidden/minimized (document.hidden -> 0% CPU/GPU).
+      const activeMotion = this.realActive || (now - this.lastInteractionAt < 1200) || this.sparkles.length > 0 || this.blinkQueue.length > 0;
       let minDeltaMs;
-      if (this.ecoMode && this.blinkQueue.length === 0 && !this.realActive && this.sparkles.length === 0) {
-        minDeltaMs = this.windowBlurred ? 1000 : 500;
-      } else if (this.windowBlurred && !this.realActive) {
-        minDeltaMs = 250;
+      if (this.ecoMode && !activeMotion) {
+        minDeltaMs = this.windowBlurred ? 200 : 120;
       } else {
-        minDeltaMs = activeMotion ? 22 : 50;
+        minDeltaMs = activeMotion ? 22 : 33;
       }
       if (now - this.lastRenderAt < minDeltaMs) {
         this._raf = requestAnimationFrame(() => this.loop());

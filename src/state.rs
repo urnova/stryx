@@ -100,6 +100,8 @@ fn default_profile_icon() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfilesRegistry {
     pub active_profile_id: String,
+    #[serde(default = "default_true")]
+    pub show_picker_on_startup: bool,
     pub profiles: Vec<ProfileEntry>,
 }
 
@@ -107,6 +109,7 @@ impl Default for ProfilesRegistry {
     fn default() -> Self {
         Self {
             active_profile_id: "default".into(),
+            show_picker_on_startup: true,
             profiles: vec![ProfileEntry {
                 id: "default".into(),
                 name: "Principal".into(),
@@ -116,6 +119,141 @@ impl Default for ProfilesRegistry {
             }],
         }
     }
+}
+
+pub fn set_show_picker_on_startup(root_dir: &Path, show: bool) -> ProfilesRegistry {
+    let mut reg = load_profiles_registry(root_dir);
+    reg.show_picker_on_startup = show;
+    save_profiles_registry(root_dir, &reg);
+    reg
+}
+
+pub fn enriched_profiles(root_dir: &Path, reg: &ProfilesRegistry) -> Vec<serde_json::Value> {
+    reg.profiles
+        .iter()
+        .map(|p| {
+            let dir = profile_data_dir(root_dir, &p.id);
+            let s = load_json::<Settings>(&dir.join("settings.json"));
+            let email = s
+                .as_ref()
+                .and_then(|st| st.account_email.clone())
+                .unwrap_or_default();
+            let avatar_url = s
+                .as_ref()
+                .and_then(|st| st.account_avatar_url.clone())
+                .filter(|u| is_valid_google_avatar_url(u))
+                .unwrap_or_default();
+            serde_json::json!({
+                "id": p.id,
+                "name": p.name,
+                "avatar_color": p.avatar_color,
+                "avatar_icon": p.avatar_icon,
+                "created_at": p.created_at,
+                "email": email,
+                "avatar_url": avatar_url,
+            })
+        })
+        .collect()
+}
+
+pub fn sanitize_google_display_name(raw: &str, email: &str) -> String {
+    let mut s = raw.trim().to_string();
+    let lower = s.to_ascii_lowercase();
+    if lower.starts_with("compte google") {
+        s = s["compte google".len()..].trim_start_matches([':', ' ', '\t']).to_string();
+    } else if lower.starts_with("google account") {
+        s = s["google account".len()..].trim_start_matches([':', ' ', '\t']).to_string();
+    }
+    let lc2 = s.to_ascii_lowercase();
+    for marker in [
+        ", abonnement",
+        ",abonnement",
+        ", google one",
+        ",google one",
+        ", google ai",
+        ",google ai",
+        ", membre",
+        ", subscription",
+        ", plan",
+        ", offre",
+    ] {
+        if let Some(pos) = lc2.find(marker) {
+            s.truncate(pos);
+            break;
+        }
+    }
+    // Remove parenthesized email segments and bare emails
+    let mut cleaned = String::with_capacity(s.len());
+    let mut in_paren = false;
+    let mut paren_buf = String::new();
+    for ch in s.chars() {
+        if ch == '(' {
+            in_paren = true;
+            paren_buf.clear();
+        } else if ch == ')' && in_paren {
+            in_paren = false;
+            if !paren_buf.contains('@') {
+                cleaned.push('(');
+                cleaned.push_str(&paren_buf);
+                cleaned.push(')');
+            }
+        } else if in_paren {
+            paren_buf.push(ch);
+        } else {
+            cleaned.push(ch);
+        }
+    }
+    let tokens: Vec<&str> = cleaned
+        .split_whitespace()
+        .filter(|tok| !tok.contains('@'))
+        .collect();
+    let res = tokens
+        .join(" ")
+        .trim_matches(|c: char| c.is_whitespace() || matches!(c, ',' | ':' | '(' | ')' | '-'))
+        .to_string();
+    let res_lc = res.to_ascii_lowercase();
+    if res.is_empty()
+        || res_lc.starts_with("ouvrir")
+        || res_lc.starts_with("open")
+        || res_lc.starts_with("menu")
+        || res_lc.starts_with("param")
+    {
+        if let Some((local, _)) = email.split_once('@') {
+            let local_clean = local.trim();
+            if !local_clean.is_empty() {
+                return local_clean.to_string();
+            }
+        }
+        return String::new();
+    }
+    res
+}
+
+pub fn is_valid_google_avatar_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.starts_with("http://stryx.localhost/user-avatar/") {
+        return true;
+    }
+    if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
+        return false;
+    }
+    let lc = trimmed.to_ascii_lowercase();
+    if lc.contains("gstatic.com")
+        || lc.contains("googleone")
+        || lc.contains("ring")
+        || lc.contains("badge")
+        || lc.contains(".svg")
+        || lc.contains("default-user")
+    {
+        return false;
+    }
+    lc.contains("googleusercontent.com/ogw/")
+        || lc.contains("googleusercontent.com/a/")
+        || lc.contains("googleusercontent.com/a-/")
+        || lc.contains("lh3.googleusercontent.com/")
 }
 
 pub fn profile_data_dir(root_dir: &Path, profile_id: &str) -> PathBuf {
@@ -880,6 +1018,26 @@ impl AppStore {
         settings
             .installed_extensions
             .retain(|e| !is_system_extension(&e.id, &e.name));
+        // Clean legacy Google One / AI Pro verbose account labels & invalid ring/badge avatar URLs
+        let primary_email = settings.account_email.clone().unwrap_or_default();
+        if let Some(ref nm) = settings.account_name {
+            let cleaned = sanitize_google_display_name(nm, &primary_email);
+            settings.account_name = if cleaned.is_empty() { None } else { Some(cleaned) };
+        }
+        if let Some(ref av) = settings.account_avatar_url {
+            if !is_valid_google_avatar_url(av) {
+                settings.account_avatar_url = None;
+            }
+        }
+        for ga in &mut settings.google_accounts {
+            let cleaned = sanitize_google_display_name(&ga.name, &ga.email);
+            if !cleaned.is_empty() {
+                ga.name = cleaned;
+            }
+            if !is_valid_google_avatar_url(&ga.avatar_url) {
+                ga.avatar_url.clear();
+            }
+        }
         if !matches!(settings.ui_sfx_pack.as_str(), "mechanical" | "cyber" | "soft" | "crystal") {
             settings.ui_sfx_pack = "mechanical".into();
         }
@@ -1695,5 +1853,29 @@ mod tests {
         assert!(s.eco_gpu_mode);
         assert!(s.telemetry_analytics_consent);
         assert!(s.telemetry_crash_reports);
+    }
+
+    #[test]
+    fn google_account_name_and_avatar_sanitization() {
+        assert_eq!(
+            sanitize_google_display_name(
+                "Compte Google lucso_infinity , Abonnement Google One actif (zozooscul@gmail.com)",
+                "zozooscul@gmail.com"
+            ),
+            "lucso_infinity"
+        );
+        assert_eq!(
+            sanitize_google_display_name("Google Account: Alex Pro , Google AI Ultra", "alex@gmail.com"),
+            "Alex Pro"
+        );
+        assert_eq!(
+            sanitize_google_display_name("Ouvrir le menu", "enzo.dev@gmail.com"),
+            "enzo.dev"
+        );
+        assert!(is_valid_google_avatar_url("https://lh3.googleusercontent.com/ogw/AF2bZy=s96-c"));
+        assert!(is_valid_google_avatar_url("http://stryx.localhost/user-avatar/g_123.jpg"));
+        assert!(!is_valid_google_avatar_url("https://ssl.gstatic.com/one/ring.png"));
+        assert!(!is_valid_google_avatar_url("https://lh3.googleusercontent.com/badge.svg"));
+        assert!(!is_valid_google_avatar_url(""));
     }
 }

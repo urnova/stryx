@@ -42,7 +42,7 @@
           <span>Confidentialité</span>
         </button>
         <button class="sb-item" data-tab="extensions">
-          <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5a2 2 0 1 1 0 4H17a2 2 0 0 1 2 2v2.5a2 2 0 1 1 0 4V19a2 2 0 0 1-2 2h-3a2 2 0 1 1-4 0H7a2 2 0 0 1-2-2v-3a2 2 0 1 1 0-4V8a2 2 0 0 1 2-2h3.5a2 2 0 0 1 4-1.5Z"/></svg></span>
+          <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h3.2a2.2 2.2 0 1 1 3.6 0H15a2 2 0 0 1 2 2v2.2a2.2 2.2 0 1 1 0 3.6V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/></svg></span>
           <span>Extensions</span>
         </button>
         <button class="sb-item" data-tab="apps">
@@ -112,6 +112,16 @@
 
         <div class="group-title"><span>Profils STRYX</span></div>
         <div class="setting-card column-card" style="margin-bottom:16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:10px;margin-bottom:8px;border-bottom:1px solid var(--border);">
+            <div class="meta">
+              <strong>Afficher l'écran des profils au démarrage</strong>
+              <small>Propose « Qui utilise STRYX ? » lorsque plusieurs profils existent.</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <button type="button" class="btn" id="btnOpenProfilePicker" style="height:30px;font-size:12px;">Ouvrir l'écran</button>
+              <button type="button" class="toggle on" id="optShowProfilePicker" role="switch" aria-checked="true"></button>
+            </div>
+          </div>
           <div id="profilesList" class="tabs-status-list"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
             <input id="newProfName" type="text" placeholder="Nouveau profil (ex: Travail, Gaming…)" class="ua-input" style="max-width:260px;">
@@ -746,7 +756,10 @@
                 <input id="supChatInput" type="text" class="ua-input" placeholder="Posez une question à Eva…" autocomplete="off" style="min-width:0;">
                 <button type="submit" class="btn btn-primary" id="supChatSendBtn">Envoyer</button>
               </form>
-              <div id="supChatStatus" class="sup-status"></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div id="supChatStatus" class="sup-status"></div>
+                <button type="button" class="btn" id="btnEscalateEvaTicket" style="height:28px;font-size:11.5px;">Transférer cette conversation en ticket humain</button>
+              </div>
             </div>
 
             <div class="group-title spaced"><span>Signaler un bug / crash</span></div>
@@ -833,7 +846,7 @@
             <div class="upd-badge"><span>Installé</span></div>
             <div class="upd-brand-row">
               <span class="upd-wordmark" id="updWordmark"></span>
-              <span class="upd-version" id="updVersion">0.9.12</span>
+              <span class="upd-version" id="updVersion">0.9.13</span>
             </div>
             <p class="upd-tagline">
               <span>Un navigateur Rust &amp; WebView2 natif avec son propre ciel</span>
@@ -848,7 +861,7 @@
 
         <div class="two-col" style="margin-top:20px;">
           <div class="col">
-            <div class="group-title"><span>Nouveau dans STRYX 0.9.12</span></div>
+            <div class="group-title"><span>Nouveau dans STRYX 0.9.13</span></div>
             <div class="info-card">
               <h4>Optimisation RAM/GPU, alignement UI &amp; Support Eva Astral Hub</h4>
               <p>Moteur WebGL2 basse consommation (low-power, sans MSAA inutile, pause sur perte de focus et arrière-plan), Mode Éco GPU &amp; Batterie, mise en veille mémoire des onglets internes et libération immédiate des popups d'extensions fermés, suppression des flous lourds sur l'accueil, cadre Edge-style aligné au pixel près, boutons de fenêtre flush et intégration du Support Eva &amp; Diagnostics Astral Hub (télémétrie strictement opt-in, désactivée par défaut).</p>

@@ -181,6 +181,7 @@ pub enum UserEvent {
         remote: Vec<String>,
     },
     BubbleAnimStep { seq: u64, w: i32, h: i32 },
+    GoogleAvatarCached { email: String, local_url: String },
     SupportResponse(serde_json::Value),
     PruneMedia,
     Tick,
@@ -323,6 +324,7 @@ pub struct BrowserApp {
     pub draft_template_closed: Option<String>,
     pub draft_template_sound: Option<String>,
     pub splash_active: bool,
+    pub show_profile_picker: bool,
     pub vertical_rail_hovered: bool,
     pub last_bm_visible: bool,
     pub tabs: Vec<Tab>,
@@ -470,6 +472,7 @@ impl BrowserApp {
             draft_template_closed: None,
             draft_template_sound: None,
             splash_active,
+            show_profile_picker: false,
             vertical_rail_hovered: false,
             last_bm_visible: false,
             tabs: Vec::new(),
@@ -516,6 +519,13 @@ impl BrowserApp {
         }
         app.refresh_extensions_list();
         app.trigger_background_scan();
+        // Cache existing remote Google avatar locally on startup so it never breaks on Referer/CORS
+        if let Some(av) = app.store.settings.account_avatar_url.clone() {
+            if av.starts_with("https://") && state::is_valid_google_avatar_url(&av) {
+                let em = app.store.settings.account_email.clone().unwrap_or_default();
+                app.cache_google_avatar_async(em, av);
+            }
+        }
 
         let initial_urls: Vec<String> = if !startup_urls.is_empty() {
             startup_urls
@@ -1995,15 +2005,83 @@ impl BrowserApp {
         }
     }
 
+    pub fn cache_google_avatar_async(&self, email: String, url: String) {
+        if !url.starts_with("https://") || !state::is_valid_google_avatar_url(&url) {
+            return;
+        }
+        let proxy = self.proxy.clone();
+        let data_dir = self.store.data_dir.clone();
+        std::thread::spawn(move || {
+            let agent = ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(6)))
+                .build()
+                .new_agent();
+            let resp = agent
+                .get(&url)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                )
+                .call();
+            let Ok(mut resp) = resp else { return };
+            if resp.status().as_u16() != 200 {
+                return;
+            }
+            let ct = resp
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if !ct.starts_with("image/") || ct.contains("svg") {
+                return;
+            }
+            let Ok(bytes) = resp.body_mut().read_to_vec() else { return };
+            if bytes.len() < 400 || bytes.len() > 524_288 {
+                return;
+            }
+            let ext = if ct.contains("png") || bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+                "png"
+            } else if ct.contains("webp") {
+                "webp"
+            } else {
+                "jpg"
+            };
+            let mut hash: u64 = 14695981039346656037;
+            for b in format!("{email}|{url}").bytes() {
+                hash ^= b as u64;
+                hash = hash.wrapping_mul(1099511628211);
+            }
+            let fname = format!("g_{hash:016x}.{ext}");
+            let av_dir = data_dir.join("avatars");
+            if fs::create_dir_all(&av_dir).is_err() {
+                return;
+            }
+            let target = av_dir.join(&fname);
+            if fs::write(&target, &bytes).is_ok() {
+                let local_url = format!("{INTERNAL_ORIGIN}/user-avatar/{fname}");
+                let _ = proxy.send_event(UserEvent::GoogleAvatarCached { email, local_url });
+            }
+        });
+    }
+
     pub fn resize_popover(&mut self, height: f64, reveal: bool) {
         if !self.panel_visible || self.panel_mode.is_none() {
             return;
         }
-        let max_h = (self.last_win_size.1 - self.chrome_height() - 14.0).max(120.0);
-        let next_h = height.clamp(68.0, max_h);
+        let is_ctx = matches!(
+            self.panel_mode.as_deref(),
+            Some("context" | "tab_context" | "edit_context" | "chrome_context")
+        );
+        let max_h = if is_ctx {
+            (self.last_win_size.1 - 44.0).max(160.0)
+        } else {
+            (self.last_win_size.1 - self.chrome_height() - 14.0).max(120.0)
+        };
+        let next_h = height.clamp(64.0, max_h);
         let size_changed = self
             .panel_height
-            .map(|prev| (prev - next_h).abs() >= 4.0)
+            .map(|prev| (prev - next_h).abs() >= 2.0)
             .unwrap_or(true);
         if size_changed {
             self.panel_height = Some(next_h);
@@ -2058,16 +2136,16 @@ impl BrowserApp {
         }
 
         if mode == "context" || mode == "tab_context" || mode == "edit_context" || mode == "chrome_context" {
-            let pw = if mode == "edit_context" { 216.0 } else { 236.0 };
+            let pw = if mode == "edit_context" { 224.0 } else { 252.0 };
             let default_h = match mode {
-                "edit_context" => 136.0,
-                "chrome_context" => 186.0,
-                "tab_context" => 286.0,
+                "edit_context" => 160.0,
+                "chrome_context" => 246.0,
+                "tab_context" => 344.0,
                 _ => {
                     if self.context_data.as_ref().map(|c| c.is_newtab).unwrap_or(false) {
-                        228.0
+                        296.0
                     } else {
-                        290.0
+                        396.0
                     }
                 }
             };
@@ -2084,11 +2162,11 @@ impl BrowserApp {
         }
 
         let (pw, default_h): (f64, f64) = match mode {
-            "menu" => (320.0, 560.0),
+            "menu" => (296.0, 790.0),
             "audio_mixer" => (340.0, 514.0),
             "siteinfo" => (336.0, 410.0),
             "shield" => (328.0, 340.0),
-            "account" => (364.0, 520.0),
+            "account" => (364.0, 580.0),
             "extensions" => (348.0, 380.0),
             "bookmarks" | "bookmarks_overflow" | "bookmark_folder" => (348.0, 420.0),
             "history" => (368.0, 470.0),
@@ -2173,11 +2251,11 @@ impl BrowserApp {
         let z_key = (
             self.active_tab_id,
             self.split_tab_id,
-            self.splash_active,
+            self.splash_active || self.show_profile_picker,
         );
         let z_changed = self.last_z_key != z_key;
 
-        if self.splash_active {
+        if self.splash_active || self.show_profile_picker {
             if z_changed {
                 bring_to_front(&self.chrome);
                 self.last_z_key = z_key;
@@ -2433,6 +2511,9 @@ impl BrowserApp {
             "audioEqModified": self.store.settings.audio_eq.is_modified(),
             "hasActiveMedia": active_media.get("active").and_then(|v| v.as_bool()).unwrap_or(false),
             "activeProfile": active_profile,
+            "profiles": state::enriched_profiles(&self.store.root_dir, &self.store.profiles),
+            "showProfilePicker": self.show_profile_picker,
+            "showPickerOnStartup": self.store.profiles.show_picker_on_startup,
             "installedExtensions": active_extensions,
             "edgeFrame": self.store.settings.edge_window_frame,
             "maximized": self.window.is_maximized(),
@@ -2598,8 +2679,9 @@ impl BrowserApp {
             "lastImportReport": self.last_import_report,
             "lastStatusMsg": self.last_status_msg,
             "webApps": self.web_apps,
-            "profiles": self.store.profiles.profiles,
+            "profiles": state::enriched_profiles(&self.store.root_dir, &self.store.profiles),
             "activeProfileId": self.store.profile_id,
+            "showPickerOnStartup": self.store.profiles.show_picker_on_startup,
             "resolvedUiTheme": state::resolve_ui_theme(&self.store.settings.ui_theme),
             "activeMedia": self.selected_media_payload(),
             "draftTemplate": {

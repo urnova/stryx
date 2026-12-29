@@ -518,6 +518,12 @@
 
     // Step 3 controls
     document.getElementById("wizEngine").value = settings.search_engine || "google";
+    const wTr = document.getElementById("wizTrackerLevel");
+    if (wTr) wTr.value = settings.tracker_level || (settings.adblock_enabled === false ? "off" : "balanced");
+    const wTa = document.getElementById("wizTelAnalytics");
+    if (wTa) wTa.classList.toggle("on", !!settings.telemetry_analytics_consent);
+    const wTc = document.getElementById("wizTelCrash");
+    if (wTc) wTc.classList.toggle("on", !!settings.telemetry_crash_reports);
     document.getElementById("wizGoogleStyle").classList.toggle("on", settings.stryx_google_style !== false);
     document.getElementById("wizAdblock").classList.toggle("on", settings.adblock_enabled !== false);
     document.getElementById("wizBeta").classList.toggle("on", settings.update_channel === "beta");
@@ -691,11 +697,31 @@
     renderWizard();
     send("update_settings", { patch: { stryx_google_style: settings.stryx_google_style } });
   });
-  document.getElementById("wizAdblock").addEventListener("click", () => {
-    settings.adblock_enabled = !settings.adblock_enabled;
-    renderWizard();
-    send("update_settings", { patch: { adblock_enabled: settings.adblock_enabled } });
-  });
+  const wizTracker = document.getElementById("wizTrackerLevel");
+  if (wizTracker) {
+    wizTracker.addEventListener("change", (e) => {
+      const lv = e.target.value;
+      settings.tracker_level = lv;
+      settings.adblock_enabled = lv !== "off";
+      send("update_settings", { patch: { tracker_level: lv, adblock_enabled: lv !== "off" } });
+    });
+  }
+  const wizTelA = document.getElementById("wizTelAnalytics");
+  if (wizTelA) {
+    wizTelA.addEventListener("click", () => {
+      settings.telemetry_analytics_consent = !settings.telemetry_analytics_consent;
+      renderWizard();
+      send("update_settings", { patch: { telemetry_analytics_consent: settings.telemetry_analytics_consent } });
+    });
+  }
+  const wizTelC = document.getElementById("wizTelCrash");
+  if (wizTelC) {
+    wizTelC.addEventListener("click", () => {
+      settings.telemetry_crash_reports = !settings.telemetry_crash_reports;
+      renderWizard();
+      send("update_settings", { patch: { telemetry_crash_reports: settings.telemetry_crash_reports } });
+    });
+  }
   document.getElementById("wizBeta").addEventListener("click", () => {
     settings.update_channel = settings.update_channel === "beta" ? "stable" : "beta";
     renderWizard();

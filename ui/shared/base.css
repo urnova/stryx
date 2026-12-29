@@ -30,8 +30,8 @@
   --splash-bg: #111215;
   --splash-fg: #ffffff;
   --logo-filter: brightness(0) invert(1);
-  --scrollbar-thumb: rgba(255, 255, 255, 0.13);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
   --shadow-pop: 0 22px 52px rgba(0, 0, 0, 0.72);
   --accent: #ffffff;
   --accent-rgb: 255, 255, 255;
@@ -103,8 +103,8 @@
   --splash-bg: #f2f3f5;
   --splash-fg: #141519;
   --logo-filter: brightness(0);
-  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.30);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.14);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
   --shadow-pop: 0 18px 44px rgba(15, 23, 42, 0.18);
   --danger: #dc2626;
   --success: #059669;
@@ -247,9 +247,13 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -260,6 +264,9 @@ select:focus-visible {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 /* Toggle Switch */

@@ -46,7 +46,7 @@
     <div class="tabbar-actions">
       <button class="version-pill" id="versionPill" title="Mises à jour">
         <span class="ver-mark" id="versionMark" aria-hidden="true"></span>
-        <span id="versionText">0.9.12</span>
+        <span id="versionText">0.9.13</span>
         <span class="update-dot" id="updateDot"></span>
       </button>
       <button class="icon-btn" id="cmdBtn" title="Commande rapide (Ctrl+K)">
@@ -120,7 +120,7 @@
     <div class="right-btns">
       <div class="ext-bar" id="extBar"></div>
       <button class="icon-btn" id="extPanelBtn" title="Extensions">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5a2 2 0 1 1 0 4H17a2 2 0 0 1 2 2v2.5a2 2 0 1 1 0 4V19a2 2 0 0 1-2 2h-3a2 2 0 1 1-4 0H7a2 2 0 0 1-2-2v-3a2 2 0 1 1 0-4V8a2 2 0 0 1 2-2h3.5a2 2 0 0 1 4-1.5Z"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h3.2a2.2 2.2 0 1 1 3.6 0H15a2 2 0 0 1 2 2v2.2a2.2 2.2 0 1 1 0 3.6V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/></svg>
       </button>
       <span class="tool-sep" aria-hidden="true"></span>
       <button class="icon-btn shield-btn" id="shieldBtn" title="Bouclier antipub & traceurs">
@@ -133,9 +133,9 @@
       <button class="icon-btn" id="historyPanelBtn" title="Historique (Ctrl+H)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg>
       </button>
-      <span class="tool-sep" aria-hidden="true"></span>
+      <span class="tool-sep" id="toolSep2" aria-hidden="true"></span>
       <button class="icon-btn" id="googleBtn" title="Profils, Compte &amp; Sync">
-        <img class="profile-avatar-img hidden" id="profileAvatarImg" alt="">
+        <img class="profile-avatar-img hidden" id="profileAvatarImg" referrerpolicy="no-referrer" alt="">
         <span class="profile-avatar-dot hidden" id="profileAvatarDot"></span>
         <svg id="profileAvatarSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
       </button>
@@ -231,6 +231,40 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>
       </button>
     </aside>
+  </div>
+
+  <!-- Startup Profile Picker Overlay (Chrome/Edge-style "Qui utilise STRYX ?") -->
+  <div id="profilePickerOverlay" class="profile-picker-overlay hidden" aria-modal="true" role="dialog">
+    <div class="pp-card-wrap">
+      <div class="pp-brand">
+        <span class="pp-logo" id="ppLogo"></span>
+        <span class="pp-wordmark" id="ppWordmark"></span>
+      </div>
+      <h1 class="pp-title">Qui utilise STRYX ?</h1>
+      <p class="pp-sub">Choisissez un profil pour isoler vos favoris, historiques, thèmes et sessions.</p>
+
+      <div class="pp-grid" id="ppGrid"></div>
+
+      <div class="pp-create-box hidden" id="ppCreateBox">
+        <input id="ppNewName" type="text" maxlength="32" placeholder="Nom du profil (ex: Travail, Gaming…)" autocomplete="off">
+        <div class="pp-colors" id="ppNewColors"></div>
+        <div class="pp-create-actions">
+          <button type="button" class="pp-btn" id="ppCreateCancel">Annuler</button>
+          <button type="button" class="pp-btn primary" id="ppCreateConfirm">Créer et ouvrir</button>
+        </div>
+      </div>
+
+      <div class="pp-foot">
+        <label class="pp-check">
+          <input type="checkbox" id="ppShowOnStartup" checked>
+          <span>Afficher au démarrage</span>
+        </label>
+        <div class="pp-foot-right">
+          <button type="button" class="pp-btn" id="ppGuestBtn">Navigation privée</button>
+          <button type="button" class="pp-btn primary" id="ppContinueBtn">Continuer</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="/shared/brand.js"></script>

@@ -201,6 +201,13 @@ fn main() {
         tray::start_system_tray(proxy.clone());
     }
 
+    let auto_show_picker = profile_arg.is_none()
+        && !is_secondary_window
+        && !start_incognito
+        && startup_urls.is_empty()
+        && store.profiles.profiles.len() > 1
+        && store.profiles.show_picker_on_startup;
+
     let mut app = BrowserApp::new(
         window,
         side_panel_win,
@@ -210,6 +217,11 @@ fn main() {
         store,
         startup_urls,
     );
+    app.show_profile_picker = auto_show_picker;
+    if auto_show_picker {
+        app.layout();
+        app.push_chrome_state();
+    }
     if start_incognito {
         app.create_tab(format!("{}/newtab", protocol::INTERNAL_ORIGIN), true, true);
     }
@@ -602,6 +614,41 @@ fn main() {
                         app.set_media_bubble_size(w, h);
                     }
                 }
+                UserEvent::GoogleAvatarCached { email, local_url } => {
+                    let mut changed = false;
+                    if email.is_empty()
+                        || app
+                            .store
+                            .settings
+                            .account_email
+                            .as_deref()
+                            .map(|e| e.eq_ignore_ascii_case(&email))
+                            .unwrap_or(true)
+                    {
+                        if app.store.settings.account_avatar_url.as_deref() != Some(local_url.as_str()) {
+                            app.store.settings.account_avatar_url = Some(local_url.clone());
+                            changed = true;
+                        }
+                    }
+                    if let Some(ga) = app
+                        .store
+                        .settings
+                        .google_accounts
+                        .iter_mut()
+                        .find(|a| !email.is_empty() && a.email.eq_ignore_ascii_case(&email))
+                    {
+                        if ga.avatar_url != local_url {
+                            ga.avatar_url = local_url;
+                            changed = true;
+                        }
+                    }
+                    if changed {
+                        app.store.save_settings();
+                        app.push_chrome_state();
+                        app.push_panel_state();
+                        app.broadcast_internal_state(false);
+                    }
+                }
                 UserEvent::SupportResponse(payload) => {
                     let encoded = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
                     let js = format!("window.__stryxSupportResponse && window.__stryxSupportResponse({encoded});");
@@ -867,6 +914,62 @@ fn handle_ipc(
                 app.open_profile_window(id);
             }
         }
+        "open_profile_picker" => {
+            app.close_panel();
+            app.show_profile_picker = true;
+            app.layout();
+            app.push_chrome_state();
+        }
+        "dismiss_profile_picker" => {
+            app.show_profile_picker = false;
+            app.layout();
+            app.push_chrome_state();
+        }
+        "select_startup_profile" => {
+            let id = val.get("id").and_then(|v| v.as_str()).unwrap_or("default");
+            let keep_current = val.get("keepCurrent").and_then(|v| v.as_bool()).unwrap_or(true);
+            app.show_profile_picker = false;
+            if id == app.store.profile_id {
+                app.layout();
+                app.push_chrome_state();
+            } else {
+                app.open_profile_window(id);
+                if keep_current {
+                    app.layout();
+                    app.push_chrome_state();
+                } else {
+                    let _ = app.proxy.send_event(UserEvent::TrayQuit);
+                }
+            }
+        }
+        "set_profile_picker_startup" => {
+            let enabled = val.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+            app.store.profiles = state::set_show_picker_on_startup(&app.store.root_dir, enabled);
+            app.push_chrome_state();
+            app.broadcast_internal_state(false);
+        }
+        "new_window" => {
+            app.close_panel();
+            if let Ok(exe) = std::env::current_exe() {
+                let mut cmd = std::process::Command::new(exe);
+                cmd.arg("--new-window");
+                if app.store.profile_id != "default" {
+                    cmd.arg(format!("--profile={}", app.store.profile_id));
+                }
+                let _ = cmd.spawn();
+            }
+        }
+        "quit_app" => {
+            let _ = app.proxy.send_event(UserEvent::TrayQuit);
+        }
+        "toggle_fullscreen" => {
+            let is_fs = app.window.fullscreen().is_some();
+            if is_fs {
+                app.window.set_fullscreen(None);
+            } else {
+                app.window.set_fullscreen(Some(tao::window::Fullscreen::Borderless(None)));
+            }
+        }
         "reload_web_apps" => {
             app.reload_web_apps();
             app.push_chrome_state();
@@ -1005,18 +1108,31 @@ fn handle_ipc(
         "google_accounts_detected" => {
             if let Some(arr) = val.get("accounts").and_then(|v| v.as_array()) {
                 let mut changed = false;
+                let mut to_cache: Vec<(String, String)> = Vec::new();
                 for (idx, item) in arr.iter().enumerate() {
                     let email = item.get("email").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                    let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                    let avatar = item.get("avatar_url").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                    let raw_name = item.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    let name = state::sanitize_google_display_name(raw_name, &email);
+                    let raw_avatar = item.get("avatar_url").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    let avatar = if state::is_valid_google_avatar_url(raw_avatar) {
+                        raw_avatar.to_string()
+                    } else {
+                        String::new()
+                    };
                     if email.is_empty() && name.is_empty() && avatar.is_empty() {
                         continue;
+                    }
+                    if avatar.starts_with("https://") {
+                        to_cache.push((email.clone(), avatar.clone()));
                     }
                     let auth_index = item.get("auth_index").and_then(|v| v.as_u64()).unwrap_or(idx as u64) as usize;
                     if !email.is_empty() {
                         if let Some(existing) = app.store.settings.google_accounts.iter_mut().find(|a| a.email.eq_ignore_ascii_case(&email)) {
                             if !name.is_empty() && existing.name != name { existing.name = name.clone(); changed = true; }
-                            if !avatar.is_empty() && existing.avatar_url != avatar { existing.avatar_url = avatar.clone(); changed = true; }
+                            if !avatar.is_empty() && existing.avatar_url != avatar && !existing.avatar_url.starts_with("http://stryx.localhost/user-avatar/") {
+                                existing.avatar_url = avatar.clone();
+                                changed = true;
+                            }
                             if existing.auth_index != auth_index { existing.auth_index = auth_index; changed = true; }
                         } else {
                             app.store.settings.google_accounts.push(state::GoogleAccountInfo {
@@ -1027,7 +1143,10 @@ fn handle_ipc(
                             });
                             changed = true;
                         }
-                    } else if !avatar.is_empty() && app.store.settings.account_avatar_url.as_deref() != Some(avatar.as_str()) {
+                    } else if !avatar.is_empty()
+                        && app.store.settings.account_avatar_url.as_deref() != Some(avatar.as_str())
+                        && !app.store.settings.account_avatar_url.as_deref().unwrap_or("").starts_with("http://stryx.localhost/user-avatar/")
+                    {
                         app.store.settings.account_avatar_url = Some(avatar.clone());
                         changed = true;
                     }
@@ -1044,11 +1163,17 @@ fn handle_ipc(
                             app.store.settings.account_name = Some(name);
                             changed = true;
                         }
-                        if !avatar.is_empty() && app.store.settings.account_avatar_url.as_deref() != Some(avatar.as_str()) {
+                        if !avatar.is_empty()
+                            && app.store.settings.account_avatar_url.as_deref() != Some(avatar.as_str())
+                            && !app.store.settings.account_avatar_url.as_deref().unwrap_or("").starts_with("http://stryx.localhost/user-avatar/")
+                        {
                             app.store.settings.account_avatar_url = Some(avatar);
                             changed = true;
                         }
                     }
+                }
+                for (em, u) in to_cache {
+                    app.cache_google_avatar_async(em, u);
                 }
                 if changed {
                     app.store.save_settings();

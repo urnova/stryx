@@ -9,7 +9,7 @@
     downloads: [],
     totalBlocked: 0,
     perf: null,
-    version: "0.9.12",
+    version: "0.9.13",
     updater: { status: "idle" },
     detectedBrowsers: [],
     detectedExtensions: [],
@@ -385,13 +385,36 @@
     }
   }
 
+  function cleanGoogleName(raw, email) {
+    let s = String(raw || "").trim();
+    s = s.replace(/^(Compte\s+Google|Google\s+Account)\s*:?\s*/i, "");
+    s = s.replace(/\s*,\s*(Abonnement|Google\s+One|Google\s+AI|Membre|Subscription|Plan|Offre).*$/i, "");
+    s = s.replace(/\([\w.+-]+@[\w.-]+\.[a-z]{2,}\)/gi, "");
+    s = s.replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, "");
+    s = s.replace(/^[,\s:()\-]+|[,\s:()\-]+$/g, "").trim();
+    if (!s || /^(ouvrir|open|menu|param)/i.test(s)) {
+      if (email && email.includes("@")) return email.split("@")[0];
+      return "";
+    }
+    return s;
+  }
+
   function renderAccountAndImport() {
     renderProfilesManager();
+    const pickTog = document.getElementById("optShowProfilePicker");
+    if (pickTog) {
+      const on = meta.showPickerOnStartup !== false;
+      pickTog.classList.toggle("on", on);
+      pickTog.setAttribute("aria-checked", String(on));
+    }
     const accTitle = document.getElementById("accTitle");
     const accSub = document.getElementById("accSub");
     const btnOut = document.getElementById("btnSignOut");
     if (settings.account_provider) {
-      accTitle.textContent = settings.account_provider === "outlook" ? "Compte Microsoft Outlook connecté" : "Compte Google connecté";
+      const niceName = cleanGoogleName(settings.account_name, settings.account_email);
+      accTitle.textContent = settings.account_provider === "outlook"
+        ? (niceName || "Compte Microsoft Outlook")
+        : (niceName || "Compte Google");
       accSub.textContent = settings.account_email || "Session active dans le moteur WebView2.";
       btnOut.classList.remove("hidden");
     } else {
@@ -817,7 +840,7 @@
     const wm = document.getElementById("updWordmark");
     if (wm && !wm.innerHTML) wm.innerHTML = window.STRYX_BRAND.wordmarkSvg;
     const ver = document.getElementById("updVersion");
-    if (ver) ver.textContent = meta.version || "0.9.12";
+    if (ver) ver.textContent = meta.version || "0.9.13";
     const themeId = settings.theme || "anime-selene";
     const th = window.STRYX_BRAND.themes.find((x) => x.id === themeId) || window.STRYX_BRAND.themes[0];
     const heroImg = document.getElementById("updHeroImg");
@@ -852,7 +875,7 @@
     if (s.status === "checking") {
       statusEl.textContent = "Vérification sur GitHub Releases…";
     } else if (s.status === "up_to_date") {
-      statusEl.textContent = `Vous utilisez la dernière version (v${meta.version || "0.9.12"}).`;
+      statusEl.textContent = `Vous utilisez la dernière version (v${meta.version || "0.9.13"}).`;
     } else if (s.status === "available") {
       const ch = s.is_prerelease ? " [BÊTA]" : " [Stable]";
       statusEl.textContent = `Nouvelle version disponible${ch} : v${s.version}`;
@@ -977,6 +1000,7 @@
     if (Array.isArray(data.webApps)) meta.webApps = data.webApps;
     if (Array.isArray(data.profiles)) meta.profiles = data.profiles;
     if (data.activeProfileId) meta.activeProfileId = data.activeProfileId;
+    if (typeof data.showPickerOnStartup === "boolean") meta.showPickerOnStartup = data.showPickerOnStartup;
     if (data.resolvedUiTheme) meta.resolvedUiTheme = data.resolvedUiTheme;
     if (data.lastImportReport !== undefined) meta.lastImportReport = data.lastImportReport;
     if (data.lastStatusMsg !== undefined) meta.lastStatusMsg = data.lastStatusMsg;
@@ -1079,6 +1103,18 @@
   });
 
   // Account, Sync, Extensions & Managers
+  const optShowPick = document.getElementById("optShowProfilePicker");
+  if (optShowPick) {
+    optShowPick.addEventListener("click", () => {
+      const next = !(meta.showPickerOnStartup !== false);
+      meta.showPickerOnStartup = next;
+      optShowPick.classList.toggle("on", next);
+      optShowPick.setAttribute("aria-checked", String(next));
+      send("set_profile_picker_startup", { enabled: next });
+    });
+  }
+  const btnOpenPick = document.getElementById("btnOpenProfilePicker");
+  if (btnOpenPick) btnOpenPick.addEventListener("click", () => send("open_profile_picker"));
   document.getElementById("btnCreateProfile").addEventListener("click", () => {
     const name = (document.getElementById("newProfName").value || "").trim();
     if (!name) return;
@@ -1198,6 +1234,28 @@
       supHistory.push({ role: "user", text: msg });
       supSetStatus("supChatStatus", "Eva réfléchit…");
       send("support_chat", { message: msg, history: supHistory.slice(-16) });
+    });
+  }
+
+  const btnEscalate = document.getElementById("btnEscalateEvaTicket");
+  if (btnEscalate) {
+    btnEscalate.addEventListener("click", () => {
+      const subj = document.getElementById("supTicketSubject");
+      const msg = document.getElementById("supTicketMsg");
+      const transcript = supHistory
+        .map((m) => `${m.role === "user" ? "Vous" : "Eva"} : ${m.text}`)
+        .join("\n");
+      if (subj && !subj.value.trim()) {
+        subj.value = `Suite conversation Eva — STRYX v${meta.version || "0.9.13"}`;
+      }
+      if (msg) {
+        msg.value = transcript
+          ? `--- Conversation avec Eva ---\n${transcript}\n\n--- Précisions complémentaires ---\n`
+          : "Bonjour l'équipe Astral,\n";
+        msg.focus();
+      }
+      if (subj) subj.scrollIntoView({ behavior: "smooth", block: "center" });
+      supSetStatus("supTicketStatus", "Conversation pré-remplie — cliquez sur « Ouvrir un ticket ».", "ok");
     });
   }
 

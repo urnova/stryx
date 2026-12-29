@@ -75,7 +75,13 @@
     dl: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`,
     book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v14a2.5 2.5 0 0 0-2.5-2.5H4a2 2 0 0 1-2-2V5Z"/><path d="M22 5a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v14a2.5 2.5 0 0 1 2.5-2.5H20a2 2 0 0 0 2-2V5Z"/></svg>`,
     note: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
-    ext: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5a2 2 0 1 1 0 4H17a2 2 0 0 1 2 2v2.5a2 2 0 1 1 0 4V19a2 2 0 0 1-2 2h-3a2 2 0 1 1-4 0H7a2 2 0 0 1-2-2v-3a2 2 0 1 1 0-4V8a2 2 0 0 1 2-2h3.5a2 2 0 0 1 4-1.5Z"/></svg>`,
+    ext: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h3.2a2.2 2.2 0 1 1 3.6 0H15a2 2 0 0 1 2 2v2.2a2.2 2.2 0 1 1 0 3.6V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/></svg>`,
+    life: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="m6.5 6.5 3 3M14.5 14.5l3 3M17.5 6.5l-3 3M9.5 14.5l-3 3"/></svg>`,
+    power: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v9M6.2 6.8a8 8 0 1 0 11.6 0"/></svg>`,
+    win: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>`,
+    fullscr: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>`,
+    trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>`,
+    zoom: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>`,
     moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>`,
     sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>`,
     split: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>`,
@@ -156,45 +162,85 @@
     }
   }
 
+  function cleanGoogleName(raw, email) {
+    let s = String(raw || "").trim();
+    s = s.replace(/^(Compte\s+Google|Google\s+Account)\s*:?\s*/i, "");
+    s = s.replace(/\s*,\s*(Abonnement|Google\s+One|Google\s+AI|Membre|Subscription|Plan|Offre).*$/i, "");
+    s = s.replace(/\([\w.+-]+@[\w.-]+\.[a-z]{2,}\)/gi, "");
+    s = s.replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, "");
+    s = s.replace(/^[,\s:()\-]+|[,\s:()\-]+$/g, "").trim();
+    if (!s || /^(ouvrir|open|menu|param)/i.test(s)) {
+      if (email && email.includes("@")) return email.split("@")[0];
+      return "Compte Google";
+    }
+    return s;
+  }
+
+  function makeAvatarNode(url, fallbackChar, cls) {
+    const fb = () => el("span", "sp-gacct-fallback", (fallbackChar || "G").charAt(0).toUpperCase());
+    if (!url) return fb();
+    const img = document.createElement("img");
+    img.className = cls || "sp-gacct-img";
+    img.referrerPolicy = "no-referrer";
+    img.src = url;
+    img.onload = () => {
+      if (img.naturalWidth < 8 || img.naturalHeight < 8) img.replaceWith(fb());
+    };
+    img.onerror = () => img.replaceWith(fb());
+    return img;
+  }
+
   function measureNaturalHeight(mode) {
     const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context" || mode === "omnibox_suggest";
-    const headH = isCtx ? 0 : head.offsetHeight;
+    const isMenu = mode === "menu";
+    const headH = (isCtx || isMenu) ? 0 : head.offsetHeight;
     const footH = footEl.classList.contains("hidden") ? 0 : footEl.offsetHeight;
-    // Measure actual children span instead of bodyEl.scrollHeight (which flex:1 stretches to old window height!)
     const cs = getComputedStyle(bodyEl);
     const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
     const gap = parseFloat(cs.rowGap || cs.gap) || 0;
     const kids = Array.from(bodyEl.children);
     let contentH = 0;
+    let visibleCount = 0;
     for (let i = 0; i < kids.length; i++) {
       const k = kids[i];
       const ks = getComputedStyle(k);
       if (ks.display === "none") continue;
       const mt = parseFloat(ks.marginTop) || 0;
       const mb = parseFloat(ks.marginBottom) || 0;
-      contentH += k.offsetHeight + mt + mb + (i > 0 ? gap : 0);
+      const kh = Math.ceil(k.getBoundingClientRect().height);
+      contentH += kh + mt + mb + (visibleCount > 0 ? gap : 0);
+      visibleCount++;
     }
-    return headH + padY + contentH + footH + (isCtx ? 2 : 4);
+    return headH + Math.ceil(padY) + contentH + footH + (isCtx ? 12 : isMenu ? 10 : 6);
   }
 
   function reportExactHeight(mode, forceReveal) {
     requestAnimationFrame(() => {
+      const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
       const natural = measureNaturalHeight(mode);
+      const maxWin = Math.max(180, (window.screen ? window.screen.availHeight - 90 : 760));
       const capped = mode === "omnibox_suggest"
         ? Math.min(Math.max(natural, 58), 350)
         : mode === "history" || mode === "bookmarks" || mode === "tabs"
           ? Math.min(Math.max(natural, 180), 470)
           : mode === "menu"
-            ? Math.min(Math.max(natural, 220), 625)
+            ? Math.min(Math.max(natural, 260), Math.min(820, maxWin))
             : mode === "audio_mixer"
               ? Math.min(Math.max(natural, 420), 560)
               : mode === "notes"
                 ? 360
                 : mode === "qrcode"
                   ? 344
-                  : Math.min(Math.max(natural, 60), 560);
+                  : isCtx
+                    ? Math.min(Math.max(natural, 64), maxWin)
+                    : Math.min(Math.max(natural, 60), 600);
+      if (isCtx) {
+        bodyEl.style.overflowY = natural > maxWin ? "auto" : "hidden";
+      } else {
+        bodyEl.style.overflowY = "";
+      }
       const nextH = Math.ceil(capped);
-      if (!forceReveal && Math.abs(nextH - lastReportedH) < 3) return;
+      if (!forceReveal && Math.abs(nextH - lastReportedH) < 2) return;
       lastReportedH = nextH;
       send("resize_popover", { height: nextH, reveal: !!forceReveal });
     });
@@ -202,13 +248,13 @@
       setTimeout(() => {
         if (lastMode !== mode) return;
         const natural = measureNaturalHeight(mode);
-        const maxCap = mode === "menu" ? 625 : 560;
+        const maxCap = mode === "menu" ? 820 : 620;
         const nextH = Math.ceil(Math.min(Math.max(natural, 60), maxCap));
-        if (Math.abs(nextH - lastReportedH) >= 3) {
+        if (Math.abs(nextH - lastReportedH) >= 2) {
           lastReportedH = nextH;
           send("resize_popover", { height: nextH, reveal: true });
         }
-      }, 28);
+      }, 36);
     }
   }
 
@@ -238,11 +284,13 @@
     shell.classList.remove("closing");
     const isCtx = mode === "context" || mode === "tab_context" || mode === "edit_context" || mode === "chrome_context";
     const isSug = mode === "omnibox_suggest";
+    const isMenu = mode === "menu";
     shell.classList.toggle("context-mode", isCtx);
     shell.classList.toggle("suggest-mode", isSug);
-    head.style.display = (isCtx || isSug) ? "none" : "flex";
-    bodyEl.classList.toggle("compact", isCtx || isSug || mode === "menu");
-    if (mode !== lastMode) {
+    shell.classList.toggle("menu-mode", isMenu);
+    head.style.display = (isCtx || isSug || isMenu) ? "none" : "flex";
+    bodyEl.classList.toggle("compact", isCtx || isSug || isMenu);
+    if (mode !== lastMode || isCtx) {
       if (!isSug) {
         shell.classList.remove("mode-enter");
         void shell.offsetWidth;
@@ -250,9 +298,8 @@
       }
       lastMode = mode;
       lastReportedH = 0;
-      historySearchOpen = false;
-      historyFilter = "";
-      bmFilter = "";
+      if (mode !== "history") { historySearchOpen = false; historyFilter = ""; }
+      if (mode !== "bookmarks") bmFilter = "";
     }
 
     headActs.innerHTML = "";
@@ -292,113 +339,96 @@
     }
 
     if (mode === "menu") {
-      titleEl.textContent = "STRYX";
-      const verChip = el("span", "sp-ver-chip", `v${state.version || "0.9.12"}`);
-      headActs.appendChild(verChip);
-
-      const quickTile = (icSvg, label, title, onClick) => {
-        const b = el("button", "sp-quick-tile");
-        b.title = title;
-        const ic = el("span", "");
-        ic.innerHTML = icSvg;
-        b.appendChild(ic);
-        b.appendChild(el("span", "", label));
-        b.addEventListener("click", onClick);
-        return b;
-      };
-      const gridTile = (icSvg, label, title, onClick) => {
-        const b = el("button", "sp-grid-tile");
-        if (title) b.title = title;
-        const ic = el("span", "gt-ic");
-        ic.innerHTML = icSvg;
-        b.appendChild(ic);
-        b.appendChild(el("span", "gt-lbl", label));
-        b.addEventListener("click", onClick);
-        return b;
-      };
-      const toggleRow = (icSvg, label, isOn, kbd, onClick) => {
-        const b = el("button", "sp-menu-toggle-row");
-        if (kbd) b.title = `${label} (${kbd})`;
+      const switchBtn = (icSvg, label, isOn, onClick) => {
+        const b = el("button", "sp-menu-btn");
         const left = el("span", "left");
-        const ic = el("span", "ic");
-        ic.innerHTML = icSvg;
+        const ic = el("span", "ic"); ic.innerHTML = icSvg;
         left.appendChild(ic);
         left.appendChild(el("span", "", label));
         b.appendChild(left);
-        const pill = el("span", "sp-state-pill" + (isOn ? " on" : ""), isOn ? "ON" : "OFF");
-        b.appendChild(pill);
+        const sw = el("span", "sp-edge-switch" + (isOn ? " on" : ""));
+        b.appendChild(sw);
+        b.addEventListener("click", onClick);
+        return b;
+      };
+      const metaBtn = (icSvg, label, metaText, onClick) => {
+        const b = el("button", "sp-menu-btn");
+        const left = el("span", "left");
+        const ic = el("span", "ic"); ic.innerHTML = icSvg;
+        left.appendChild(ic);
+        left.appendChild(el("span", "", label));
+        b.appendChild(left);
+        if (metaText) b.appendChild(el("span", "sp-menu-meta", metaText));
         b.addEventListener("click", onClick);
         return b;
       };
 
-      // 1) Top 4-tile Quick Action Bar
-      const qStrip = el("div", "sp-quick-strip");
-      qStrip.appendChild(quickTile(IC.plus, "Onglet", "Nouvel onglet (Ctrl+T)", () => send("new_tab", { url: "stryx://newtab" })));
-      qStrip.appendChild(quickTile(IC.incog, "Privé", "Nouvel onglet privé (Ctrl+Shift+N)", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
-      qStrip.appendChild(quickTile(IC.reopen, "Rouvrir", "Rouvrir onglet fermé (Ctrl+Shift+T)", () => { send("reopen_closed_tab"); send("close_panel"); }));
-      qStrip.appendChild(quickTile(IC.qr, "QR Code", "Partager la page (QR Code)", () => send("toggle_panel", { mode: "qrcode" })));
-      bodyEl.appendChild(qStrip);
+      // Group 1 — Tabs & Windows
+      bodyEl.appendChild(menuBtn(IC.plus, "Nouvel onglet", "Ctrl+T", () => send("new_tab", { url: "stryx://newtab" })));
+      bodyEl.appendChild(menuBtn(IC.win, "Nouvelle fenêtre", "Ctrl+N", () => send("new_window")));
+      bodyEl.appendChild(menuBtn(IC.incog, "Onglet privé", "Ctrl+Maj+N", () => send("new_tab", { url: "stryx://newtab", incognito: true })));
+      bodyEl.appendChild(menuBtn(IC.reopen, "Rouvrir l'onglet fermé", "Ctrl+Maj+T", () => { send("reopen_closed_tab"); send("close_panel"); }));
+      bodyEl.appendChild(el("div", "sp-sep"));
 
-      // 2) Inline Zoom + Screenshot button
+      // Inline Zoom row (Edge style)
       const zRow = el("div", "sp-zoom-row");
       const zLeft = el("div", "sp-zoom-left");
+      const zIc = el("span", "ic"); zIc.innerHTML = IC.zoom;
+      zLeft.appendChild(zIc);
       zLeft.appendChild(el("span", "", "Zoom"));
+      zRow.appendChild(zLeft);
       const zCtrls = el("div", "sp-zoom-ctrls");
       const zOut = el("button", "sp-zoom-btn", "−");
+      zOut.title = "Zoom arrière";
       zOut.addEventListener("click", () => send("zoom_out"));
       const zVal = el("button", "sp-zoom-pct", `${Math.round((state.activeZoom || 1) * 100)}%`);
-      zVal.title = "Réinitialiser le zoom";
+      zVal.title = "Réinitialiser le zoom (Ctrl+0)";
       zVal.addEventListener("click", () => send("zoom_reset"));
       const zIn = el("button", "sp-zoom-btn", "+");
+      zIn.title = "Zoom avant";
       zIn.addEventListener("click", () => send("zoom_in"));
-      zCtrls.appendChild(zOut); zCtrls.appendChild(zVal); zCtrls.appendChild(zIn);
-      zLeft.appendChild(zCtrls);
-      zRow.appendChild(zLeft);
-      const capBtn = el("button", "sp-zoom-cap");
-      capBtn.title = "Capture d'écran PNG (Ctrl+Shift+S)";
-      capBtn.innerHTML = `${IC.camera}<span>Capture</span>`;
-      capBtn.addEventListener("click", () => send("capture_screenshot"));
-      zRow.appendChild(capBtn);
+      const zFs = el("button", "sp-zoom-fs");
+      zFs.title = "Plein écran (F11)";
+      zFs.innerHTML = IC.fullscr;
+      zFs.addEventListener("click", () => { send("toggle_fullscreen"); send("close_panel"); });
+      zCtrls.appendChild(zOut); zCtrls.appendChild(zVal); zCtrls.appendChild(zIn); zCtrls.appendChild(zFs);
+      zRow.appendChild(zCtrls);
       bodyEl.appendChild(zRow);
       bodyEl.appendChild(el("div", "sp-sep"));
 
-      // 3) Compact 2-column Panels Grid
-      const pGrid = el("div", "sp-menu-grid");
-      pGrid.appendChild(gridTile(IC.star, "Favoris", "Ouvrir les favoris", () => send("toggle_panel", { mode: "bookmarks" })));
-      pGrid.appendChild(gridTile(IC.hist, "Historique", "Historique (Ctrl+H)", () => send("toggle_panel", { mode: "history" })));
-      pGrid.appendChild(gridTile(IC.dl, "Téléchargements", "Téléchargements (Ctrl+J)", () => send("toggle_panel", { mode: "downloads" })));
-      pGrid.appendChild(gridTile(IC.book, "Lecture", "Liste de lecture", () => send("toggle_panel", { mode: "reading" })));
-      pGrid.appendChild(gridTile(IC.note, "Notes", "Notes rapides", () => send("toggle_panel", { mode: "notes" })));
-      pGrid.appendChild(gridTile(IC.ext, "Extensions", "Gérer les extensions", () => send("new_or_focus_internal", { url: "stryx://settings#extensions" })));
-      bodyEl.appendChild(pGrid);
+      // Group 2 — Core Browser Panels
+      bodyEl.appendChild(menuBtn(IC.star, "Favoris", "Ctrl+Maj+O", () => send("toggle_panel", { mode: "bookmarks" })));
+      bodyEl.appendChild(menuBtn(IC.hist, "Historique", "Ctrl+H", () => send("toggle_panel", { mode: "history" })));
+      bodyEl.appendChild(menuBtn(IC.dl, "Téléchargements", "Ctrl+J", () => send("toggle_panel", { mode: "downloads" })));
+      bodyEl.appendChild(menuBtn(IC.ext, "Extensions", "", () => send("toggle_panel", { mode: "extensions" })));
+      bodyEl.appendChild(menuBtn(IC.book, "Liste de lecture", "", () => send("toggle_panel", { mode: "reading" })));
+      bodyEl.appendChild(menuBtn(IC.note, "Notes rapides", "", () => send("toggle_panel", { mode: "notes" })));
       bodyEl.appendChild(el("div", "sp-sep"));
 
-      // 4) Layout & Display Toggles (distinct crisp SVG icons!)
-      bodyEl.appendChild(el("div", "sp-menu-section-lbl", "Affichage"));
-      bodyEl.appendChild(toggleRow(IC.vtabs, "Onglets verticaux", !!s.vertical_tabs, "Ctrl+Shift+V", () => send("toggle_vertical_tabs")));
+      // Group 3 — Compact Display Switches
+      bodyEl.appendChild(switchBtn(IC.vtabs, "Onglets verticaux", !!s.vertical_tabs, () => send("toggle_vertical_tabs")));
       const bmOn = !!(s.bookmarks_bar_mode && s.bookmarks_bar_mode !== "never");
-      bodyEl.appendChild(toggleRow(IC.bmbar, "Barre des favoris", bmOn, "Ctrl+Shift+B", () => send("toggle_bookmarks_bar")));
-      bodyEl.appendChild(toggleRow(IC.sidebar, "Barre latérale", !!s.sidebar_dock_enabled, "", () => send("toggle_sidebar_dock")));
-      bodyEl.appendChild(toggleRow(IC.split, "Vue partagée", !!state.splitTabId, "", () => send("toggle_split_view")));
+      bodyEl.appendChild(switchBtn(IC.bmbar, "Barre des favoris", bmOn, () => send("toggle_bookmarks_bar")));
+      bodyEl.appendChild(switchBtn(IC.sidebar, "Barre latérale", !!s.sidebar_dock_enabled, () => send("toggle_sidebar_dock")));
+      bodyEl.appendChild(switchBtn(IC.split, "Vue partagée", !!state.splitTabId, () => send("toggle_split_view")));
       bodyEl.appendChild(el("div", "sp-sep"));
 
-      // 5) Compact 2-column Page Tools Grid
-      bodyEl.appendChild(el("div", "sp-menu-section-lbl", "Outils"));
-      const tGrid = el("div", "sp-menu-grid");
-      tGrid.appendChild(gridTile(IC.translate, "Traduire", "Traduire la page", () => send("trigger_translate_page")));
-      tGrid.appendChild(gridTile(IC.install, "Installer appli", "Installer le site comme WebApp", () => send("install_current_site_as_app")));
-      tGrid.appendChild(gridTile(SVG_SEARCH, "Rechercher", "Rechercher (Ctrl+F)", () => send("open_find_in_page")));
-      tGrid.appendChild(gridTile(IC.pip, "PiP", "Picture-in-Picture", () => send("toggle_pip")));
-      tGrid.appendChild(gridTile(IC.print, "Imprimer", "Imprimer (Ctrl+P)", () => send("print_page")));
-      tGrid.appendChild(gridTile(IC.cmd, "Commande", "Commande rapide (Ctrl+K)", () => send("toggle_panel", { mode: "commands" })));
-      tGrid.appendChild(gridTile(IC.code, "DevTools", "Outils développeur (F12)", () => send("toggle_devtools")));
-      tGrid.appendChild(gridTile(IC.sync, "Mises à jour", `STRYX v${state.version || "0.9.12"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
-      bodyEl.appendChild(tGrid);
+      // Group 4 — Page Tools & Actions
+      bodyEl.appendChild(menuBtn(IC.trash, "Supprimer les données", "Ctrl+Maj+Suppr", () => send("new_or_focus_internal", { url: "stryx://settings#privacy" })));
+      bodyEl.appendChild(menuBtn(IC.print, "Imprimer", "Ctrl+P", () => send("print_page")));
+      bodyEl.appendChild(menuBtn(IC.translate, "Traduire la page", "", () => send("trigger_translate_page")));
+      bodyEl.appendChild(menuBtn(IC.camera, "Capture d'écran", "Ctrl+Maj+S", () => send("capture_screenshot")));
+      bodyEl.appendChild(menuBtn(SVG_SEARCH, "Rechercher sur la page", "Ctrl+F", () => send("open_find_in_page")));
+      bodyEl.appendChild(menuBtn(IC.install, "Installer comme application", "", () => send("install_current_site_as_app")));
+      bodyEl.appendChild(menuBtn(IC.qr, "Partager (QR Code)", "", () => send("toggle_panel", { mode: "qrcode" })));
+      bodyEl.appendChild(menuBtn(IC.code, "Outils développeur", "F12", () => send("toggle_devtools")));
+      bodyEl.appendChild(el("div", "sp-sep"));
 
-      // 6) Highlighted Settings Footer Action
-      setFooter([
-        { label: "Paramètres", icon: IC.gear, primary: true, onClick: () => send("new_or_focus_internal", { url: "stryx://settings" }) }
-      ]);
+      // Group 5 — Settings, Eva Support, Updates & Quit
+      bodyEl.appendChild(menuBtn(IC.gear, "Paramètres", "", () => send("new_or_focus_internal", { url: "stryx://settings" })));
+      bodyEl.appendChild(menuBtn(IC.life, "Aide et support (Eva)", "", () => send("new_or_focus_internal", { url: "stryx://settings#support" })));
+      bodyEl.appendChild(metaBtn(IC.sync, "Mises à jour", `v${state.version || "0.9.13"}`, () => send("new_or_focus_internal", { url: "stryx://settings#updates" })));
+      bodyEl.appendChild(menuBtn(IC.power, "Fermer STRYX", "", () => send("quit_app"), true));
       reportExactHeight(mode);
       return;
     }
@@ -426,8 +456,10 @@
       if (!list.length) {
         bodyEl.appendChild(el("div", "sp-empty", "Aucune extension active dans WebView2."));
       } else {
-        for (const ext of list) {
-          const item = el("div", "sp-item");
+        const activeExts = list.filter((e) => e.enabled);
+        const disabledExts = list.filter((e) => !e.enabled);
+        const renderExtRow = (ext) => {
+          const item = el("div", "sp-item ext-row" + (ext.enabled ? "" : " disabled"));
           const ic = el("span", "sp-fav");
           if (ext.icon_data) {
             const img = document.createElement("img"); img.src = ext.icon_data; ic.appendChild(img);
@@ -449,6 +481,11 @@
           item.appendChild(pinBtn);
           item.addEventListener("click", () => send("open_extension_popup", { id: ext.id, page: ext.popup_path || ext.options_path || "" }));
           bodyEl.appendChild(item);
+        };
+        activeExts.forEach(renderExtRow);
+        if (disabledExts.length) {
+          bodyEl.appendChild(el("div", "sp-ext-group-lbl", `Désactivées (${disabledExts.length})`));
+          disabledExts.forEach(renderExtRow);
         }
       }
       setFooter([
@@ -780,39 +817,25 @@
       const card = el("div", "sp-account-card");
       if (gAccts.length > 0) {
         const primary = gAccts[0];
+        const pName = cleanGoogleName(primary.name, primary.email);
         const hero = el("div", "sp-acct-hero");
         const ring = el("span", "sp-acct-avatar-ring");
-        if (primary.avatar_url) {
-          const img = document.createElement("img");
-          img.className = "sp-gacct-img";
-          img.src = primary.avatar_url;
-          img.onerror = () => img.replaceWith(el("span", "sp-gacct-fallback", (primary.name || primary.email || "G").charAt(0).toUpperCase()));
-          ring.appendChild(img);
-        } else {
-          ring.appendChild(el("span", "sp-gacct-fallback", (primary.name || primary.email || "G").charAt(0).toUpperCase()));
-        }
+        ring.appendChild(makeAvatarNode(primary.avatar_url, pName || primary.email || "G", "sp-gacct-img"));
         hero.appendChild(ring);
         const hm = el("div", "sp-gacct-meta");
-        hm.appendChild(el("strong", "", primary.name || primary.email || "Compte Google"));
-        hm.appendChild(el("small", "", primary.email || "Session WebView2 active"));
-        hm.appendChild(el("span", "sp-acct-chip ok", "● Google connecté"));
+        hm.appendChild(el("strong", "", pName));
+        hm.appendChild(el("small", "", primary.email || "Session active"));
+        hm.appendChild(el("span", "sp-acct-chip ok", "● Google"));
         hero.appendChild(hm);
         card.appendChild(hero);
         if (gAccts.length > 1) {
           card.appendChild(el("div", "sp-sep"));
           for (const ga of gAccts.slice(1)) {
+            const gName = cleanGoogleName(ga.name, ga.email);
             const row = el("div", "sp-gacct-row");
-            if (ga.avatar_url) {
-              const img = document.createElement("img");
-              img.className = "sp-gacct-img";
-              img.src = ga.avatar_url;
-              img.onerror = () => img.replaceWith(el("span", "sp-gacct-fallback", (ga.name || ga.email || "G").charAt(0).toUpperCase()));
-              row.appendChild(img);
-            } else {
-              row.appendChild(el("span", "sp-gacct-fallback", (ga.name || ga.email || "G").charAt(0).toUpperCase()));
-            }
+            row.appendChild(makeAvatarNode(ga.avatar_url, gName || ga.email || "G", "sp-gacct-img"));
             const m = el("div", "sp-gacct-meta");
-            m.appendChild(el("strong", "", ga.name || ga.email || "Compte Google"));
+            m.appendChild(el("strong", "", gName));
             m.appendChild(el("small", "", ga.email || "Session secondaire"));
             row.appendChild(m);
             row.addEventListener("click", () => {
@@ -830,20 +853,13 @@
         btns.appendChild(bAdd); btns.appendChild(bOut);
         card.appendChild(btns);
       } else if (s.account_provider) {
+        const pName = cleanGoogleName(s.account_name, s.account_email);
         const hero = el("div", "sp-acct-hero");
         const ring = el("span", "sp-acct-avatar-ring");
-        if (s.account_avatar_url) {
-          const img = document.createElement("img");
-          img.className = "sp-gacct-img";
-          img.src = s.account_avatar_url;
-          img.onerror = () => img.replaceWith(el("span", "sp-gacct-fallback", (s.account_name || s.account_email || "S").charAt(0).toUpperCase()));
-          ring.appendChild(img);
-        } else {
-          ring.appendChild(el("span", "sp-gacct-fallback", (s.account_name || s.account_email || "S").charAt(0).toUpperCase()));
-        }
+        ring.appendChild(makeAvatarNode(s.account_avatar_url, pName || s.account_email || "S", "sp-gacct-img"));
         hero.appendChild(ring);
         const hm = el("div", "sp-gacct-meta");
-        hm.appendChild(el("strong", "", s.account_name || s.account_email || `Compte ${s.account_provider === "outlook" ? "Outlook" : "Google"}`));
+        hm.appendChild(el("strong", "", s.account_provider === "outlook" ? (s.account_name || s.account_email || "Outlook") : pName));
         hm.appendChild(el("small", "", s.account_email || "Session active — actualisez pour la photo"));
         hm.appendChild(el("span", "sp-acct-chip ok", `● ${s.account_provider === "outlook" ? "Outlook" : "Google"}`));
         hero.appendChild(hm);
@@ -921,8 +937,8 @@
       }
       bodyEl.appendChild(grid);
       setFooter([
-        { label: "Gérer les profils", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) },
-        { label: "Importer", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) }
+        { label: "Écran profils", onClick: () => { send("close_panel"); send("open_profile_picker"); } },
+        { label: "Gérer", onClick: () => send("new_or_focus_internal", { url: "stryx://settings#account" }) }
       ]);
       reportExactHeight(mode);
       return;
@@ -1185,10 +1201,12 @@
 
     window.__stryxPanelState = function (next) {
       const prevMode = lastMode;
+      const nextMode = (next && next.mode) || "menu";
+      const isCtx = nextMode === "context" || nextMode === "tab_context" || nextMode === "edit_context" || nextMode === "chrome_context";
       state = next;
       render();
-      if (prevMode !== (next && next.mode)) {
-        reportExactHeight(next.mode || "menu", true);
+      if (prevMode !== nextMode || isCtx) {
+        reportExactHeight(nextMode, true);
       }
     };
 
